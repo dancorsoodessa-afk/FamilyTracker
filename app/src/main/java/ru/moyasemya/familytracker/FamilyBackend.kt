@@ -28,8 +28,8 @@ class FamilyBackend(context: Context) {
     fun hasDeviceProfile(): Boolean = !deviceProfileName().isNullOrBlank() && !prefs.getString("device_profile_id", null).isNullOrBlank()
 
     suspend fun registerDeviceProfile(name: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val key = prefs.getString("device_profile_key", null) ?: java.util.UUID.randomUUID().toString() +
-            java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString("device_profile_key", it).apply() }
+        val key = prefs.getString("device_profile_key", null) ?: (java.util.UUID.randomUUID().toString() +
+            java.util.UUID.randomUUID().toString().replace("-", "")).also { prefs.edit().putString("device_profile_key", it).apply() }
         val result = request("POST", "/rest/v1/rpc/register_device_profile",
             JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
         val profileId = result.optString("value").ifBlank { result.optString("id") }
