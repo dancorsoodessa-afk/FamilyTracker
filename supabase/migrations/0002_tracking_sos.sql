@@ -131,3 +131,10 @@ revoke all on function public.create_family_invite() from public, anon;
 revoke all on function public.join_family_by_code(text) from public, anon;
 grant execute on function public.create_family_invite() to authenticated;
 grant execute on function public.join_family_by_code(text) to authenticated;
+
+-- A member can erase their own last known point when they disable sharing.
+drop policy if exists "users delete own location" on public.location_updates;
+create policy "users delete own location"
+on public.location_updates for delete to authenticated
+using (user_id = auth.uid());
+grant delete on public.location_updates to authenticated;
