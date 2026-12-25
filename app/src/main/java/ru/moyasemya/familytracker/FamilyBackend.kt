@@ -78,6 +78,7 @@ class FamilyBackend(context: Context) {
         val fid = familyId() ?: error("Сначала создайте или подключите семью")
         request("PATCH", "/rest/v1/family_members?family_id=eq.$fid&user_id=eq.$uid",
             JSONObject().put("sharing_enabled", enabled), prefer = "return=minimal")
+        if (!enabled) request("DELETE", "/rest/v1/location_updates?family_id=eq.$fid&user_id=eq.$uid")
     }
 
 
@@ -101,7 +102,7 @@ class FamilyBackend(context: Context) {
 
     suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val fid = familyId() ?: error("Сначала подключите семью")
-        request("GET", "/rest/v1/family_members?select=user_id,role,sharing_enabled,profiles(display_name)&family_id=eq.$fid")
+        request("GET", "/rest/v1/family_members?select=user_id,role,sharing_enabled&family_id=eq.$fid")
             .optJSONArrayOrSelf() ?: JSONArray()
     }
 
