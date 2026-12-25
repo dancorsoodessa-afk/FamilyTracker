@@ -210,13 +210,26 @@ private fun FamilyHome(
 
 @Composable
 private fun MapScreen(modifier: Modifier, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+    var confirmSos by remember { mutableStateOf(false) }
+    if (confirmSos) {
+        AlertDialog(
+            onDismissRequest = { confirmSos = false },
+            title = { Text("Отправить сигнал SOS?") },
+            text = { Text("Участники семьи увидят сигнал о том, что вам нужна помощь.") },
+            confirmButton = {
+                TextButton(onClick = { confirmSos = false; onSos() }) { Text("Отправить SOS") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Отмена") }
+            }
+        )
+    }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Карта близких", color = Muted)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) { MapLibreMap(Modifier.fillMaxSize()) }
         if (!granted) Button(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
-        Button(onClick = onSos, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
+        Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
