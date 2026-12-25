@@ -453,6 +453,8 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    var is3D by remember { mutableStateOf(false) }
+
     LaunchedEffect(locations, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
@@ -465,19 +467,45 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
             )
         }
     }
-    AndroidView(modifier = modifier, factory = { ctx ->
-        MapLibre.getInstance(ctx)
-        MapView(ctx).apply {
-            mapView.value = this
-            onCreate(null)
-            getMapAsync { map ->
-                map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
-                    nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
+
+    LaunchedEffect(is3D, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val current = map.cameraPosition
+        map.cameraPosition = CameraPosition.Builder()
+            .target(current.target ?: LatLng(46.4825, 30.7233))
+            .zoom(if (is3D) maxOf(current.zoom, 16.0) else 12.0)
+            .bearing(current.bearing)
+            .tilt(if (is3D) 55.0 else 0.0)
+            .build()
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+            MapLibre.getInstance(ctx)
+            MapView(ctx).apply {
+                mapView.value = this
+                onCreate(null)
+                getMapAsync { map ->
+                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                        nativeMap.value = map
+                        map.cameraPosition = CameraPosition.Builder()
+                            .target(LatLng(46.4825, 30.7233))
+                            .zoom(12.0)
+                            .tilt(0.0)
+                            .build()
+                    }
                 }
             }
+        })
+        FilledTonalButton(
+            onClick = { is3D = !is3D },
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+        ) {
+            Icon(if (is3D) Icons.Default.Map else Icons.Default.ViewInAr, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (is3D) "2D" else "3D")
         }
-    })
+    }
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
         val observer = LifecycleEventObserver { _, event ->
