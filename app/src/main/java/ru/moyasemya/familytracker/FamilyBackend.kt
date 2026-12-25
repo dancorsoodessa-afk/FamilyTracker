@@ -49,7 +49,12 @@ class FamilyBackend(context: Context) {
         if (token.isBlank() || id.isBlank()) {
             throw IllegalStateException("Аккаунт создан. Подтвердите почту, затем войдите.")
         }
-        prefs.edit().putString("access_token", token).putString("user_id", id).apply()
+        prefs.edit()
+            .putString("access_token", token)
+            .putString("refresh_token", result.optString("refresh_token"))
+            .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
+            .putString("user_id", id)
+            .apply()
         if (!displayName.isNullOrBlank()) {
             val profile = JSONObject().put("id", id).put("display_name", displayName)
             request("POST", "/rest/v1/profiles?on_conflict=id", profile, prefer = "resolution=merge-duplicates,return=minimal")
@@ -157,6 +162,26 @@ class FamilyBackend(context: Context) {
 
     private val context = context.applicationContext
 
+    private fun refreshSessionIfNeeded() {
+        val expiry = prefs.getLong("token_expires_at", 0L)
+        if (expiry > System.currentTimeMillis() + 60000L) return
+        val refresh = prefs.getString("refresh_token", null) ?: return
+        val result = request(
+            "POST",
+            "/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", refresh),
+            authenticated = false
+        )
+        val token = result.optString("access_token")
+        if (token.isNotBlank()) {
+            prefs.edit()
+                .putString("access_token", token)
+                .putString("refresh_token", result.optString("refresh_token", refresh))
+                .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
+                .apply()
+        }
+    }
+
     private fun request(
         method: String,
         path: String,
@@ -164,6 +189,7 @@ class FamilyBackend(context: Context) {
         authenticated: Boolean = true,
         prefer: String? = null
     ): JSONObject {
+        if (authenticated && !path.contains("grant_type=refresh_token")) refreshSessionIfNeeded()
         val connection = (URL(SupabaseConfig.URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15000
