@@ -124,6 +124,12 @@ class FamilyBackend(context: Context) {
             .optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun loadSosAlerts(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val fid = familyId() ?: error("Сначала подключите семью")
+        request("GET", "/rest/v1/sos_alerts?select=id,user_id,message,created_at,latitude,longitude&family_id=eq.$fid&resolved_at=is.null&order=created_at.desc&limit=10")
+            .optJSONArrayOrSelf() ?: JSONArray()
+    }
+
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val uid = userId() ?: error("Сначала войдите")
         val fid = familyId() ?: error("Сначала подключите семью")
