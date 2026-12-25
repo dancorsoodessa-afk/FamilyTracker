@@ -53,6 +53,20 @@ revoke all on public.device_family_members, public.device_location_updates,
   public.device_conversation_members, public.device_messages, public.device_sos_alerts
   from public, anon, authenticated;
 
+-- Preserve already-created device profiles and attach them to existing account memberships.
+insert into public.device_family_members(family_id,profile_id,role,sharing_enabled)
+select fm.family_id,dp.id,fm.role,false
+from public.family_members fm
+join public.device_profiles dp on dp.auth_user_id=fm.user_id
+on conflict (family_id,profile_id) do nothing;
+
+insert into public.device_conversation_members(conversation_id,profile_id)
+select c.id,dfm.profile_id
+from public.conversations c
+join public.device_family_members dfm on dfm.family_id=c.family_id
+where c.kind='family'
+on conflict do nothing;
+
 create schema if not exists private;
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
