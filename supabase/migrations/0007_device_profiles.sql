@@ -13,7 +13,7 @@ create table if not exists public.device_profiles (
 alter table public.device_profiles enable row level security;
 revoke all on public.device_profiles from anon, authenticated;
 
-create or replace function public.register_device_profile(p_display_name text, p_device_key text)
+create or replace function private.register_device_profile(p_display_name text, p_device_key text)
 returns uuid
 language plpgsql
 security definer
@@ -44,5 +44,11 @@ begin
 end;
 $$;
 
-revoke all on function public.register_device_profile(text, text) from public, anon;
-grant execute on function public.register_device_profile(text, text) to authenticated;
+revoke all on function private.register_device_profile(text, text) from public, anon;
+grant execute on function private.register_device_profile(text, text) to authenticated;
+
+create or replace function public.register_device_profile(p_display_name text,p_device_key text)
+returns uuid language sql security invoker set search_path=public,private,pg_temp
+as $body$ select private.register_device_profile(p_display_name,p_device_key); $body$;
+revoke all on function public.register_device_profile(text,text) from public,anon;
+grant execute on function public.register_device_profile(text,text) to authenticated;
