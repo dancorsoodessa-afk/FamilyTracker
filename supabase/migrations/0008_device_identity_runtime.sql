@@ -373,7 +373,20 @@ revoke all on function private.device_send_message(uuid,text,uuid,text) from pub
 revoke all on function private.device_list_sos(uuid,text) from public,anon;
 revoke all on function private.device_send_sos(uuid,text,text,double precision,double precision) from public,anon;
 revoke all on function private.device_upload_location(uuid,text,double precision,double precision,real,smallint,timestamptz) from public,anon;
-grant execute on all functions in schema private to authenticated;
+grant execute on function private.device_create_family(uuid,text,text) to authenticated;
+grant execute on function private.device_join_family_by_code(uuid,text,text) to authenticated;
+grant execute on function private.device_create_family_invite(uuid,text) to authenticated;
+grant execute on function private.device_load_family(uuid,text) to authenticated;
+grant execute on function private.device_set_sharing(uuid,text,boolean) to authenticated;
+grant execute on function private.device_list_members(uuid,text) to authenticated;
+grant execute on function private.device_list_locations(uuid,text) to authenticated;
+grant execute on function private.device_family_conversation_id(uuid,text) to authenticated;
+grant execute on function private.device_create_direct_conversation(uuid,text,uuid) to authenticated;
+grant execute on function private.device_get_messages(uuid,text,uuid) to authenticated;
+grant execute on function private.device_send_message(uuid,text,uuid,text) to authenticated;
+grant execute on function private.device_list_sos(uuid,text) to authenticated;
+grant execute on function private.device_send_sos(uuid,text,text,double precision,double precision) to authenticated;
+grant execute on function private.device_upload_location(uuid,text,double precision,double precision,real,smallint,timestamptz) to authenticated;
 
 create or replace function public.device_create_family(p_profile_id uuid,p_device_key text,p_name text)
 returns uuid language sql security invoker set search_path=public,private,pg_temp
@@ -432,4 +445,17 @@ revoke all on function public.device_send_message(uuid,text,uuid,text) from publ
 revoke all on function public.device_list_sos(uuid,text) from public,anon;
 revoke all on function public.device_send_sos(uuid,text,text,double precision,double precision) from public,anon;
 revoke all on function public.device_upload_location(uuid,text,double precision,double precision,real,smallint,timestamptz) from public,anon;
-grant execute on all functions in schema public to authenticated;
+grant execute on function public.device_create_family(uuid,text,text) to authenticated;
+grant execute on function public.device_join_family_by_code(uuid,text,text) to authenticated;
+grant execute on function public.device_create_family_invite(uuid,text) to authenticated;
+grant execute on function public.device_load_family(uuid,text) to authenticated;
+grant execute on function public.device_set_sharing(uuid,text,boolean) to authenticated;
+grant execute on function public.device_list_members(uuid,text) to authenticated;
+grant execute on function public.device_list_locations(uuid,text) to authenticated;
+grant execute on function public.device_family_conversation_id(uuid,text) to authenticated;
+grant execute on function public.device_create_direct_conversation(uuid,text,uuid) to authenticated;
+grant execute on function public.device_get_messages(uuid,text,uuid) to authenticated;
+grant execute on function public.device_send_message(uuid,text,uuid,text) to authenticated;
+grant execute on function public.device_list_sos(uuid,text) to authenticated;
+grant execute on function public.device_send_sos(uuid,text,text,double precision,double precision) to authenticated;
+grant execute on function public.device_upload_location(uuid,text,double precision,double precision,real,smallint,timestamptz) to authenticated;
