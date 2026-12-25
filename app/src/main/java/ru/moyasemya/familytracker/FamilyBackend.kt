@@ -24,6 +24,18 @@ class FamilyBackend(context: Context) {
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
+    fun deviceProfileName(): String? = prefs.getString("device_profile_name", null)
+    fun hasDeviceProfile(): Boolean = !deviceProfileName().isNullOrBlank() && !prefs.getString("device_profile_id", null).isNullOrBlank()
+
+    suspend fun registerDeviceProfile(name: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val key = prefs.getString("device_profile_key", null) ?: java.util.UUID.randomUUID().toString() +
+            java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString("device_profile_key", it).apply() }
+        val result = request("POST", "/rest/v1/rpc/register_device_profile",
+            JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
+        val profileId = result.optString("value").ifBlank { result.optString("id") }
+        if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
+        prefs.edit().putString("device_profile_id", profileId).putString("device_profile_name", name.trim()).apply()
+    }
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
     fun signOut() { prefs.edit().clear().apply() }
 
