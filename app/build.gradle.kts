@@ -8,6 +8,11 @@ android {
     namespace = "ru.moyasemya.familytracker"
     compileSdk = 35
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
     defaultConfig {
         applicationId = "ru.moyasemya.familytracker"
         minSdk = 29
