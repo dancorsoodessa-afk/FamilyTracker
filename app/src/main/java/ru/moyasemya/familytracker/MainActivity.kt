@@ -184,7 +184,7 @@ private fun FamilyHome(
         }
     ) { padding ->
         when (tab) {
-            0 -> MapScreen(Modifier.padding(padding), trackingGranted, requestLocation, onSos = {
+            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, requestLocation, onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
@@ -209,8 +209,20 @@ private fun FamilyHome(
 }
 
 @Composable
-private fun MapScreen(modifier: Modifier, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
+    var latestSos by remember { mutableStateOf("") }
+    LaunchedEffect(familyId) {
+        if (familyId != null) {
+            while (true) {
+                runCatching {
+                    val alerts = backend.loadSosAlerts()
+                    latestSos = alerts.optJSONObject(0)?.optString("message").orEmpty()
+                }
+                delay(10000)
+            }
+        }
+    }
     if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
@@ -228,6 +240,11 @@ private fun MapScreen(modifier: Modifier, granted: Boolean, requestLocation: () 
         Text("Карта близких", color = Muted)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) { MapLibreMap(Modifier.fillMaxSize()) }
+        if (latestSos.isNotBlank()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
+                Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
+            }
+        }
         if (!granted) Button(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
