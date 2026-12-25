@@ -156,6 +156,7 @@ class FamilyBackend(context: Context) {
             .put("family_id", fid).put("user_id", uid)
             .put("latitude", location.latitude).put("longitude", location.longitude)
             .put("accuracy_m", location.accuracy.toDouble()).put("battery_percent", battery)
+            .put("recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
         request("POST", "/rest/v1/location_updates?on_conflict=family_id,user_id", payload,
             prefer = "resolution=merge-duplicates,return=minimal")
     }
