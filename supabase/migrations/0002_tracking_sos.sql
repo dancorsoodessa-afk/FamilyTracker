@@ -73,3 +73,61 @@ grant select, insert on public.conversations to authenticated;
 grant select, insert on public.conversation_members to authenticated;
 grant select, insert on public.messages to authenticated;
 grant select, insert on public.sos_alerts to authenticated;
+
+-- Keep family chat membership in sync when invitees join.
+create or replace function public.add_member_to_family_chat()
+returns trigger language plpgsql security definer set search_path = public, pg_temp
+as $$
+begin
+  insert into public.conversation_members(conversation_id,user_id)
+  select c.id,new.user_id from public.conversations c
+  where c.family_id = new.family_id and c.kind = 'family'
+  on conflict do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists on_family_member_added_chat on public.family_members;
+create trigger on_family_member_added_chat after insert on public.family_members
+for each row execute function public.add_member_to_family_chat();
+
+create or replace function public.create_family_invite()
+returns text language plpgsql security definer set search_path = public, pg_temp
+as $$
+declare fid uuid;
+declare invite_code text;
+begin
+  select family_id into fid from public.family_members
+  where user_id = auth.uid() and role in ('owner','admin')
+  order by joined_at limit 1;
+  if fid is null then raise exception 'Нет прав владельца семьи'; end if;
+  invite_code := upper(encode(gen_random_bytes(6),'hex'));
+  insert into public.family_invites(family_id,token_hash,method,expires_at,created_by)
+  values(fid,encode(digest(invite_code,'sha256'),'hex'),'code',now()+interval '7 days',auth.uid());
+  return invite_code;
+end;
+$$;
+
+create or replace function public.join_family_by_code(invite_code text)
+returns uuid language plpgsql security definer set search_path = public, pg_temp
+as $$
+declare fid uuid;
+begin
+  if auth.uid() is null then raise exception 'Требуется вход'; end if;
+  select family_id into fid from public.family_invites
+  where token_hash = encode(digest(upper(trim(invite_code)),'sha256'),'hex')
+    and used_at is null and expires_at > now()
+  for update;
+  if fid is null then raise exception 'Код недействителен или истёк'; end if;
+  insert into public.family_members(family_id,user_id,role,sharing_enabled)
+  values(fid,auth.uid(),'member',false)
+  on conflict do nothing;
+  update public.family_invites set used_at=now()
+  where token_hash=encode(digest(upper(trim(invite_code)),'sha256'),'hex');
+  return fid;
+end;
+$$;
+revoke all on function public.add_member_to_family_chat() from public, anon, authenticated;
+revoke all on function public.create_family_invite() from public, anon;
+revoke all on function public.join_family_by_code(text) from public, anon;
+grant execute on function public.create_family_invite() to authenticated;
+grant execute on function public.join_family_by_code(text) to authenticated;
