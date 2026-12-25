@@ -135,9 +135,13 @@ begin
   if char_length(v_name) not between 1 and 80 then raise exception 'Введите название семьи'; end if;
   insert into public.families(name,created_by) values(v_name,auth.uid()) returning id into v_family;
   insert into public.device_family_members(family_id,profile_id,role,sharing_enabled)
-    values(v_family,v_profile,'owner',false);
+    select v_family,dp.id,case when dp.id=v_profile then 'owner' else 'member' end,false
+    from public.device_profiles dp where dp.auth_user_id=auth.uid()
+    on conflict (family_id,profile_id) do nothing;
   insert into public.device_conversation_members(conversation_id,profile_id)
-    select id,v_profile from public.conversations where family_id=v_family and kind='family'
+    select c.id,dp.id from public.conversations c
+    cross join public.device_profiles dp
+    where c.family_id=v_family and c.kind='family' and dp.auth_user_id=auth.uid()
     on conflict do nothing;
   return v_family;
 end; $$;
@@ -156,9 +160,13 @@ begin
   insert into public.family_members(family_id,user_id,role,sharing_enabled)
     values(v_family,auth.uid(),'member',false) on conflict do nothing;
   insert into public.device_family_members(family_id,profile_id,role,sharing_enabled)
-    values(v_family,v_profile,'member',false) on conflict do nothing;
+    select v_family,dp.id,'member',false from public.device_profiles dp
+    where dp.auth_user_id=auth.uid()
+    on conflict (family_id,profile_id) do nothing;
   insert into public.device_conversation_members(conversation_id,profile_id)
-    select id,v_profile from public.conversations where family_id=v_family and kind='family'
+    select c.id,dp.id from public.conversations c
+    cross join public.device_profiles dp
+    where c.family_id=v_family and c.kind='family' and dp.auth_user_id=auth.uid()
     on conflict do nothing;
   update public.family_invites set used_at=now()
     where token_hash=encode(extensions.digest(upper(trim(p_invite_code)),'sha256'),'hex');
