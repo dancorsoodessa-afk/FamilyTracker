@@ -135,7 +135,7 @@ revoke all on function private.require_device_profile(uuid,text) from public, an
 grant execute on function private.require_device_profile(uuid,text) to authenticated;
 
 -- When a device registers, copy the account's existing family memberships to that device.
-create or replace function public.register_device_profile(p_display_name text, p_device_key text)
+create or replace function private.register_device_profile(p_display_name text, p_device_key text)
 returns uuid
 language plpgsql security definer
 set search_path = pg_catalog, public, auth, private
@@ -187,6 +187,12 @@ begin
   return v_profile;
 end;
 $$;
+revoke all on function private.register_device_profile(text,text) from public, anon;
+grant execute on function private.register_device_profile(text,text) to authenticated;
+
+create or replace function public.register_device_profile(p_display_name text,p_device_key text)
+returns uuid language sql security invoker set search_path=public,private,pg_temp
+as $ select private.register_device_profile(p_display_name,p_device_key); $;
 revoke all on function public.register_device_profile(text,text) from public, anon;
 grant execute on function public.register_device_profile(text,text) to authenticated;
 
