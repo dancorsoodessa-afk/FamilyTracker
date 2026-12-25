@@ -283,7 +283,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)?.let { row ->
                             LocationPin(
-                                row.optString("user_id"),
+                                row.optString("display_name").ifBlank { "Участник" },
                                 row.optDouble("latitude"),
                                 row.optDouble("longitude"),
                                 if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
@@ -367,7 +367,7 @@ private fun FamilyScreen(
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Text(
-                    member.optString("user_id") + " · " + member.optString("role") +
+                    member.optString("display_name", "Участник") + " · " + member.optString("role") +
                         if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
                     modifier = Modifier.padding(vertical = 5.dp),
                     style = MaterialTheme.typography.bodySmall
@@ -454,7 +454,7 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
             map.addMarker(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
-                    .title("Участник " + pin.userId.take(6))
+                    .title(pin.displayName)
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
             )
         }
