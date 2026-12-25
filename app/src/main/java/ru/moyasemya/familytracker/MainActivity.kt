@@ -363,7 +363,8 @@ private fun FamilyScreen(
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
-            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)\n            Text("Код профиля нужен для открытия личного чата.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Код профиля нужен для открытия личного чата.", color = Muted, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Text(
@@ -417,7 +418,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.padding(12.dp)) {\n                        Text(message.senderName, color = Forest, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)\n                        Text(message.body)\n                    }
+                    Column(Modifier.padding(12.dp)) {
+                        Text(message.senderName, color = Forest, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text(message.body)
+                    }
                 }
             }
         }
