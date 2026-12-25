@@ -32,7 +32,7 @@ begin
   if p_device_key is null or char_length(p_device_key) < 32 or char_length(p_device_key) > 200 then
     raise exception 'Недействительный ключ устройства';
   end if;
-  v_hash := encode(digest(p_device_key, 'sha256'), 'hex');
+  v_hash := encode(extensions.digest(p_device_key, 'sha256'), 'hex');
 
   insert into public.device_profiles(auth_user_id, device_key_hash, display_name)
   values (v_user, v_hash, v_name)
