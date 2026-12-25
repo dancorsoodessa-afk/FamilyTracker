@@ -55,7 +55,10 @@ revoke all on public.device_family_members, public.device_location_updates,
 
 -- Preserve already-created device profiles and attach them to existing account memberships.
 insert into public.device_family_members(family_id,profile_id,role,sharing_enabled)
-select fm.family_id,dp.id,fm.role,false
+select fm.family_id,dp.id,fm.role,
+  case when dp.id=(select dp0.id from public.device_profiles dp0
+    where dp0.auth_user_id=fm.user_id order by dp0.created_at,dp0.id limit 1)
+    then fm.sharing_enabled else false end
 from public.family_members fm
 join public.device_profiles dp on dp.auth_user_id=fm.user_id
 on conflict (family_id,profile_id) do nothing;
@@ -66,6 +69,45 @@ from public.conversations c
 join public.device_family_members dfm on dfm.family_id=c.family_id
 where c.kind='family'
 on conflict do nothing;
+
+-- Keep existing chat history and SOS records, assigning legacy account activity to its first device.
+insert into public.device_conversation_members(conversation_id,profile_id)
+select cm.conversation_id,dp.id
+from public.conversation_members cm
+join lateral (
+  select id from public.device_profiles
+  where auth_user_id=cm.user_id order by created_at,id limit 1
+) dp on true
+on conflict do nothing;
+
+insert into public.device_messages(id,conversation_id,sender_profile_id,body,created_at)
+select m.id,m.conversation_id,dp.id,m.body,m.created_at
+from public.messages m
+join lateral (
+  select id from public.device_profiles
+  where auth_user_id=m.sender_id order by created_at,id limit 1
+) dp on true
+on conflict (id) do nothing;
+
+insert into public.device_location_updates(family_id,profile_id,latitude,longitude,accuracy_m,battery_percent,recorded_at)
+select l.family_id,dp.id,l.latitude,l.longitude,l.accuracy_m,l.battery_percent,l.recorded_at
+from public.location_updates l
+join lateral (
+  select id from public.device_profiles
+  where auth_user_id=l.user_id order by created_at,id limit 1
+) dp on true
+on conflict (family_id,profile_id) do update set
+  latitude=excluded.latitude,longitude=excluded.longitude,accuracy_m=excluded.accuracy_m,
+  battery_percent=excluded.battery_percent,recorded_at=excluded.recorded_at;
+
+insert into public.device_sos_alerts(id,family_id,profile_id,message,latitude,longitude,created_at,resolved_at)
+select s.id,s.family_id,dp.id,s.message,s.latitude,s.longitude,s.created_at,s.resolved_at
+from public.sos_alerts s
+join lateral (
+  select id from public.device_profiles
+  where auth_user_id=s.user_id order by created_at,id limit 1
+) dp on true
+on conflict (id) do nothing;
 
 create schema if not exists private;
 revoke all on schema private from public, anon;
@@ -110,7 +152,10 @@ begin
   returning id into v_profile;
 
   insert into public.device_family_members(family_id,profile_id,role,sharing_enabled)
-  select fm.family_id,v_profile,fm.role,false
+  select fm.family_id,v_profile,fm.role,
+    case when v_profile=(select dp0.id from public.device_profiles dp0
+      where dp0.auth_user_id=v_user order by dp0.created_at,dp0.id limit 1)
+      then fm.sharing_enabled else false end
   from public.family_members fm where fm.user_id=v_user
   on conflict (family_id,profile_id) do update set role=excluded.role;
 
