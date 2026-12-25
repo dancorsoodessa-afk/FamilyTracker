@@ -193,11 +193,13 @@ private fun FamilyHome(
                     sharing = enabled
                     scope.launch {
                         runCatching {
+                            if (enabled && !trackingGranted) {
+                                requestLocation()
+                                sharing = false
+                                return@launch
+                            }
                             backend.setSharing(enabled)
-                            if (enabled) {
-                                if (!trackingGranted) { requestLocation(); sharing = false }
-                                else startTracking()
-                            } else stopTracking()
+                            if (enabled) startTracking() else stopTracking()
                         }.onFailure { error = it.message; sharing = false }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
