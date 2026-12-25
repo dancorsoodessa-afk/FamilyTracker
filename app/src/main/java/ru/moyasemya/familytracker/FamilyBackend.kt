@@ -27,7 +27,7 @@ class FamilyBackend(context: Context) {
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
-    fun deviceProfileName(): String? = prefs.getString("device_profile_name", null)
+    fun deviceProfileName(): String? = if (prefs.getString("device_profile_auth_user_id", null) == userId()) prefs.getString("device_profile_name", null) else null
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
@@ -54,15 +54,24 @@ class FamilyBackend(context: Context) {
             val profileId = result.optString("value").ifBlank { result.optString("id") }
             if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
             prefs.edit().putString("device_profile_id", profileId)
-                .putString("device_profile_name", name.trim()).apply()
+                .putString("device_profile_name", name.trim())
+                .putString("device_profile_auth_user_id", userId()).apply()
         }
 
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     fun signOut() {
         val deviceKey = prefs.getString("device_profile_key", null)
+        val profileId = prefs.getString("device_profile_id", null)
+        val profileName = prefs.getString("device_profile_name", null)
+        val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
-        if (!deviceKey.isNullOrBlank()) prefs.edit().putString("device_profile_key", deviceKey).apply()
+        prefs.edit()
+            .putString("device_profile_key", deviceKey)
+            .putString("device_profile_id", profileId)
+            .putString("device_profile_name", profileName)
+            .putString("device_profile_auth_user_id", profileUserId)
+            .apply()
     }
 
     suspend fun signUp(email: String, password: String, displayName: String): String =
