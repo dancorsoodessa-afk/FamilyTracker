@@ -1,5 +1,5 @@
 -- FamilyTracker initial Supabase schema
--- Apply through Supabase SQL editor. Never expose service_role keys in the Android app.
+-- Apply through Supabase SQL editor. Never expose service_role keys in Android.
 
 create extension if not exists pgcrypto;
 
@@ -9,14 +9,12 @@ create table if not exists public.profiles (
   avatar_url text,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.families (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.family_members (
   family_id uuid not null references public.families(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -25,7 +23,6 @@ create table if not exists public.family_members (
   joined_at timestamptz not null default now(),
   primary key (family_id, user_id)
 );
-
 create table if not exists public.location_updates (
   user_id uuid not null references auth.users(id) on delete cascade,
   family_id uuid not null references public.families(id) on delete cascade,
@@ -36,7 +33,6 @@ create table if not exists public.location_updates (
   recorded_at timestamptz not null default now(),
   primary key (family_id, user_id)
 );
-
 create table if not exists public.family_invites (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
@@ -48,7 +44,6 @@ create table if not exists public.family_invites (
   created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
@@ -56,13 +51,11 @@ create table if not exists public.conversations (
   title text,
   created_at timestamptz not null default now()
 );
-
 create table if not exists public.conversation_members (
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   primary key (conversation_id, user_id)
 );
-
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   conversation_id uuid not null references public.conversations(id) on delete cascade,
@@ -86,39 +79,45 @@ alter table public.conversations enable row level security;
 alter table public.conversation_members enable row level security;
 alter table public.messages enable row level security;
 
+-- SECURITY DEFINER helpers avoid recursive RLS when policies inspect membership tables.
+create or replace function public.is_family_member(target_family uuid)
+returns boolean language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.family_members where family_id = target_family and user_id = auth.uid()); $$;
+create or replace function public.shares_family_with(target_user uuid)
+returns boolean language sql stable security definer set search_path = public
+as $$ select exists (
+  select 1 from public.family_members mine
+  join public.family_members theirs on theirs.family_id = mine.family_id
+  where mine.user_id = auth.uid() and theirs.user_id = target_user
+); $$;
+create or replace function public.is_conversation_member(target_conversation uuid)
+returns boolean language sql stable security definer set search_path = public
+as $$ select exists (select 1 from public.conversation_members where conversation_id = target_conversation and user_id = auth.uid()); $$;
+
 create policy "profiles visible to shared family members"
 on public.profiles for select to authenticated
-using (
-  id = auth.uid() or exists (
-    select 1 from public.family_members mine
-    join public.family_members theirs on theirs.family_id = mine.family_id
-    where mine.user_id = auth.uid() and theirs.user_id = profiles.id
-  )
-);
+using (id = auth.uid() or public.shares_family_with(id));
 create policy "users update own profile"
 on public.profiles for update to authenticated
 using (id = auth.uid()) with check (id = auth.uid());
 create policy "users create own profile"
-on public.profiles for insert to authenticated
-with check (id = auth.uid());
+on public.profiles for insert to authenticated with check (id = auth.uid());
 
 create policy "family members can read their families"
-on public.families for select to authenticated
-using (exists (select 1 from public.family_members m where m.family_id = families.id and m.user_id = auth.uid()));
+on public.families for select to authenticated using (public.is_family_member(id));
 create policy "authenticated users create families"
-on public.families for insert to authenticated
-with check (created_by = auth.uid());
+on public.families for insert to authenticated with check (created_by = auth.uid());
 
 create policy "members can see family roster"
-on public.family_members for select to authenticated
-using (exists (select 1 from public.family_members mine where mine.family_id = family_members.family_id and mine.user_id = auth.uid()));
-create policy "members update own sharing preference"
+on public.family_members for select to authenticated using (public.is_family_member(family_id));
+create policy "users update own sharing preference"
 on public.family_members for update to authenticated
 using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke update on public.family_members from authenticated;
+grant update (sharing_enabled) on public.family_members to authenticated;
 
 create policy "family members read shared locations"
-on public.location_updates for select to authenticated
-using (exists (select 1 from public.family_members m where m.family_id = location_updates.family_id and m.user_id = auth.uid()));
+on public.location_updates for select to authenticated using (public.is_family_member(family_id));
 create policy "users publish own location only when sharing enabled"
 on public.location_updates for insert to authenticated
 with check (
@@ -138,24 +137,14 @@ with check (
 );
 
 create policy "members see family conversations"
-on public.conversations for select to authenticated
-using (exists (select 1 from public.family_members m where m.family_id = conversations.family_id and m.user_id = auth.uid()));
+on public.conversations for select to authenticated using (public.is_family_member(family_id));
 create policy "members see conversation roster"
-on public.conversation_members for select to authenticated
-using (exists (select 1 from public.conversation_members cm where cm.conversation_id = conversation_members.conversation_id and cm.user_id = auth.uid()));
+on public.conversation_members for select to authenticated using (public.is_conversation_member(conversation_id));
 create policy "conversation members read messages"
-on public.messages for select to authenticated
-using (exists (select 1 from public.conversation_members cm where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid()));
+on public.messages for select to authenticated using (public.is_conversation_member(conversation_id));
 create policy "conversation members send own messages"
 on public.messages for insert to authenticated
-with check (
-  sender_id = auth.uid() and exists (
-    select 1 from public.conversation_members cm
-    where cm.conversation_id = messages.conversation_id and cm.user_id = auth.uid()
-  )
-);
+with check (sender_id = auth.uid() and public.is_conversation_member(conversation_id));
 
--- Invite creation, phone delivery and redemption must be performed by a trusted
--- Edge Function that hashes random tokens, verifies expiry and enforces membership.
--- Do not grant clients direct access to family_invites.
+-- Invites are accessible only through trusted Edge Functions.
 revoke all on public.family_invites from anon, authenticated;
