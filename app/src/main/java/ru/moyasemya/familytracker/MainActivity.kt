@@ -44,6 +44,9 @@ import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.expressions.Expression
 
 private val Cream = Color(0xFFF7F5EF)
 private val Forest = Color(0xFF315E50)
@@ -473,9 +476,9 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
         val current = map.cameraPosition
         map.cameraPosition = CameraPosition.Builder()
             .target(current.target ?: LatLng(46.4825, 30.7233))
-            .zoom(if (is3D) maxOf(current.zoom, 16.0) else 12.0)
-            .bearing(current.bearing)
-            .tilt(if (is3D) 55.0 else 0.0)
+            .zoom(if (is3D) maxOf(current.zoom, 16.5) else 12.0)
+            .bearing(if (is3D) -15.0 else current.bearing)
+            .tilt(if (is3D) 60.0 else 0.0)
             .build()
     }
 
@@ -486,7 +489,26 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
                 mapView.value = this
                 onCreate(null)
                 getMapAsync { map ->
-                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        // Liberty уже содержит 3D-слой зданий. Добавляем резервный слой,
+                        // только если стиль его не предоставил.
+                        if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
+                            val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
+                                sourceLayer = "building"
+                                minZoom = 14f
+                                setFilter(Expression.all(
+                                    Expression.has("render_height"),
+                                    Expression.has("render_min_height")
+                                ))
+                                setProperties(
+                                    PropertyFactory.fillExtrusionColor(Color.rgb(218, 214, 205)),
+                                    PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
+                                    PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
+                                    PropertyFactory.fillExtrusionOpacity(0.88f)
+                                )
+                            }
+                            style.addLayer(buildings)
+                        }
                         nativeMap.value = map
                         map.cameraPosition = CameraPosition.Builder()
                             .target(LatLng(46.4825, 30.7233))
