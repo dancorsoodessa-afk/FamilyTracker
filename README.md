@@ -1,2 +1,28 @@
-# FamilyTracker
-Моя семья — Android family GPS location sharing and private family messenger. Odessa offline maps, consent-based location sharing, SOS and geofencing.
+# Моя семья — FamilyTracker
+
+Android-приложение для добровольного обмена геопозицией между участниками семейной группы.
+
+## Принципы безопасности
+- Передача координат включается самим участником и может быть остановлена.
+- Доступ к местоположению — только после явного разрешения Android.
+- Приглашения в семью должны быть подтверждены.
+- Никакого скрытого отслеживания.
+
+## Технологии
+- Kotlin, Jetpack Compose, Material 3
+- Android 10+ (minSdk 29)
+- Google Play Services Location
+- MapLibre Native (интеграция карты — следующий этап)
+- Планируемый backend: Supabase (Auth, Postgres, Realtime, Storage)
+
+## Текущий статус
+Начальный UI-каркас: карта/главная, чаты, участники, настройки. Это не production-релиз: синхронизация GPS, серверная авторизация, сообщения, QR/код/телефонные приглашения, геозоны и офлайн-пакет карты Одессы ещё требуют реализации и тестирования.
+
+## Сборка
+Требуется JDK 17 и Gradle 8.9+:
+```bash
+gradle assembleDebug
+```
+
+## Карта Одессы
+Для production планируется MapLibre с подготовленным офлайн-пакетом в формате MBTiles/PMTiles, полученным из разрешённого источника данных OpenStreetMap. Пакет должен обновляться отдельно от APK и соблюдать лицензию ODbL.
