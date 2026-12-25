@@ -67,7 +67,7 @@ class FamilyBackend(context: Context) {
 
     suspend fun loadFamily(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val id = userId() ?: error("Сначала войдите")
-        val rows = request("GET", "/rest/v1/family_members?select=family_id&user_id=eq.$id&limit=1")
+        val rows = request("GET", "/rest/v1/family_members?select=family_id,sharing_enabled&user_id=eq.$id&limit=1")
         val familyId = rows.optJSONArrayOrSelf()?.optJSONObject(0)?.optString("family_id").orEmpty()
         if (familyId.isNotBlank()) saveFamily(familyId)
         rows.optJSONArrayOrSelf() ?: JSONArray()
