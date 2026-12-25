@@ -107,8 +107,11 @@ private fun FamilyApp(
     val backend = remember { FamilyBackend(context) }
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
+    var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
     if (!signedIn) {
-        AuthScreen(backend, onSuccess = { signedIn = true })
+        AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
+    } else if (!hasProfile) {
+        DeviceProfileScreen(backend) { hasProfile = true }
     } else {
         FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking) {
             scope.launch {
@@ -118,6 +121,50 @@ private fun FamilyApp(
                 signedIn = false
             }
         }
+    }
+}
+
+@Composable
+private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
+    var name by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().background(Cream).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Как вас зовут?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
+        Spacer(Modifier.height(8.dp))
+        Text("Это имя будет видно семье на карте, в чатах и сигналах SOS.", color = Muted)
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Ваше имя") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(14.dp))
+        Button(
+            enabled = !busy && name.trim().isNotEmpty() && name.trim().length <= 80,
+            onClick = {
+                scope.launch {
+                    busy = true
+                    error = null
+                    try {
+                        backend.registerDeviceProfile(name.trim())
+                        onSuccess()
+                    } catch (e: Exception) {
+                        error = e.message ?: "Не удалось сохранить имя"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Сохраняем…" else "Продолжить") }
     }
 }
 
