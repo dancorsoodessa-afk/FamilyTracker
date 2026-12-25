@@ -30,6 +30,7 @@ class FamilyBackend(context: Context) {
     suspend fun signUp(email: String, password: String, displayName: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val body = JSONObject().put("email", email).put("password", password)
+                .put("data", JSONObject().put("display_name", displayName))
             val result = request("POST", "/auth/v1/signup", body, authenticated = false)
             acceptAuth(result, displayName)
             result.optString("access_token")
@@ -176,6 +177,7 @@ class FamilyBackend(context: Context) {
 
     private val context = context.applicationContext
 
+    @Synchronized
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
