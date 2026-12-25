@@ -103,14 +103,18 @@ private fun FamilyApp(
 ) {
     val context = LocalContext.current
     val backend = remember { FamilyBackend(context) }
+    val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     if (!signedIn) {
         AuthScreen(backend, onSuccess = { signedIn = true })
     } else {
         FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking) {
-            stopTracking()
-            backend.signOut()
-            signedIn = false
+            scope.launch {
+                runCatching { backend.setSharing(false) }
+                stopTracking()
+                backend.signOut()
+                signedIn = false
+            }
         }
     }
 }
