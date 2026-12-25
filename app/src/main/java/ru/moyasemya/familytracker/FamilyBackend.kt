@@ -80,6 +80,37 @@ class FamilyBackend(context: Context) {
             JSONObject().put("sharing_enabled", enabled), prefer = "return=minimal")
     }
 
+
+    suspend fun createInviteCode(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        request("POST", "/rest/v1/rpc/create_family_invite", JSONObject()).optString("value")
+    }
+
+    suspend fun joinFamily(code: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = request("POST", "/rest/v1/rpc/join_family_by_code", JSONObject().put("invite_code", code))
+        val id = result.optString("value")
+        if (id.isBlank()) error("Не удалось подключиться к семье")
+        saveFamily(id)
+        id
+    }
+
+    suspend fun familyConversationId(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val fid = familyId() ?: error("Сначала подключите семью")
+        val rows = request("GET", "/rest/v1/conversations?select=id&family_id=eq.$fid&kind=eq.family&limit=1").optJSONArrayOrSelf()
+        rows?.optJSONObject(0)?.optString("id").orEmpty()
+    }
+
+    suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val fid = familyId() ?: error("Сначала подключите семью")
+        request("GET", "/rest/v1/family_members?select=user_id,role,sharing_enabled,profiles(display_name)&family_id=eq.$fid")
+            .optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun loadFamilyLocations(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val fid = familyId() ?: error("Сначала подключите семью")
+        request("GET", "/rest/v1/location_updates?select=user_id,latitude,longitude,accuracy_m,battery_percent,recorded_at&family_id=eq.$fid")
+            .optJSONArrayOrSelf() ?: JSONArray()
+    }
+
     suspend fun sendMessage(conversationId: String, body: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val uid = userId() ?: error("Сначала войдите")
         request("POST", "/rest/v1/messages",
@@ -145,7 +176,12 @@ class FamilyBackend(context: Context) {
                 val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
                 throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
             }
-            return if (text.isBlank()) JSONObject() else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
+            return if (text.isBlank()) JSONObject() else when {
+                text.trimStart().startsWith("[") -> JSONObject().put("data", JSONArray(text))
+                text.trimStart().startsWith("\"") -> JSONObject().put("value", JSONArray("[$text]").optString(0))
+                text.trimStart().startsWith("{") -> JSONObject(text)
+                else -> JSONObject().put("value", text.trim())
+            }
         } finally {
             connection.disconnect()
         }
