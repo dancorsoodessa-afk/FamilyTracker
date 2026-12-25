@@ -57,13 +57,23 @@ class MainActivity : ComponentActivity() {
         if (trackingGranted && Build.VERSION.SDK_INT >= 29 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            trackingGranted = trackingGranted && (Build.VERSION.SDK_INT < 29 ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
         }
     }
-    private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        trackingGranted = granted && (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        trackingGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val backgroundGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        trackingGranted = foregroundGranted && backgroundGranted
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White, onBackground = Ink, onSurface = Ink, secondary = Coral)) {
                 FamilyApp(
@@ -95,6 +105,7 @@ private fun FamilyApp(
         AuthScreen(backend, onSuccess = { signedIn = true })
     } else {
         FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking) {
+            stopTracking()
             backend.signOut()
             signedIn = false
         }
@@ -155,9 +166,9 @@ private fun FamilyHome(
 
     LaunchedEffect(Unit) {
         runCatching {
-            backend.loadFamily()
+            val membership = backend.loadFamily()
             familyId = backend.familyId()
-            if (familyId != null) sharing = true
+            sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
 
