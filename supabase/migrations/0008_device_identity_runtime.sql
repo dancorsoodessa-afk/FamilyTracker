@@ -70,7 +70,7 @@ begin
   from public.device_profiles dp
   where dp.id = p_profile_id
     and dp.auth_user_id = auth.uid()
-    and dp.device_key_hash = encode(public.digest(p_device_key, 'sha256'), 'hex');
+    and dp.device_key_hash = encode(extensions.digest(p_device_key, 'sha256'), 'hex');
   if v_id is null then raise exception 'Профиль устройства не подтверждён. Войдите заново.'; end if;
   return v_id;
 end;
@@ -90,7 +90,7 @@ begin
   if char_length(v_name) not between 1 and 80 then raise exception 'Введите имя от 1 до 80 символов'; end if;
   if p_device_key is null or char_length(p_device_key) not between 32 and 200 then raise exception 'Недействительный ключ устройства'; end if;
   insert into public.device_profiles(auth_user_id,device_key_hash,display_name)
-  values(v_user, encode(public.digest(p_device_key,'sha256'),'hex'), v_name)
+  values(v_user, encode(extensions.digest(p_device_key,'sha256'),'hex'), v_name)
   on conflict (auth_user_id,device_key_hash)
   do update set display_name=excluded.display_name, updated_at=now()
   returning id into v_profile;
@@ -136,7 +136,7 @@ declare v_profile uuid; v_family uuid;
 begin
   v_profile := private.require_device_profile(p_profile_id,p_device_key);
   select family_id into v_family from public.family_invites
-  where token_hash=encode(public.digest(upper(trim(p_invite_code)),'sha256'),'hex')
+  where token_hash=encode(extensions.digest(upper(trim(p_invite_code)),'sha256'),'hex')
     and used_at is null and expires_at>now() for update;
   if v_family is null then raise exception 'Код недействителен или истёк'; end if;
   insert into public.family_members(family_id,user_id,role,sharing_enabled)
@@ -147,7 +147,7 @@ begin
     select id,v_profile from public.conversations where family_id=v_family and kind='family'
     on conflict do nothing;
   update public.family_invites set used_at=now()
-    where token_hash=encode(public.digest(upper(trim(p_invite_code)),'sha256'),'hex');
+    where token_hash=encode(extensions.digest(upper(trim(p_invite_code)),'sha256'),'hex');
   return v_family;
 end; $$;
 
@@ -161,9 +161,9 @@ begin
   select family_id into v_family from public.device_family_members
     where profile_id=v_profile and role in ('owner','admin') order by joined_at limit 1;
   if v_family is null then raise exception 'Нет прав владельца семьи'; end if;
-  v_code := upper(encode(public.gen_random_bytes(6),'hex'));
+  v_code := upper(encode(extensions.gen_random_bytes(6),'hex'));
   insert into public.family_invites(family_id,token_hash,method,expires_at,created_by)
-    values(v_family,encode(public.digest(v_code,'sha256'),'hex'),'code',now()+interval '7 days',auth.uid());
+    values(v_family,encode(extensions.digest(v_code,'sha256'),'hex'),'code',now()+interval '7 days',auth.uid());
   return v_code;
 end; $$;
 
