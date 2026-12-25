@@ -278,7 +278,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
-                    latestSos = alerts.optJSONObject(0)?.optString("message").orEmpty()
+                    latestSos = alerts.optJSONObject(0)?.let { it.optString("display_name", "Участник") + ": " + it.optString("message") }.orEmpty()
                     val rows = backend.loadFamilyLocations()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)?.let { row ->
@@ -367,12 +367,14 @@ private fun FamilyScreen(
             Text("Код профиля нужен для открытия личного чата.", color = Muted, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
-                Text(
-                    member.optString("display_name", "Участник") + " · " + member.optString("role") +
-                        if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
-                    modifier = Modifier.padding(vertical = 5.dp),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column(Modifier.padding(vertical = 5.dp)) {
+                    Text(
+                        member.optString("display_name", "Участник") + " · " + member.optString("role") +
+                            if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Код профиля: " + member.optString("profile_id"), color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
