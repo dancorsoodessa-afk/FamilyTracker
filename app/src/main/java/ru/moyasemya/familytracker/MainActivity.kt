@@ -52,7 +52,8 @@ private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
-private data class LocationPin(val userId: String, val latitude: Double, val longitude: Double, val battery: Int?)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
+private data class ChatLine(val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -362,7 +363,7 @@ private fun FamilyScreen(
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
-            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)\n            Text("Код профиля нужен для открытия личного чата.", color = Muted, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Text(
@@ -381,7 +382,7 @@ private fun FamilyScreen(
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(familyId) {
@@ -393,7 +394,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             runCatching {
                 val rows = backend.getMessages(id)
                 messages = (0 until rows.length()).mapNotNull { i ->
-                    rows.optJSONObject(i)?.let { it.optString("sender_id") to it.optString("body") }
+                    rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
                 }
             }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
             delay(5000)
@@ -402,7 +403,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId != null) {
-            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("ID участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
                 scope.launch {
                     runCatching { conversationId = backend.createDirectConversation(targetUserId.trim()) }
@@ -416,7 +417,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                    Text(message.second, Modifier.padding(12.dp))
+                    Column(Modifier.padding(12.dp)) {\n                        Text(message.senderName, color = Forest, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)\n                        Text(message.body)\n                    }
                 }
             }
         }
