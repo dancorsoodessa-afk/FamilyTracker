@@ -1,9 +1,9 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles ]
+    branches: [ main, device-profiles, feature/map-3d-toggle ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, device-profiles ]
   workflow_dispatch:
 
 jobs:
