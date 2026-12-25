@@ -7,10 +7,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 /**
- * Supabase REST/Auth adapter. The publishable key is intentionally public;
- * never put a service_role/secret key in this Android application.
+ * Supabase REST/Auth adapter. The publishable key is public by design.
+ * Device-scoped operations always send the installation secret; the database
+ * validates it against auth.uid() before touching family data.
  */
 object SupabaseConfig {
     const val URL = "https://cocldutmmbuqzlnffkjv.supabase.co"
@@ -18,26 +20,50 @@ object SupabaseConfig {
 }
 
 class FamilyBackend(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("family_session", Context.MODE_PRIVATE)
+    private val context = context.applicationContext
+    private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
 
     fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun deviceProfileName(): String? = prefs.getString("device_profile_name", null)
-    fun hasDeviceProfile(): Boolean = !deviceProfileName().isNullOrBlank() && !prefs.getString("device_profile_id", null).isNullOrBlank()
+    fun hasDeviceProfile(): Boolean =
+        !deviceProfileName().isNullOrBlank() &&
+            !prefs.getString("device_profile_id", null).isNullOrBlank() &&
+            !prefs.getString("device_profile_key", null).isNullOrBlank()
 
-    suspend fun registerDeviceProfile(name: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val key = prefs.getString("device_profile_key", null) ?: (java.util.UUID.randomUUID().toString() +
-            java.util.UUID.randomUUID().toString().replace("-", "")).also { prefs.edit().putString("device_profile_key", it).apply() }
-        val result = request("POST", "/rest/v1/rpc/register_device_profile",
-            JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
-        val profileId = result.optString("value").ifBlank { result.optString("id") }
-        if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
-        prefs.edit().putString("device_profile_id", profileId).putString("device_profile_name", name.trim()).apply()
+    private fun deviceArgs(): JSONObject {
+        val profileId = prefs.getString("device_profile_id", null)
+            ?: error("Сначала укажите имя этого телефона")
+        val deviceKey = prefs.getString("device_profile_key", null)
+            ?: error("Не найден ключ этого телефона. Зарегистрируйте профиль заново.")
+        return JSONObject().put("p_profile_id", profileId).put("p_device_key", deviceKey)
     }
+
+    private fun rpc(name: String, args: JSONObject = JSONObject()): JSONObject =
+        request("POST", "/rest/v1/rpc/$name", args)
+
+    suspend fun registerDeviceProfile(name: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val key = prefs.getString("device_profile_key", null)
+                ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
+                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+            val result = rpc("register_device_profile",
+                JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
+            val profileId = result.optString("value").ifBlank { result.optString("id") }
+            if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
+            prefs.edit().putString("device_profile_id", profileId)
+                .putString("device_profile_name", name.trim()).apply()
+        }
+
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
-    fun signOut() { prefs.edit().clear().apply() }
+
+    fun signOut() {
+        val deviceKey = prefs.getString("device_profile_key", null)
+        prefs.edit().clear().apply()
+        if (!deviceKey.isNullOrBlank()) prefs.edit().putString("device_profile_key", deviceKey).apply()
+    }
 
     suspend fun signUp(email: String, password: String, displayName: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -70,116 +96,99 @@ class FamilyBackend(context: Context) {
             .apply()
         if (!displayName.isNullOrBlank()) {
             val profile = JSONObject().put("id", id).put("display_name", displayName)
-            request("POST", "/rest/v1/profiles?on_conflict=id", profile, prefer = "resolution=merge-duplicates,return=minimal")
+            request("POST", "/rest/v1/profiles?on_conflict=id", profile,
+                prefer = "resolution=merge-duplicates,return=minimal")
         }
     }
 
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val id = userId() ?: error("Сначала войдите")
-        val rows = request("POST", "/rest/v1/families", JSONObject().put("name", name).put("created_by", id), prefer = "return=representation")
-        val familyId = rows.optJSONArrayOrSelf()?.optJSONObject(0)?.optString("id").orEmpty()
-        if (familyId.isBlank()) error("Сервер не вернул код семьи")
-        saveFamily(familyId)
-        familyId
+        val args = deviceArgs().put("p_name", name.trim())
+        val id = rpc("device_create_family", args).optString("value")
+        if (id.isBlank()) error("Сервер не вернул код семьи")
+        saveFamily(id)
+        id
     }
 
     suspend fun loadFamily(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val id = userId() ?: error("Сначала войдите")
-        val rows = request("GET", "/rest/v1/family_members?select=family_id,sharing_enabled&user_id=eq.$id&limit=1")
-        val familyId = rows.optJSONArrayOrSelf()?.optJSONObject(0)?.optString("family_id").orEmpty()
-        if (familyId.isNotBlank()) saveFamily(familyId)
-        rows.optJSONArrayOrSelf() ?: JSONArray()
+        val rows = rpc("device_load_family", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+        val id = rows.optJSONObject(0)?.optString("family_id").orEmpty()
+        if (id.isNotBlank()) saveFamily(id) else prefs.edit().remove("family_id").apply()
+        rows
     }
 
     suspend fun setSharing(enabled: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val uid = userId() ?: error("Сначала войдите")
-        val fid = familyId() ?: error("Сначала создайте или подключите семью")
-        request("PATCH", "/rest/v1/family_members?family_id=eq.$fid&user_id=eq.$uid",
-            JSONObject().put("sharing_enabled", enabled), prefer = "return=minimal")
-        if (!enabled) {
-            request("DELETE", "/rest/v1/location_updates?family_id=eq.$fid&user_id=eq.$uid")
-            prefs.edit().remove("last_latitude").remove("last_longitude").apply()
-        }
+        rpc("device_set_sharing", deviceArgs().put("p_enabled", enabled))
+        if (!enabled) prefs.edit().remove("last_latitude").remove("last_longitude").apply()
     }
 
-
     suspend fun createInviteCode(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        request("POST", "/rest/v1/rpc/create_family_invite", JSONObject()).optString("value")
+        rpc("device_create_family_invite", deviceArgs()).optString("value")
     }
 
     suspend fun joinFamily(code: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val result = request("POST", "/rest/v1/rpc/join_family_by_code", JSONObject().put("invite_code", code))
-        val id = result.optString("value")
+        val id = rpc("device_join_family_by_code",
+            deviceArgs().put("p_invite_code", code.trim())).optString("value")
         if (id.isBlank()) error("Не удалось подключиться к семье")
         saveFamily(id)
         id
     }
 
-    suspend fun createDirectConversation(targetUserId: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val result = request("POST", "/rest/v1/rpc/create_direct_conversation", JSONObject().put("target_user", targetUserId))
-        result.optString("value").also { if (it.isBlank()) error("Не удалось открыть личный чат") }
-    }
+    suspend fun createDirectConversation(targetProfileId: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_create_direct_conversation",
+                deviceArgs().put("p_target_profile", targetProfileId)).optString("value")
+                .also { if (it.isBlank()) error("Не удалось открыть личный чат") }
+        }
 
     suspend fun familyConversationId(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val fid = familyId() ?: error("Сначала подключите семью")
-        val rows = request("GET", "/rest/v1/conversations?select=id&family_id=eq.$fid&kind=eq.family&limit=1").optJSONArrayOrSelf()
-        rows?.optJSONObject(0)?.optString("id").orEmpty()
+        rpc("device_family_conversation_id", deviceArgs()).optString("value")
     }
 
     suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val fid = familyId() ?: error("Сначала подключите семью")
-        request("GET", "/rest/v1/family_members?select=user_id,role,sharing_enabled&family_id=eq.$fid")
-            .optJSONArrayOrSelf() ?: JSONArray()
+        rpc("device_list_members", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
     suspend fun loadFamilyLocations(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val fid = familyId() ?: error("Сначала подключите семью")
-        request("GET", "/rest/v1/location_updates?select=user_id,latitude,longitude,accuracy_m,battery_percent,recorded_at&family_id=eq.$fid")
-            .optJSONArrayOrSelf() ?: JSONArray()
+        rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
-    suspend fun sendMessage(conversationId: String, body: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val uid = userId() ?: error("Сначала войдите")
-        request("POST", "/rest/v1/messages",
-            JSONObject().put("conversation_id", conversationId).put("sender_id", uid).put("body", body),
-            prefer = "return=minimal")
-    }
+    suspend fun sendMessage(conversationId: String, body: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_send_message",
+                deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+        }
 
-    suspend fun getMessages(conversationId: String): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        request("GET", "/rest/v1/messages?select=id,sender_id,body,created_at&conversation_id=eq.$conversationId&order=created_at.asc&limit=100")
-            .optJSONArrayOrSelf() ?: JSONArray()
-    }
+    suspend fun getMessages(conversationId: String): JSONArray =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_get_messages",
+                deviceArgs().put("p_conversation_id", conversationId)).optJSONArrayOrSelf() ?: JSONArray()
+        }
 
     suspend fun loadSosAlerts(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val fid = familyId() ?: error("Сначала подключите семью")
-        request("GET", "/rest/v1/sos_alerts?select=id,user_id,message,created_at,latitude,longitude&family_id=eq.$fid&resolved_at=is.null&order=created_at.desc&limit=10")
-            .optJSONArrayOrSelf() ?: JSONArray()
+        rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val uid = userId() ?: error("Сначала войдите")
-        val fid = familyId() ?: error("Сначала подключите семью")
-        val payload = JSONObject().put("family_id", fid).put("user_id", uid).put("message", message)
-        prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("latitude", it) }
-        prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("longitude", it) }
-        request("POST", "/rest/v1/sos_alerts", payload, prefer = "return=minimal")
+        val payload = deviceArgs().put("p_message", message)
+        prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
+            ?: payload.put("p_latitude", JSONObject.NULL)
+        prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
+            ?: payload.put("p_longitude", JSONObject.NULL)
+        rpc("device_send_sos", payload)
     }
 
     fun uploadLocation(location: Location) {
-        prefs.edit()
-            .putString("last_latitude", location.latitude.toString())
-            .putString("last_longitude", location.longitude.toString())
-            .apply()
-        val uid = userId() ?: return
-        val fid = familyId() ?: return
-        val battery = (applicationBatteryLevel()).coerceIn(0, 100)
-        val payload = JSONObject()
-            .put("family_id", fid).put("user_id", uid)
-            .put("latitude", location.latitude).put("longitude", location.longitude)
-            .put("accuracy_m", location.accuracy.toDouble()).put("battery_percent", battery)
-            .put("recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
-        request("POST", "/rest/v1/location_updates?on_conflict=family_id,user_id", payload,
-            prefer = "resolution=merge-duplicates,return=minimal")
+        prefs.edit().putString("last_latitude", location.latitude.toString())
+            .putString("last_longitude", location.longitude.toString()).apply()
+        if (!hasDeviceProfile()) return
+        val battery = applicationBatteryLevel().coerceIn(0, 100)
+        val payload = deviceArgs()
+            .put("p_latitude", location.latitude)
+            .put("p_longitude", location.longitude)
+            .put("p_accuracy", location.accuracy.toDouble())
+            .put("p_battery", battery)
+            .put("p_recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
+        rpc("device_upload_location", payload)
     }
 
     private fun applicationBatteryLevel(): Int {
@@ -187,23 +196,16 @@ class FamilyBackend(context: Context) {
         return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 } ?: 0
     }
 
-    private val context = context.applicationContext
-
     @Synchronized
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
         val refresh = prefs.getString("refresh_token", null) ?: return
-        val result = request(
-            "POST",
-            "/auth/v1/token?grant_type=refresh_token",
-            JSONObject().put("refresh_token", refresh),
-            authenticated = false
-        )
+        val result = request("POST", "/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", refresh), authenticated = false)
         val token = result.optString("access_token")
         if (token.isNotBlank()) {
-            prefs.edit()
-                .putString("access_token", token)
+            prefs.edit().putString("access_token", token)
                 .putString("refresh_token", result.optString("refresh_token", refresh))
                 .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
                 .apply()
@@ -223,25 +225,32 @@ class FamilyBackend(context: Context) {
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer " + if (authenticated) (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY) else SupabaseConfig.PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer " +
+                if (authenticated) (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY) else SupabaseConfig.PUBLISHABLE_KEY)
             setRequestProperty("Content-Type", "application/json")
             if (prefer != null) setRequestProperty("Prefer", prefer)
             if (body != null) doOutput = true
         }
         try {
-            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
+                val message = runCatching {
+                    JSONObject(response).optString("message")
+                        .ifBlank { JSONObject(response).optString("msg") }
+                }.getOrNull()
                 throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
             }
-            return if (text.isBlank()) JSONObject() else when {
-                text.trimStart().startsWith("[") -> JSONObject().put("data", JSONArray(text))
-                text.trimStart().startsWith("\"") -> JSONObject().put("value", JSONArray("[$text]").optString(0))
-                text.trimStart().startsWith("{") -> JSONObject(text)
-                else -> JSONObject().put("value", text.trim())
+            return if (response.isBlank()) JSONObject() else when {
+                response.trimStart().startsWith("[") -> JSONObject().put("data", JSONArray(response))
+                response.trimStart().startsWith("\"") ->
+                    JSONObject().put("value", JSONArray("[$response]").optString(0))
+                response.trimStart().startsWith("{") -> JSONObject(response)
+                else -> JSONObject().put("value", response.trim())
             }
         } finally {
             connection.disconnect()
