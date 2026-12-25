@@ -280,6 +280,11 @@ private fun FamilyScreen(
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var familyMembers by remember { mutableStateOf(JSONArray()) }
+    LaunchedEffect(familyId) {
+        if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
+            .onFailure { onError(it.message ?: "Не удалось загрузить участников") }
+    }
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
@@ -306,7 +311,15 @@ private fun FamilyScreen(
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
             Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Список обновляется после подключения участников.", color = Muted)
+            for (index in 0 until familyMembers.length()) {
+                val member = familyMembers.optJSONObject(index) ?: continue
+                Text(
+                    member.optString("user_id") + " · " + member.optString("role") +
+                        if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
+                    modifier = Modifier.padding(vertical = 5.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
@@ -315,6 +328,7 @@ private fun FamilyScreen(
 @Composable
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
+    var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var draft by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -334,8 +348,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Семейный чат", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = Muted)
+        Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (familyId != null) {
+            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("ID участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
+                scope.launch {
+                    runCatching { conversationId = backend.createDirectConversation(targetUserId.trim()) }
+                        .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Открыть личный чат") }
+            TextButton(onClick = { scope.launch { runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") } } }) {
+                Text("Вернуться в семейный чат")
+            }
+        } else Text("Сначала создайте семью или вступите по коду.", color = Muted)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
