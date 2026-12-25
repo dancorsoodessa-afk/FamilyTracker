@@ -180,6 +180,9 @@ private fun FamilyHome(
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
+    LaunchedEffect(sharing, trackingGranted) {
+        if (sharing && trackingGranted) startTracking()
+    }
 
     Scaffold(
         containerColor = Cream,
@@ -199,17 +202,17 @@ private fun FamilyHome(
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
-                    sharing = enabled
-                    scope.launch {
-                        runCatching {
-                            if (enabled && !trackingGranted) {
-                                requestLocation()
-                                sharing = false
-                                return@launch
-                            }
-                            backend.setSharing(enabled)
-                            if (enabled) startTracking() else stopTracking()
-                        }.onFailure { error = it.message; sharing = false }
+                    if (enabled && !trackingGranted) {
+                        requestLocation()
+                    } else {
+                        scope.launch {
+                            runCatching { backend.setSharing(enabled) }
+                                .onSuccess {
+                                    sharing = enabled
+                                    if (!enabled) stopTracking()
+                                }
+                                .onFailure { error = it.message }
+                        }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
             else -> MoreScreen(Modifier.padding(padding), onSignOut)
