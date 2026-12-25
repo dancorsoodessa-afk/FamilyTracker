@@ -83,7 +83,10 @@ class FamilyBackend(context: Context) {
         val fid = familyId() ?: error("Сначала создайте или подключите семью")
         request("PATCH", "/rest/v1/family_members?family_id=eq.$fid&user_id=eq.$uid",
             JSONObject().put("sharing_enabled", enabled), prefer = "return=minimal")
-        if (!enabled) request("DELETE", "/rest/v1/location_updates?family_id=eq.$fid&user_id=eq.$uid")
+        if (!enabled) {
+            request("DELETE", "/rest/v1/location_updates?family_id=eq.$fid&user_id=eq.$uid")
+            prefs.edit().remove("last_latitude").remove("last_longitude").apply()
+        }
     }
 
 
@@ -143,12 +146,17 @@ class FamilyBackend(context: Context) {
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val uid = userId() ?: error("Сначала войдите")
         val fid = familyId() ?: error("Сначала подключите семью")
-        request("POST", "/rest/v1/sos_alerts",
-            JSONObject().put("family_id", fid).put("user_id", uid).put("message", message),
-            prefer = "return=minimal")
+        val payload = JSONObject().put("family_id", fid).put("user_id", uid).put("message", message)
+        prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("latitude", it) }
+        prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("longitude", it) }
+        request("POST", "/rest/v1/sos_alerts", payload, prefer = "return=minimal")
     }
 
     fun uploadLocation(location: Location) {
+        prefs.edit()
+            .putString("last_latitude", location.latitude.toString())
+            .putString("last_longitude", location.longitude.toString())
+            .apply()
         val uid = userId() ?: return
         val fid = familyId() ?: return
         val battery = (applicationBatteryLevel()).coerceIn(0, 100)
