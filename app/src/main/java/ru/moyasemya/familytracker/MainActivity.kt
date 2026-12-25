@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -48,6 +49,8 @@ private val Mint = Color(0xFFE2EEE7)
 private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
+
+private data class LocationPin(val userId: String, val latitude: Double, val longitude: Double, val battery: Int?)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -212,14 +215,26 @@ private fun FamilyHome(
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
+    var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     LaunchedEffect(familyId) {
         if (familyId != null) {
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
                     latestSos = alerts.optJSONObject(0)?.optString("message").orEmpty()
+                    val rows = backend.loadFamilyLocations()
+                    familyLocations = (0 until rows.length()).mapNotNull { index ->
+                        rows.optJSONObject(index)?.let { row ->
+                            LocationPin(
+                                row.optString("user_id"),
+                                row.optDouble("latitude"),
+                                row.optDouble("longitude"),
+                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                            )
+                        }
+                    }
                 }
-                delay(10000)
+                delay(15000)
             }
         }
     }
@@ -239,7 +254,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Карта близких", color = Muted)
         Spacer(Modifier.height(14.dp))
-        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) { MapLibreMap(Modifier.fillMaxSize()) }
+        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) { MapLibreMap(Modifier.fillMaxSize(), familyLocations) }
         if (latestSos.isNotBlank()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
                 Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
@@ -346,9 +361,22 @@ private fun MoreScreen(modifier: Modifier, onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun MapLibreMap(modifier: Modifier = Modifier) {
+private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationPin> = emptyList()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
+    val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    LaunchedEffect(locations, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        map.clear()
+        locations.forEach { pin ->
+            map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(pin.latitude, pin.longitude))
+                    .title("Участник " + pin.userId.take(6))
+                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+            )
+        }
+    }
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
         MapView(ctx).apply {
@@ -356,6 +384,7 @@ private fun MapLibreMap(modifier: Modifier = Modifier) {
             onCreate(null)
             getMapAsync { map ->
                 map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                    nativeMap.value = map
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
                 }
             }
@@ -363,13 +392,6 @@ private fun MapLibreMap(modifier: Modifier = Modifier) {
     })
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
-        val sync = {
-            when (lifecycleOwner.lifecycle.currentState) {
-                Lifecycle.State.RESUMED -> { view?.onStart(); view?.onResume() }
-                Lifecycle.State.STARTED -> view?.onStart()
-                else -> Unit
-            }
-        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> view?.onStart()
@@ -380,10 +402,15 @@ private fun MapLibreMap(modifier: Modifier = Modifier) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        sync()
+        when (lifecycleOwner.lifecycle.currentState) {
+            Lifecycle.State.RESUMED -> { view?.onStart(); view?.onResume() }
+            Lifecycle.State.STARTED -> view?.onStart()
+            else -> Unit
+        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             view?.onPause(); view?.onStop(); view?.onDestroy()
+            nativeMap.value = null
             mapView.value = null
         }
     }
