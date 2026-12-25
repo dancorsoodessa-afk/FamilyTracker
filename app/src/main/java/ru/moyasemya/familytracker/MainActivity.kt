@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -285,7 +287,7 @@ private fun FamilyScreen(
         if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
             .onFailure { onError(it.message ?: "Не удалось загрузить участников") }
     }
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
             OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
