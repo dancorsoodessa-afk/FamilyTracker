@@ -167,12 +167,14 @@ private fun MapLibreMap(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = context as LifecycleOwner
     val styleUrl = "https://tiles.openfreemap.org/styles/liberty"
+    val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
 
     AndroidView(
         modifier = modifier,
         factory = { viewContext ->
             MapLibre.getInstance(viewContext)
             MapView(viewContext).apply {
+                mapViewHolder.value = this
                 onCreate(null)
                 getMapAsync { map ->
                     map.setStyle(styleUrl) {
@@ -186,7 +188,6 @@ private fun MapLibreMap(modifier: Modifier = Modifier) {
         }
     ) { }
 
-    val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             mapViewHolder.value?.let { map ->
