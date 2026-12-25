@@ -40,6 +40,7 @@ class LocationForegroundService : Service() {
             fused.requestLocationUpdates(request, callback, mainLooper)
         } catch (_: SecurityException) {
             stopSelf()
+            return START_NOT_STICKY
         }
         return START_STICKY
     }
