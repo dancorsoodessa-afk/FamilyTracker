@@ -21,6 +21,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapView
 import androidx.core.content.ContextCompat
 
 private val Cream = Color(0xFFF7F5EF)
@@ -112,14 +121,8 @@ private fun MapScreen(members: List<FamilyMember>, locationGranted: Boolean, onE
                     Text("ОДЕССА", color = Forest, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     Text("Карта семьи", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
-                // Map surface placeholder; MapLibre map and offline city pack are added in the map integration milestone.
-                Box(Modifier.align(Alignment.Center).size(150.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(130.dp).background(Color(0xFFD5E4D9), CircleShape))
-                    Box(Modifier.size(86.dp).background(Color(0xFFB9D4C3), CircleShape))
-                    Box(Modifier.size(54.dp).background(Forest, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.LocationOn, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                }
+                MapLibreMap(Modifier.fillMaxSize())
+
                 Row(Modifier.align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.MyLocation, null, tint = Forest, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
@@ -155,6 +158,57 @@ private fun MapScreen(members: List<FamilyMember>, locationGranted: Boolean, onE
             }
         }
         Spacer(Modifier.height(14.dp))
+    }
+}
+
+
+@Composable
+private fun MapLibreMap(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = context as LifecycleOwner
+    val styleUrl = "https://tiles.openfreemap.org/styles/liberty"
+
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            MapLibre.getInstance(viewContext)
+            MapView(viewContext).apply {
+                onCreate(null)
+                getMapAsync { map ->
+                    map.setStyle(styleUrl) {
+                        map.cameraPosition = CameraPosition.Builder()
+                            .target(LatLng(46.4825, 30.7233))
+                            .zoom(12.0)
+                            .build()
+                    }
+                }
+            }
+        }
+    ) { }
+
+    val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            mapViewHolder.value?.let { map ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> map.onStart()
+                    Lifecycle.Event.ON_RESUME -> map.onResume()
+                    Lifecycle.Event.ON_PAUSE -> map.onPause()
+                    Lifecycle.Event.ON_STOP -> map.onStop()
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapViewHolder.value?.let { map ->
+                map.onPause()
+                map.onStop()
+                map.onDestroy()
+            }
+            mapViewHolder.value = null
+        }
     }
 }
 
