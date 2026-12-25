@@ -501,7 +501,7 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
                                     Expression.has("render_min_height")
                                 ))
                                 setProperties(
-                                    PropertyFactory.fillExtrusionColor(Color.rgb(218, 214, 205)),
+                                    PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
                                     PropertyFactory.fillExtrusionBase(Expression.get("render_min_height")),
                                     PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                                     PropertyFactory.fillExtrusionOpacity(0.88f)
