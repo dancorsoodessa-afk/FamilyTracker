@@ -99,6 +99,11 @@ class FamilyBackend(context: Context) {
         id
     }
 
+    suspend fun createDirectConversation(targetUserId: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = request("POST", "/rest/v1/rpc/create_direct_conversation", JSONObject().put("target_user", targetUserId))
+        result.optString("value").also { if (it.isBlank()) error("Не удалось открыть личный чат") }
+    }
+
     suspend fun familyConversationId(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val fid = familyId() ?: error("Сначала подключите семью")
         val rows = request("GET", "/rest/v1/conversations?select=id&family_id=eq.$fid&kind=eq.family&limit=1").optJSONArrayOrSelf()
