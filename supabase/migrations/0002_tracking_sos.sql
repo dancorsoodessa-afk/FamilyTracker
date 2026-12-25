@@ -67,7 +67,7 @@ revoke all on function public.bootstrap_profile() from public, anon, authenticat
 
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert on public.families to authenticated;
-grant select, insert, update on public.family_members to authenticated;
+grant select, insert on public.family_members to authenticated;
 grant select, insert, update on public.location_updates to authenticated;
 grant select, insert on public.conversations to authenticated;
 grant select, insert on public.conversation_members to authenticated;
