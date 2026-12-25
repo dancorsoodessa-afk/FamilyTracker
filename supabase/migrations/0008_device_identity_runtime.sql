@@ -164,6 +164,26 @@ begin
   join public.device_family_members dfm on dfm.family_id=c.family_id and dfm.profile_id=v_profile
   where c.kind='family'
   on conflict do nothing;
+
+  -- If this is the account's first device, retain its legacy direct-chat access and history.
+  if v_profile=(select dp0.id from public.device_profiles dp0
+      where dp0.auth_user_id=v_user order by dp0.created_at,dp0.id limit 1) then
+    insert into public.device_conversation_members(conversation_id,profile_id)
+      select cm.conversation_id,v_profile from public.conversation_members cm
+      where cm.user_id=v_user on conflict do nothing;
+    insert into public.device_messages(id,conversation_id,sender_profile_id,body,created_at)
+      select m.id,m.conversation_id,v_profile,m.body,m.created_at
+      from public.messages m where m.sender_id=v_user on conflict (id) do nothing;
+    insert into public.device_location_updates(family_id,profile_id,latitude,longitude,accuracy_m,battery_percent,recorded_at)
+      select l.family_id,v_profile,l.latitude,l.longitude,l.accuracy_m,l.battery_percent,l.recorded_at
+      from public.location_updates l where l.user_id=v_user
+      on conflict (family_id,profile_id) do update set
+        latitude=excluded.latitude,longitude=excluded.longitude,accuracy_m=excluded.accuracy_m,
+        battery_percent=excluded.battery_percent,recorded_at=excluded.recorded_at;
+    insert into public.device_sos_alerts(id,family_id,profile_id,message,latitude,longitude,created_at,resolved_at)
+      select a.id,a.family_id,v_profile,a.message,a.latitude,a.longitude,a.created_at,a.resolved_at
+      from public.sos_alerts a where a.user_id=v_user on conflict (id) do nothing;
+  end if;
   return v_profile;
 end;
 $$;
