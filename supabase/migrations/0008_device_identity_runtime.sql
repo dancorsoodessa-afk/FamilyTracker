@@ -33,6 +33,12 @@ create table if not exists public.device_messages (
 );
 create index if not exists idx_device_messages_conversation_time
   on public.device_messages(conversation_id, created_at);
+create index if not exists idx_device_profiles_auth_created
+  on public.device_profiles(auth_user_id, created_at, id);
+create index if not exists idx_device_family_members_profile
+  on public.device_family_members(profile_id);
+create index if not exists idx_device_locations_family_time
+  on public.device_location_updates(family_id, recorded_at desc);
 create table if not exists public.device_sos_alerts (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.families(id) on delete cascade,
@@ -43,6 +49,9 @@ create table if not exists public.device_sos_alerts (
   created_at timestamptz not null default now(),
   resolved_at timestamptz
 );
+create index if not exists idx_device_sos_family_time
+  on public.device_sos_alerts(family_id, created_at desc)
+  where resolved_at is null;
 
 alter table public.device_family_members enable row level security;
 alter table public.device_location_updates enable row level security;
