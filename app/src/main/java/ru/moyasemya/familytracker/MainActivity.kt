@@ -469,8 +469,28 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            MapLibreMap(Modifier.fillMaxSize(), familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation))
+            MapLibreMap(
+                Modifier.fillMaxSize(),
+                familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                safeZones,
+                onMapTap = { point ->
+                    if (selectingZonePoint) {
+                        selectedZonePoint = point
+                        showZoneDialog = true
+                        mapStatus = null
+                    }
+                }
+            )
         }
+        OutlinedButton(
+            onClick = {
+                selectingZonePoint = true
+                selectedZonePoint = null
+                mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+            },
+            enabled = familyId != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Добавить безопасную зону") }
         if (granted && ownLocation == null) {
             Text("Ищем координаты этого телефона…", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
@@ -620,7 +640,12 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
 }
 
 @Composable
-private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationPin> = emptyList(), zones: List<SafeZoneEntity> = emptyList(), onMapTap: (LatLng) -> Unit = {}) {
+private fun MapLibreMap(
+    modifier: Modifier = Modifier,
+    locations: List<LocationPin> = emptyList(),
+    zones: List<SafeZoneEntity> = emptyList(),
+    onMapTap: (LatLng) -> Unit = {}
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -645,6 +670,10 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
                 map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
                     nativeMap.value = map
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
+                    map.addOnMapClickListener { point ->
+                        onMapTap(point)
+                        true
+                    }
                 }
             }
         }
