@@ -229,6 +229,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
