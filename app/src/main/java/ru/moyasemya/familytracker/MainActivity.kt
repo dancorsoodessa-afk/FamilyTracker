@@ -36,6 +36,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -286,11 +288,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             val fused = LocationServices.getFusedLocationProviderClient(context)
             while (true) {
                 runCatching {
-                    fused.lastLocation.addOnSuccessListener { location ->
-                        if (location != null) {
-                            ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                    fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                        .addOnSuccessListener { location ->
+                            if (location != null) {
+                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                            }
                         }
-                    }
                 }
                 delay(10000)
             }
