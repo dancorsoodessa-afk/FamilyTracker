@@ -1,11 +1,13 @@
 name: Deep Android Audit
 
 on:
-  push:
-    branches: [ audit-visual-polish ]
   pull_request:
     branches: [ device-profiles, main ]
   workflow_dispatch:
+
+concurrency:
+  group: deep-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
