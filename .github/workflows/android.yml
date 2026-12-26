@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles ]
+    branches: [ main, device-profiles, offline-first-geofencing-ui ]
   pull_request:
     branches: [ main, device-profiles ]
   workflow_dispatch:
