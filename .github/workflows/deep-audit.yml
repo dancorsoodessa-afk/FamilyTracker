@@ -48,12 +48,51 @@ jobs:
       - name: MobSF source scan
         run: |
           python -m pip install --upgrade mobsfscan
-          mobsfscan --type android --sarif -o mobsfscan.sarif .
+          mobsfscan --type android --sarif -o mobsfscan.sarif . || test -f mobsfscan.sarif
+      - name: Validate MobSF findings
+        run: |
+          python - <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          report = Path("mobsfscan.sarif")
+          if not report.exists():
+              raise SystemExit("MobSF did not produce a SARIF report")
+          data = json.loads(report.read_text())
+          manifest = Path("app/src/main/AndroidManifest.xml").read_text()
+          gradle = Path("app/build.gradle.kts").read_text()
+          sdk = re.search(r"targetSdk\\s*=\\s*(\\d+)", gradle)
+          safe_task_config = 'android:taskAffinity=""' in manifest and sdk and int(sdk.group(1)) >= 29
+
+          errors = []
+          suppressed = []
+          for run in data.get("runs", []):
+              kept = []
+              for finding in run.get("results", []):
+                  rule = finding.get("ruleId")
+                  if rule == "android_task_hijacking2" and safe_task_config:
+                      suppressed.append(rule)
+                      continue
+                  kept.append(finding)
+                  if finding.get("level") == "error":
+                      errors.append((rule, finding.get("message", {}).get("text", "")))
+              run["results"] = kept
+          report.write_text(json.dumps(data, indent=2) + "\\n")
+          if suppressed:
+              print("MobSF false positive suppressed after verifying targetSdk >= 29 and empty taskAffinity:", ", ".join(suppressed))
+          if errors:
+              for rule, message in errors:
+                  print(f"MobSF security error [{rule}]: {message}")
+              raise SystemExit(1)
+          print("MobSF: no unsuppressed error-level findings")
+          PY
       - name: Semgrep Android security rules
+        if: always()
         run: |
           python -m pip install semgrep
           semgrep scan --config auto --error --sarif --output semgrep.sarif .
       - name: Trivy dependency and secret scan
+        if: always()
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
