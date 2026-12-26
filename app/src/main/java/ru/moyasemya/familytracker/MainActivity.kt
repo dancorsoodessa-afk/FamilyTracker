@@ -314,6 +314,7 @@ private fun FamilyHome(
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
+    var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
@@ -446,6 +447,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
+    if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
             title = { Text("Отправить сигнал SOS?") },
@@ -457,9 +459,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
+    }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Карта близких", color = Muted)
+        if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             MapLibreMap(Modifier.fillMaxSize(), familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation))
