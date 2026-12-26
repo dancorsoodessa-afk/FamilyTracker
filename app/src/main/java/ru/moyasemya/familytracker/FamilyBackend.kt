@@ -89,6 +89,23 @@ class FamilyBackend(context: Context) {
             val body = JSONObject().put("email", email).put("password", password)
             val result = request("POST", "/auth/v1/token?grant_type=password", body, authenticated = false)
             acceptAuth(result, null)
+            if (hasSession() && !hasDeviceProfile()) registerDeviceProfileAutomatically()
+        }
+
+    /**
+     * Creates a stable, anonymous per-installation identity without asking
+     * the family member to type a device name. The random installation key
+     * is stored locally and never derived from hardware identifiers.
+     */
+    suspend fun registerDeviceProfileAutomatically() =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val key = prefs.getString("device_profile_key", null)
+                ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
+                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+            val generatedName = prefs.getString("device_profile_name", null)
+                ?.takeIf { prefs.getString("device_profile_auth_user_id", null) == userId() }
+                ?: "Участник-\u0024{key.takeLast(4).uppercase()}"
+            registerDeviceProfile(generatedName)
         }
 
     private fun acceptAuth(result: JSONObject, displayName: String?) {
