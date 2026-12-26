@@ -67,7 +67,7 @@ private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null)
-private data class ChatLine(val senderId: String, val senderName: String, val body: String)
+private data class ChatLine(val id: String, val senderId: String, val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         backgroundLocationGranted = granted
     }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onResume() {
         super.onResume()
@@ -93,6 +94,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
+        FamilyAlerts.ensureChannels(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val notificationPrefs = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            if (!notificationPrefs.getBoolean("notifications_prompted", false)) {
+                notificationPrefs.edit().putBoolean("notifications_prompted", true).apply()
+                window.decorView.post { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -662,6 +673,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var draft by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val myProfileId = backend.deviceProfileId().orEmpty()
+    val context = LocalContext.current
+    var knownMessageIds by remember(conversationId) { mutableStateOf(emptySet<String>()) }
+    var firstMessagesLoaded by remember(conversationId) { mutableStateOf(false) }
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching {
             conversationId = backend.familyConversationId()
@@ -676,9 +690,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         while (true) {
             runCatching {
                 val rows = backend.getMessages(id)
-                messages = (0 until rows.length()).mapNotNull { i ->
-                    rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_id"), it.optString("sender_name", "Участник"), it.optString("body")) }
+                val updated = (0 until rows.length()).mapNotNull { i ->
+                    rows.optJSONObject(i)?.let {
+                        ChatLine(it.optString("id"), it.optString("sender_id"), it.optString("sender_name", "Участник"), it.optString("body"))
+                    }
                 }
+                if (firstMessagesLoaded) {
+                    updated.filter { it.id.isNotBlank() && it.id !in knownMessageIds && it.senderId != myProfileId }
+                        .forEach { FamilyAlerts.chatMessage(context, it.id, it.senderName, it.body) }
+                }
+                knownMessageIds = updated.map { it.id }.filter { it.isNotBlank() }.toSet()
+                firstMessagesLoaded = true
+                messages = updated
             }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
             delay(5000)
         }
