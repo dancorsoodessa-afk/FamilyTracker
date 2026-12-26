@@ -43,7 +43,7 @@ object OfflineMapManager {
         }
     }
 
-    suspend fun downloadOdesa(context: Context, onProgress: (String) -> Unit) =
+    suspend fun downloadOdesa(context: Context, styleUrl: String = STYLE_URL, onProgress: (String) -> Unit) =
         suspendCancellableCoroutine<Unit> { continuation ->
             var createdRegion: OfflineRegion? = null
             continuation.invokeOnCancellation {
@@ -55,7 +55,7 @@ object OfflineMapManager {
                 manager.setOfflineMapboxTileCountLimit(MAX_TILES)
                 val bounds = LatLngBounds.from(46.70, 30.95, 46.30, 30.50)
                 val definition = OfflineTilePyramidRegionDefinition(
-                    STYLE_URL,
+                    styleUrl,
                     bounds,
                     8.0,
                     14.0,
