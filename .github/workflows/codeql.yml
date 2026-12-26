@@ -8,6 +8,10 @@ on:
     branches: [ device-profiles ]
   workflow_dispatch:
 
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
