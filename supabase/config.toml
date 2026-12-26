@@ -1,0 +1,7 @@
+project_id = "cocldutmmbuqzlnffkjv"
+
+[functions.customer-auth]
+verify_jwt = false
+
+[functions.family-invite]
+verify_jwt = false
