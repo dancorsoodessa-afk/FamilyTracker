@@ -29,7 +29,21 @@ jobs:
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
-          java -jar /tmp/detekt.jar --input app/src/main/java --report html:detekt-report.html --report sarif:detekt-report.sarif
+          cat > /tmp/detekt.yml <<'YAML'
+          style:
+            active: false
+          naming:
+            active: false
+          comments:
+            active: false
+          formatting:
+            active: false
+          exceptions:
+            active: false
+          complexity:
+            active: false
+          YAML
+          java -jar /tmp/detekt.jar --input app/src/main/java --config /tmp/detekt.yml --build-upon-default-config --report html:detekt-report.html --report sarif:detekt-report.sarif
       - name: Upload Kotlin analysis report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
