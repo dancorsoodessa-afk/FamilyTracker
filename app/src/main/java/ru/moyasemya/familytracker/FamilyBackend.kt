@@ -104,7 +104,7 @@ class FamilyBackend(context: Context) {
                     .also { prefs.edit().putString("device_profile_key", it).apply() }
             val generatedName = prefs.getString("device_profile_name", null)
                 ?.takeIf { prefs.getString("device_profile_auth_user_id", null) == userId() }
-                ?: "Участник-\u0024{key.takeLast(4).uppercase()}"
+                ?: "Участник-${key.takeLast(4).uppercase()}"
             registerDeviceProfile(generatedName)
         }
 
