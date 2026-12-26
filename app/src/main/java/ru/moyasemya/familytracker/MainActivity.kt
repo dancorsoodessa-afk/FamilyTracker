@@ -298,6 +298,7 @@ private fun FamilyHome(
     var joinCode by remember { mutableStateOf(backend.consumePendingInviteCode()) }
     var sharing by remember { mutableStateOf(false) }
     var pendingEnableSharing by remember { mutableStateOf(false) }
+    var backgroundPermissionRequested by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -327,19 +328,21 @@ private fun FamilyHome(
                 }
         }
     }
-    LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing) {
+    LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing, backgroundPermissionRequested) {
         if (pendingEnableSharing && trackingGranted && backgroundLocationGranted) {
             runCatching { backend.setSharing(true) }
                 .onSuccess {
                     sharing = true
                     pendingEnableSharing = false
+                    backgroundPermissionRequested = false
                     startTracking()
                 }
                 .onFailure {
                     pendingEnableSharing = false
                     error = it.message ?: "Не удалось включить передачу геопозиции"
                 }
-        } else if (pendingEnableSharing && trackingGranted && !backgroundLocationGranted) {
+        } else if (pendingEnableSharing && trackingGranted && !backgroundLocationGranted && !backgroundPermissionRequested) {
+            backgroundPermissionRequested = true
             requestBackgroundLocation()
         } else if (sharing && trackingGranted && backgroundLocationGranted) {
             startTracking()
@@ -364,7 +367,7 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
-                    if (!trackingGranted) requestLocation() else requestBackgroundLocation()
+                    if (!trackingGranted) requestLocation() else backgroundPermissionRequested = false
                 },
                 onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
@@ -376,8 +379,8 @@ private fun FamilyHome(
                         pendingEnableSharing = true
                         requestLocation()
                     } else if (enabled && !backgroundLocationGranted) {
-                        requestBackgroundLocation()
-                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции." else "Разрешите доступ к геопозиции в фоновом режиме."
+                        pendingEnableSharing = true
+                        backgroundPermissionRequested = false
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
