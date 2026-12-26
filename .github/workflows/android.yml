@@ -3,8 +3,11 @@ on:
   push:
     branches: [ main, device-profiles ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, device-profiles ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
