@@ -304,13 +304,22 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         if (granted) {
             val fused = LocationServices.getFusedLocationProviderClient(context)
             while (true) {
-                runCatching {
-                    fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
-                        .addOnSuccessListener { location ->
-                            if (location != null) {
-                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                val hasLocationPermission =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (hasLocationPermission) {
+                    try {
+                        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                            .addOnSuccessListener { location ->
+                                if (location != null) {
+                                    ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                                }
                             }
-                        }
+                    } catch (_: SecurityException) {
+                        ownLocation = null
+                    }
+                } else {
+                    ownLocation = null
                 }
                 delay(10000)
             }
