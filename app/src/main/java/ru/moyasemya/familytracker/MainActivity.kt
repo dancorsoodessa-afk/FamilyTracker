@@ -72,7 +72,24 @@ class MainActivity : ComponentActivity() {
         // Android 10 background-location permission is not required for this flow.
         trackingGranted = foregroundGranted
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White, onBackground = Ink, onSurface = Ink, secondary = Coral)) {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Forest,
+                    onPrimary = Color.White,
+                    background = Cream,
+                    surface = Color.White,
+                    onBackground = Ink,
+                    onSurface = Ink,
+                    secondary = Coral,
+                    surfaceVariant = Mint,
+                    onSurfaceVariant = Muted
+                ),
+                shapes = Shapes(
+                    small = RoundedCornerShape(12.dp),
+                    medium = RoundedCornerShape(18.dp),
+                    large = RoundedCornerShape(26.dp)
+                )
+            ) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
                     requestLocation = {
