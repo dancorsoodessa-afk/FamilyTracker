@@ -3,7 +3,7 @@ name: CodeQL Security Audit
 
 on:
   push:
-    branches: [ device-profiles, feature/map-3d-toggle ]
+    branches: [ device-profiles, feature/map-3d-toggle, build/customer-accounts ]
   pull_request:
     branches: [ device-profiles ]
   workflow_dispatch:
