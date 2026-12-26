@@ -45,6 +45,7 @@ class GeofenceRegistration(private val context: Context) {
 
     private fun receiverPendingIntent(): PendingIntent {
         val intent = Intent(context, GeofenceEventReceiver::class.java)
+        // GeofencingClient requires MUTABLE so Play services can add transition data to the Intent.
         return PendingIntent.getBroadcast(
             context, 7319, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
