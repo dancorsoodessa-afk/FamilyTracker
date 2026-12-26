@@ -290,6 +290,20 @@ private fun FamilyHome(
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
+
+    LaunchedEffect(joinCode, familyId) {
+        if (joinCode.isNotBlank() && familyId == null) {
+            runCatching { backend.joinFamily(joinCode) }
+                .onSuccess {
+                    familyId = it
+                    joinCode = ""
+                    error = null
+                }
+                .onFailure {
+                    error = it.message ?: "Не удалось принять приглашение"
+                }
+        }
+    }
     LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing) {
         if (pendingEnableSharing && trackingGranted && backgroundLocationGranted) {
             runCatching { backend.setSharing(true) }
