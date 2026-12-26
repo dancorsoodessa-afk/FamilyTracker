@@ -21,6 +21,9 @@ class GeofenceRegistration(private val context: Context) {
     }
 
     suspend fun register(zones: List<SafeZoneEntity>) {
+        val pendingIntent = receiverPendingIntent()
+        // Replace the complete set so deleted or edited zones cannot remain registered.
+        runCatching { client.removeGeofences(pendingIntent).await() }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         if (Build.VERSION.SDK_INT >= 29 &&
@@ -40,7 +43,7 @@ class GeofenceRegistration(private val context: Context) {
             .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER or GeofencingRequest.INITIAL_TRIGGER_DWELL)
             .addGeofences(geofences)
             .build()
-        client.addGeofences(request, receiverPendingIntent()).await()
+        client.addGeofences(request, pendingIntent).await()
     }
 
     private fun receiverPendingIntent(): PendingIntent {
