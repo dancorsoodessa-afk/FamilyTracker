@@ -566,10 +566,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         OutlinedButton(
             onClick = {
                 if (!granted) {
-                    requestLocation()
+                    enableLocation()
                     mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
                 } else if (!backgroundGranted) {
-                    requestBackgroundLocation()
+                    enableLocation()
                     mapStatus = if (Build.VERSION.SDK_INT >= 30) "В настройках приложения выберите Геопозиция → Разрешить всегда" else "Разрешите доступ к геопозиции в фоновом режиме"
                 } else {
                     selectingZonePoint = true
