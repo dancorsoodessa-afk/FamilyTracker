@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deep-audit-${{ github.event.pull_request.number || github.ref }}
+  group: deep-audit-${{ github.repository }}
   cancel-in-progress: true
 
 permissions:
