@@ -1,4 +1,4 @@
-name: Signed Android Release
+name: Signed Android Release - Customer Accounts
 
 on:
   workflow_dispatch:
