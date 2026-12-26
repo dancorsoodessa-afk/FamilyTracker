@@ -896,14 +896,9 @@ private fun MapLibreMap(
             map.addPolygon(
                 PolygonOptions()
                     .addAll(safeZoneCircle(center, zone.radiusMeters))
-                    .fillColor(android.graphics.Color.argb(42, 49, 94, 80))
-                    .strokeColor(android.graphics.Color.rgb(49, 94, 80))
-            )
-            map.addMarker(
-                MarkerOptions()
-                    .position(center)
-                    .title(zone.name)
-                    .snippet("Радиус: ${zone.radiusMeters.toInt()} м")
+                    // A visible filled radius area with a clear boundary; no pin at its center.
+                    .fillColor(android.graphics.Color.argb(82, 28, 145, 105))
+                    .strokeColor(android.graphics.Color.rgb(18, 112, 82))
             )
         }
     }
