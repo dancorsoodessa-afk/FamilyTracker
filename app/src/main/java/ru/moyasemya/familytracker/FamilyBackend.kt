@@ -180,6 +180,16 @@ class FamilyBackend(context: Context) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val conversation = familyConversationId()
+            val label = event.zoneName?.takeIf { it.isNotBlank() } ?: "Безопасная зона"
+            val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
+            val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
+            val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
+            sendMessage(conversation, message)
+        }
+
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val payload = deviceArgs().put("p_message", message)
         prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
