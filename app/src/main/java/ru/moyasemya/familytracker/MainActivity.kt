@@ -69,7 +69,7 @@ private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null, val userId: String? = null)
 private data class ChatLine(val id: String, val senderId: String, val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
@@ -417,7 +417,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
                             .addOnSuccessListener { location ->
                                 if (location != null) {
-                                    ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                                    ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Моё местоположение", location.latitude, location.longitude, null, backend.deviceProfileId(), backend.userId())
                                 }
                             }
                     } catch (_: SecurityException) {
@@ -446,7 +446,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 row.optDouble("latitude"),
                                 row.optDouble("longitude"),
                                 if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
-                                row.optString("profile_id").ifBlank { row.optString("user_id") }
+                                row.optString("profile_id").ifBlank { null },
+                                row.optString("user_id").ifBlank { null }
                             )
                         }
                     }
@@ -542,7 +543,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             MapLibreMap(
                 Modifier.fillMaxSize(),
-                familyLocations.filterNot { it.profileId == backend.deviceProfileId() } + listOfNotNull(ownLocation),
+                familyLocations.filterNot { pin ->
+                    (backend.deviceProfileId()?.let { pin.profileId == it } == true) ||
+                        (backend.userId()?.let { pin.userId == it } == true)
+                } + listOfNotNull(ownLocation),
                 safeZones,
                 onMapTap = { point ->
                     if (selectingZonePoint) {
