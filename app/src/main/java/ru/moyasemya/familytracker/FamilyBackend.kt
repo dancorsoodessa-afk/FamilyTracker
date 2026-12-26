@@ -93,20 +93,17 @@ class FamilyBackend(context: Context) {
             .apply()
     }
 
-    suspend fun signUp(email: String, password: String, displayName: String): String =
+    suspend fun authenticate(username: String, password: String, register: Boolean, displayName: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val body = JSONObject().put("email", email).put("password", password)
-                .put("data", JSONObject().put("display_name", displayName))
-            val result = request("POST", "/auth/v1/signup", body, authenticated = false)
-            acceptAuth(result, displayName)
-            result.optString("access_token")
-        }
-
-    suspend fun signIn(email: String, password: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val body = JSONObject().put("email", email).put("password", password)
-            val result = request("POST", "/auth/v1/token?grant_type=password", body, authenticated = false)
-            acceptAuth(result, null)
+            require(username.matches(Regex("[a-z0-9._-]{3,32}"))) {
+                "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание"
+            }
+            require(password.length >= 8) { "Пароль должен содержать не менее 8 символов" }
+            val body = JSONObject().put("action", if (register) "register" else "login")
+                .put("username", username).put("password", password)
+                .put("display_name", displayName)
+            val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
+            acceptAuth(result, if (register) displayName else null)
         }
 
     private fun acceptAuth(result: JSONObject, displayName: String?) {
