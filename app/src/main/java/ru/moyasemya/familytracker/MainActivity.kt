@@ -59,6 +59,7 @@ private data class ChatLine(val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
+    private var darkTheme by mutableStateOf(false)
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -73,7 +75,17 @@ class MainActivity : ComponentActivity() {
         trackingGranted = foregroundGranted
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(
+                colorScheme = if (darkTheme) darkColorScheme(
+                    primary = Color(0xFF9CCDB8),
+                    onPrimary = Color(0xFF17372D),
+                    background = Color(0xFF101714),
+                    surface = Color(0xFF19231E),
+                    onBackground = Color(0xFFE2EEE7),
+                    onSurface = Color(0xFFE2EEE7),
+                    secondary = Color(0xFFFFB59F),
+                    surfaceVariant = Color(0xFF293A32),
+                    onSurfaceVariant = Color(0xFFB4C7BC)
+                ) else lightColorScheme(
                     primary = Forest,
                     onPrimary = Color.White,
                     background = Cream,
@@ -92,6 +104,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
+                    darkTheme = darkTheme,
+                    onDarkThemeChange = { enabled -> darkTheme = enabled; getSharedPreferences("family_preferences", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply() },
                     requestLocation = {
                         foregroundPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     },
@@ -108,6 +122,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FamilyApp(
     trackingGranted: Boolean,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     requestLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit
@@ -288,7 +304,7 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> MoreScreen(Modifier.padding(padding), onSignOut)
+            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, onSignOut)
         }
     }
 }
@@ -498,11 +514,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier, onSignOut: () -> Unit) {
+private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = Muted)
         Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Тёмная тема", fontWeight = FontWeight.SemiBold)
+                Text("Сохранится на этом телефоне", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
+        }
+        Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
 }
