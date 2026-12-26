@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -849,6 +850,25 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     }
 }
 
+private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
+    val earthRadius = 6_371_000.0
+    val angularDistance = radiusMeters.toDouble() / earthRadius
+    val latitude = Math.toRadians(center.latitude)
+    val longitude = Math.toRadians(center.longitude)
+    return (0..segments).map { index ->
+        val bearing = 2.0 * Math.PI * index / segments
+        val pointLatitude = kotlin.math.asin(
+            kotlin.math.sin(latitude) * kotlin.math.cos(angularDistance) +
+                kotlin.math.cos(latitude) * kotlin.math.sin(angularDistance) * kotlin.math.cos(bearing)
+        )
+        val pointLongitude = longitude + kotlin.math.atan2(
+            kotlin.math.sin(bearing) * kotlin.math.sin(angularDistance) * kotlin.math.cos(latitude),
+            kotlin.math.cos(angularDistance) - kotlin.math.sin(latitude) * kotlin.math.sin(pointLatitude)
+        )
+        LatLng(Math.toDegrees(pointLatitude), Math.toDegrees(pointLongitude))
+    }
+}
+
 @Composable
 private fun MapLibreMap(
     modifier: Modifier = Modifier,
@@ -872,9 +892,17 @@ private fun MapLibreMap(
             )
         }
         zones.forEach { zone ->
+            val center = LatLng(zone.latitude, zone.longitude)
+            map.addPolygon(
+                PolygonOptions()
+                    .addAll(safeZoneCircle(center, zone.radiusMeters))
+                    .fillColor(android.graphics.Color.argb(42, 49, 94, 80))
+                    .strokeColor(android.graphics.Color.rgb(49, 94, 80))
+                    .strokeWidth(2f)
+            )
             map.addMarker(
                 MarkerOptions()
-                    .position(LatLng(zone.latitude, zone.longitude))
+                    .position(center)
                     .title(zone.name)
                     .snippet("Радиус: ${zone.radiusMeters.toInt()} м")
             )
