@@ -158,10 +158,20 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
+    LaunchedEffect(signedIn, hasProfile) {
+        if (signedIn && !hasProfile) {
+            runCatching { backend.registerDeviceProfileAutomatically() }
+                .onSuccess { hasProfile = true }
+        }
+    }
     if (!signedIn) {
         AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
     } else if (!hasProfile) {
-        DeviceProfileScreen(backend) { hasProfile = true }
+        Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
+            CircularProgressIndicator(color = Forest)
+            Spacer(Modifier.height(16.dp))
+            Text("Подключаем этот телефон к семейному аккаунту…", color = Ink)
+        }
     } else {
         FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
@@ -222,33 +232,32 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
-    var isSignUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
-        Text("Безопасная связь с близкими", color = Muted)
+        Text("Вход в общий семейный аккаунт", color = Muted)
         Spacer(Modifier.height(24.dp))
-        if (isSignUp) OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(email, { email = it }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(password, { password = it }, label = { Text("Пароль") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(email, { email = it }, label = { Text("Общая электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(password, { password = it }, label = { Text("Общий пароль") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Button(enabled = !busy && email.isNotBlank() && password.length >= 6, onClick = {
             scope.launch {
-                busy = true; error = null
+                busy = true
+                error = null
                 try {
-                    if (isSignUp) backend.signUp(email.trim(), password, displayName.trim()) else backend.signIn(email.trim(), password)
-                    if (backend.hasSession()) onSuccess() else error = "Подтвердите почту, затем войдите."
-                } catch (e: Exception) { error = e.message ?: "Не удалось выполнить вход" }
-                finally { busy = false }
+                    backend.signIn(email.trim(), password)
+                    if (backend.hasSession() && backend.hasDeviceProfile()) onSuccess()
+                    else error = "Не удалось автоматически зарегистрировать этот телефон. Проверьте интернет и повторите вход."
+                } catch (e: Exception) {
+                    error = e.message ?: "Не удалось выполнить вход"
+                } finally {
+                    busy = false
+                }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Подождите…" else if (isSignUp) "Создать аккаунт" else "Войти") }
-        TextButton(onClick = { isSignUp = !isSignUp; error = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (isSignUp) "Уже есть аккаунт? Войти" else "Создать аккаунт")
-        }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Подключаем…" else "Войти") }
     }
 }
 
