@@ -84,7 +84,6 @@ class MainActivity : ComponentActivity() {
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
-        // Android 10 background-location permission is not required for this flow.
         trackingGranted = foregroundGranted
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -151,7 +150,6 @@ private fun FamilyApp(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
     requestLocation: () -> Unit,
-    requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit
 ) {
@@ -261,6 +259,7 @@ private fun FamilyHome(
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     requestLocation: () -> Unit,
+    requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit,
     darkTheme: Boolean,
@@ -284,8 +283,8 @@ private fun FamilyHome(
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
-    LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
-        if (pendingEnableSharing && trackingGranted) {
+    LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing) {
+        if (pendingEnableSharing && trackingGranted && backgroundLocationGranted) {
             runCatching { backend.setSharing(true) }
                 .onSuccess {
                     sharing = true
@@ -296,7 +295,9 @@ private fun FamilyHome(
                     pendingEnableSharing = false
                     error = it.message ?: "Не удалось включить передачу геопозиции"
                 }
-        } else if (sharing && trackingGranted) {
+        } else if (pendingEnableSharing && trackingGranted && !backgroundLocationGranted) {
+            requestBackgroundLocation()
+        } else if (sharing && trackingGranted && backgroundLocationGranted) {
             startTracking()
         } else if (!sharing) {
             stopTracking()
@@ -360,10 +361,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
-    LaunchedEffect(familyId) {
+    LaunchedEffect(familyId, backgroundGranted) {
         val id = familyId ?: return@LaunchedEffect
         safeZones = localDao.zones(id)
-        runCatching { GeofenceRegistration(context).restore(id) }
+        if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
     }
     LaunchedEffect(granted) {
         if (granted) {
