@@ -15,7 +15,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
-        <!-- nosemgrep: java.android.security.exported_activity.exported_activity -- Required launcher/deep-link entry point; no privileged exported components. -->
+        <!-- nosemgrep: java.android.security.exported_activity.exported_activity. Required launcher and deep-link entry point; no privileged exported components. -->
         <activity android:name=".MainActivity" android:exported="true" android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
