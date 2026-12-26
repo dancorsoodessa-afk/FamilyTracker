@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import com.google.android.gms.location.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,10 @@ class LocationForegroundService : Service() {
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val location = result.lastLocation ?: return
-            scope.launch { runCatching { FamilyBackend(this@LocationForegroundService).uploadLocation(location) } }
+            scope.launch {
+                runCatching { FamilyBackend(this@LocationForegroundService).uploadLocation(location) }
+                    .onFailure { Log.e("FamilyLocation", "Не удалось отправить координаты на сервер", it) }
+            }
         }
     }
 
