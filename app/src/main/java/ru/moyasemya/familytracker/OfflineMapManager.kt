@@ -21,6 +21,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 object OfflineMapManager {
     const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
     private const val MAX_TILES = 3000L
+    private const val MAX_BYTES = 50L * 1024L * 1024L
     private const val REGION_NAME = "familytracker-odesa"
 
     @Volatile private var configured = false
@@ -72,6 +73,15 @@ object OfflineMapManager {
                                     onProgress(
                                         "Загружено: ${status.completedResourceCount} из ${status.requiredResourceCount}"
                                     )
+                                    if (status.completedResourceSize > MAX_BYTES) {
+                                        region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                        if (continuation.isActive) {
+                                            continuation.resumeWithException(
+                                                IllegalStateException("Карта превысила лимит 50 МБ. Уменьшите область загрузки.")
+                                            )
+                                        }
+                                        return
+                                    }
                                     if (status.isComplete) {
                                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
                                         if (continuation.isActive) continuation.resume(Unit)
