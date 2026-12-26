@@ -692,6 +692,8 @@ private fun MapLibreMap(
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    var is3D by remember { mutableStateOf(false) }
+
     LaunchedEffect(locations, zones, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
@@ -712,23 +714,64 @@ private fun MapLibreMap(
             )
         }
     }
-    AndroidView(modifier = modifier, factory = { ctx ->
-        MapLibre.getInstance(ctx)
-        MapView(ctx).apply {
-            mapView.value = this
-            onCreate(null)
-            getMapAsync { map ->
-                map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
-                    nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
-                    map.addOnMapClickListener { point ->
-                        onMapTap(point)
-                        true
+
+    LaunchedEffect(is3D, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val current = map.cameraPosition
+        map.cameraPosition = CameraPosition.Builder()
+            .target(current.target ?: LatLng(46.4825, 30.7233))
+            .zoom(if (is3D) maxOf(current.zoom, 16.5) else 12.0)
+            .bearing(if (is3D) -15.0 else 0.0)
+            .tilt(if (is3D) 60.0 else 0.0)
+            .build()
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+            MapLibre.getInstance(ctx)
+            MapView(ctx).apply {
+                mapView.value = this
+                onCreate(null)
+                getMapAsync { map ->
+                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        // Use the style's native 3D buildings when present; add a fallback extrusion layer otherwise.
+                        if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
+                            val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
+                                sourceLayer = "building"
+                                minZoom = 14f
+                                setFilter(Expression.has("render_height"))
+                                setProperties(
+                                    PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
+                                    PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.get("render_min_height"), Expression.literal(0))),
+                                    PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
+                                    PropertyFactory.fillExtrusionOpacity(0.88f)
+                                )
+                            }
+                            style.addLayer(buildings)
+                        }
+                        nativeMap.value = map
+                        map.cameraPosition = CameraPosition.Builder()
+                            .target(LatLng(46.4825, 30.7233))
+                            .zoom(12.0)
+                            .tilt(0.0)
+                            .build()
+                        map.addOnMapClickListener { point ->
+                            onMapTap(point)
+                            true
+                        }
                     }
                 }
             }
+        })
+        FilledTonalButton(
+            onClick = { is3D = !is3D },
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+        ) {
+            Icon(if (is3D) Icons.Default.Map else Icons.Default.ViewInAr, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (is3D) "2D" else "3D")
         }
-    })
+    }
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
         val observer = LifecycleEventObserver { _, event ->
