@@ -48,6 +48,9 @@ import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.expressions.Expression
 
 private val Cream = Color(0xFFF7F5EF)
 private val Forest = Color(0xFF315E50)
@@ -358,6 +361,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
     var showZoneDialog by remember { mutableStateOf(false) }
     var selectingZonePoint by remember { mutableStateOf(false) }
+    var offlineMapBusy by remember { mutableStateOf(false) }
+    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
@@ -512,6 +517,29 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
             )
+        }
+        Button(
+            enabled = !offlineMapBusy,
+            onClick = {
+                scope.launch {
+                    offlineMapBusy = true
+                    offlineMapStatus = "Подготовка карты Одессы…"
+                    runCatching {
+                        OfflineMapManager.downloadOdesa(context) { progress -> offlineMapStatus = progress }
+                    }.onSuccess {
+                        offlineMapStatus = "Карта Одессы сохранена на этом телефоне."
+                    }.onFailure {
+                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
+                    }
+                    offlineMapBusy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима")
+        }
+        if (offlineMapStatus != null) {
+            Text(offlineMapStatus!!, color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(
             onClick = {
