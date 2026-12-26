@@ -745,6 +745,19 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val scope = rememberCoroutineScope()
+    val mapStyles = listOf(
+        "Светлая улица" to "https://tiles.openfreemap.org/styles/liberty",
+        "Яркая карта" to "https://tiles.openfreemap.org/styles/bright",
+        "Светлая минималистичная" to "https://tiles.openfreemap.org/styles/positron",
+        "Тёмная карта" to "https://tiles.openfreemap.org/styles/dark"
+    )
+    var selectedMapStyle by remember {
+        mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("map_style", OfflineMapManager.STYLE_URL) ?: OfflineMapManager.STYLE_URL)
+    }
+    var mapDownloadBusy by remember { mutableStateOf(false) }
+    var mapDownloadStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember {
         mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             powerManager.isIgnoringBatteryOptimizations(context.packageName))
@@ -771,6 +784,36 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
         Spacer(Modifier.height(20.dp))
+        Text("Карты Украины", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Выберите бесплатную карту OpenFreeMap. Спутниковые снимки с гарантированно свободной офлайн-загрузкой этим источником не предоставляются.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        mapStyles.forEach { (label, url) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = selectedMapStyle == url, onClick = {
+                    selectedMapStyle = url
+                    context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).edit().putString("map_style", url).apply()
+                })
+                Text(label, modifier = Modifier.weight(1f))
+            }
+        }
+        Button(enabled = !mapDownloadBusy, onClick = {
+            scope.launch {
+                mapDownloadBusy = true
+                mapDownloadStatus = "Подготовка выбранной карты…"
+                runCatching {
+                    OfflineMapManager.downloadOdesa(context, selectedMapStyle) { progress -> mapDownloadStatus = progress }
+                }.onSuccess {
+                    mapDownloadStatus = "Фрагмент карты Одессы сохранён для работы без интернета."
+                }.onFailure {
+                    mapDownloadStatus = "Не удалось скачать карту: ${it.message ?: "ошибка"}"
+                }
+                mapDownloadBusy = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (mapDownloadBusy) "Загрузка карты…" else "Скачать карту для офлайн-режима")
+        }
+        if (mapDownloadStatus != null) Text(mapDownloadStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(20.dp))
         Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (batteryExempt) "Ограничение батареи для приложения отключено."
@@ -781,14 +824,7 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExempt) {
             OutlinedButton(
                 onClick = {
-                    val request = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    runCatching { context.startActivity(request) }
-                        .onFailure {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        }
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Разрешить работу без ограничений батареи") }
@@ -863,7 +899,7 @@ private fun MapLibreMap(
                 mapView.value = this
                 onCreate(null)
                 getMapAsync { map ->
-                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                    map.setStyle(ctx.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getString("map_style", OfflineMapManager.STYLE_URL) ?: OfflineMapManager.STYLE_URL) { style ->
                         // Use the style's native 3D buildings when present; add a fallback extrusion layer otherwise.
                         if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
                             val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
