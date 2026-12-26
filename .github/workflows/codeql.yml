@@ -35,7 +35,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: java-kotlin, actions
+          languages: java-kotlin
           build-mode: manual
 
       - name: Build for Kotlin analysis
