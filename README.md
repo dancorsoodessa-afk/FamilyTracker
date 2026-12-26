@@ -37,6 +37,6 @@ gradle lintDebug
 
 ## Карты и лицензии
 
-Используется стиль OpenFreeMap Liberty на базе OpenMapTiles/OpenStreetMap. Офлайн-загрузка запускается только пользователем, ограничена 3 000 плитками и сохраняется на устройстве.
+Используется стиль OpenFreeMap Liberty на базе OpenMapTiles/OpenStreetMap. Офлайн-загрузка запускается только пользователем, ограничена 3 000 плитками и 50 МБ на одну загрузку, сохраняется на устройстве.
 
 Атрибуция карты: OpenFreeMap © OpenMapTiles © OpenStreetMap.
