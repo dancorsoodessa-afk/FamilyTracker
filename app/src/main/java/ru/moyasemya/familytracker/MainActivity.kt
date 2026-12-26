@@ -660,6 +660,14 @@ private fun MapLibreMap(
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
             )
         }
+        zones.forEach { zone ->
+            map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(zone.latitude, zone.longitude))
+                    .title(zone.name)
+                    .snippet("Радиус: ${zone.radiusMeters.toInt()} м")
+            )
+        }
     }
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
