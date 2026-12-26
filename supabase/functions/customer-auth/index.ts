@@ -19,8 +19,10 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !serviceKey) return reply({ error: "Сервер авторизации не настроен" }, 503);
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+    const secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+      (secretKeysRaw ? JSON.parse(secretKeysRaw)["default"] : undefined);
+    if (!url || !secretKey) return reply({ error: "Сервер авторизации не настроен" }, 503);
 
     const body = await req.json();
     const action = body?.action;
@@ -35,7 +37,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
     }
 
-    const admin = createClient(url, serviceKey, {
+    const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
     const email = `user_${username}@accounts.familytracker.invalid`;
