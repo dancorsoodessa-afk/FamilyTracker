@@ -526,7 +526,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
     if (showZoneDialog) {
         AlertDialog(
-            onDismissRequest = { showZoneDialog = false },
+            onDismissRequest = { showZoneDialog = false; selectingZonePoint = false; editingZone = null },
             title = { Text(if (editingZone == null) "Новая безопасная зона" else "Изменить безопасную зону") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -634,19 +634,22 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         }
         OutlinedButton(
             onClick = {
-                if (!granted) {
+                if (familyId == null) {
+                    mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
+                } else if (!granted) {
                     enableLocation()
                     mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
                 } else if (!backgroundGranted) {
                     enableLocation()
                     mapStatus = if (Build.VERSION.SDK_INT >= 30) "В настройках приложения выберите Геопозиция → Разрешить всегда" else "Разрешите доступ к геопозиции в фоновом режиме"
                 } else {
+                    editingZone = null
+                    zoneName = ""
                     selectingZonePoint = true
-                selectedZonePoint = null
+                    selectedZonePoint = null
                     mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
                 }
             },
-            enabled = familyId != null,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Добавить безопасную зону") }
         if (familyId == null) {
