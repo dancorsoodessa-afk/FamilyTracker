@@ -1,0 +1,74 @@
+name: Deep Android Audit
+
+on:
+  push:
+    branches: [ audit-visual-polish ]
+  pull_request:
+    branches: [ device-profiles, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  build-and-quality:
+    name: Build, tests and Android lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Android lint
+        run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: familytracker-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+
+  static-security:
+    name: MobSF, Semgrep and dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: MobSF source scan
+        run: |
+          python -m pip install --upgrade mobsfscan
+          mobsfscan --type android --sarif --no-fail -o mobsfscan.sarif .
+      - name: Semgrep Android security rules
+        run: |
+          python -m pip install semgrep
+          semgrep scan --config p/android --config p/kotlin --sarif --output semgrep.sarif . || true
+      - name: Trivy dependency and secret scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy.sarif
+          exit-code: '0'
+          scanners: vuln,secret,misconfig
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: familytracker-security-reports
+          path: |
+            mobsfscan.sarif
+            semgrep.sarif
+            trivy.sarif
+          if-no-files-found: ignore
