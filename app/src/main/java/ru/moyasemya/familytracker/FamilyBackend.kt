@@ -281,6 +281,7 @@ class FamilyBackend(context: Context) {
                 val message = runCatching {
                     JSONObject(response).optString("message")
                         .ifBlank { JSONObject(response).optString("msg") }
+                        .ifBlank { JSONObject(response).optString("error") }
                 }.getOrNull()
                 throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
             }
