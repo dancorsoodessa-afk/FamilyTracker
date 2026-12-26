@@ -18,8 +18,8 @@ android {
         applicationId = "ru.moyasemya.familytracker"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
