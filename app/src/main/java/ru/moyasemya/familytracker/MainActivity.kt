@@ -770,7 +770,7 @@ private fun MapLibreMap(
                                 setFilter(Expression.has("render_height"))
                                 setProperties(
                                     PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
-                                    PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.get("render_min_height"), Expression.literal(0))),
+                                    PropertyFactory.fillExtrusionBase(Expression.coalesce(arrayOf(Expression.get("render_min_height"), Expression.literal(0)))),
                                     PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
                                     PropertyFactory.fillExtrusionOpacity(0.88f)
                                 )
