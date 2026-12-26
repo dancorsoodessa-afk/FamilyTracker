@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.CircleOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -315,7 +316,20 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var latestSos by remember { mutableStateOf("") }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
+    var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
+    var zoneName by remember { mutableStateOf("") }
+    var zoneRadius by remember { mutableFloatStateOf(150f) }
+    var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
+    var showZoneDialog by remember { mutableStateOf(false) }
+    var selectingZonePoint by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(familyId) {
+        val id = familyId ?: return@LaunchedEffect
+        safeZones = localDao.zones(id)
+        runCatching { GeofenceRegistration(context).restore(id) }
+    }
     LaunchedEffect(granted) {
         if (granted) {
             val fused = LocationServices.getFusedLocationProviderClient(context)
@@ -365,7 +379,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
-    if (confirmSos) {
+    if (showZoneDialog) {\n        AlertDialog(\n            onDismissRequest = { showZoneDialog = false },\n            title = { Text("Новая безопасная зона") },\n            text = {\n                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n                    OutlinedTextField(value = zoneName, onValueChange = { zoneName = it }, label = { Text("Название: дом, школа, работа…") }, singleLine = true)\n                    Text("Радиус: ${zoneRadius.toInt()} м")\n                    Slider(value = zoneRadius, onValueChange = { zoneRadius = it }, valueRange = 100f..1000f, steps = 35)\n                    selectedZonePoint?.let { Text("Точка: %.5f, %.5f".format(it.latitude, it.longitude), style = MaterialTheme.typography.bodySmall) }\n                    Text("Уведомлять при входе и выходе из зоны.", style = MaterialTheme.typography.bodySmall)\n                }\n            },\n            confirmButton = {\n                TextButton(enabled = zoneName.trim().isNotEmpty() && selectedZonePoint != null && familyId != null, onClick = {\n                    val point = selectedZonePoint ?: return@TextButton\n                    val family = familyId ?: return@TextButton\n                    scope.launch {\n                        runCatching {\n                            val zone = SafeZoneEditor.create(family, zoneName, point.latitude, point.longitude, zoneRadius)\n                            localDao.putZone(zone)\n                            GeofenceRegistration(context).register(localDao.zones(family))\n                            safeZones = localDao.zones(family)\n                            showZoneDialog = false; selectingZonePoint = false; zoneName = ""\n                        }.onFailure { /* displayed in map status below */ }\n                    }\n                }) { Text("Сохранить") }\n            },\n            dismissButton = { TextButton(onClick = { showZoneDialog = false; selectingZonePoint = false }) { Text("Отмена") } }\n        )\n    }\n    if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
             title = { Text("Отправить сигнал SOS?") },
@@ -532,11 +546,11 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
 }
 
 @Composable
-private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationPin> = emptyList()) {
+private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationPin> = emptyList(), zones: List<SafeZoneEntity> = emptyList(), onMapTap: (LatLng) -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
-    LaunchedEffect(locations, nativeMap.value) {
+    LaunchedEffect(locations, zones, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
