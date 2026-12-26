@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -59,10 +61,21 @@ private data class ChatLine(val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
+    private var backgroundLocationGranted by mutableStateOf(false)
     private var darkTheme by mutableStateOf(false)
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    }
+
+    private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        backgroundLocationGranted = granted
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +86,8 @@ class MainActivity : ComponentActivity() {
         // Foreground location service is started while the app is visible.
         // Android 10 background-location permission is not required for this flow.
         trackingGranted = foregroundGranted
+        backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         setContent {
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
@@ -104,6 +119,14 @@ class MainActivity : ComponentActivity() {
             ) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
+                    backgroundLocationGranted = backgroundLocationGranted,
+                    requestBackgroundLocation = {
+                        if (Build.VERSION.SDK_INT == 29) {
+                            backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        } else if (Build.VERSION.SDK_INT >= 30) {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }
+                    },
                     darkTheme = darkTheme,
                     onDarkThemeChange = { enabled -> darkTheme = enabled; getSharedPreferences("family_preferences", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply() },
                     requestLocation = {
@@ -123,9 +146,12 @@ class MainActivity : ComponentActivity() {
 @Suppress("LongParameterList")
 private fun FamilyApp(
     trackingGranted: Boolean,
+    backgroundLocationGranted: Boolean,
+    requestBackgroundLocation: () -> Unit,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
     requestLocation: () -> Unit,
+    requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit
 ) {
@@ -139,7 +165,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+        FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -233,6 +259,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
+    backgroundLocationGranted: Boolean,
     requestLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit,
@@ -288,7 +315,7 @@ private fun FamilyHome(
         }
     ) { padding ->
         when (tab) {
-            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, requestLocation, onSos = {
+            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
@@ -297,6 +324,9 @@ private fun FamilyHome(
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
                         requestLocation()
+                    } else if (enabled && !backgroundLocationGranted) {
+                        requestBackgroundLocation()
+                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции." else "Разрешите доступ к геопозиции в фоновом режиме."
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
@@ -315,7 +345,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, requestLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -484,9 +514,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         }
         OutlinedButton(
             onClick = {
-                selectingZonePoint = true
+                if (!granted) {
+                    requestLocation()
+                    mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
+                } else if (!backgroundGranted) {
+                    requestBackgroundLocation()
+                    mapStatus = if (Build.VERSION.SDK_INT >= 30) "В настройках приложения выберите Геопозиция → Разрешить всегда" else "Разрешите доступ к геопозиции в фоновом режиме"
+                } else {
+                    selectingZonePoint = true
                 selectedZonePoint = null
-                mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+                    mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+                }
             },
             enabled = familyId != null,
             modifier = Modifier.fillMaxWidth()
@@ -500,6 +538,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
         if (!granted) Button(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
+        else if (!backgroundGranted) {
+            Text("Для безопасных зон и фонового контроля нужно разрешение «Разрешить всегда».", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = requestBackgroundLocation, modifier = Modifier.fillMaxWidth()) { Text("Настроить фоновую геолокацию") }
+        }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
         }
