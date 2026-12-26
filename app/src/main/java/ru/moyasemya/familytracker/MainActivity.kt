@@ -898,7 +898,6 @@ private fun MapLibreMap(
                     .addAll(safeZoneCircle(center, zone.radiusMeters))
                     .fillColor(android.graphics.Color.argb(42, 49, 94, 80))
                     .strokeColor(android.graphics.Color.rgb(49, 94, 80))
-                    .strokeWidth(2f)
             )
             map.addMarker(
                 MarkerOptions()
