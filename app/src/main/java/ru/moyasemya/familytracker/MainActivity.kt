@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Bundle
+import android.view.View
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,6 +50,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolygonOptions
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -61,16 +66,16 @@ private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
-private data class ChatLine(val senderName: String, val body: String)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null)
+private data class ChatLine(val senderId: String, val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var darkTheme by mutableStateOf(false)
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        trackingGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
 
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -79,6 +84,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        trackingGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
@@ -121,6 +128,15 @@ class MainActivity : ComponentActivity() {
                     large = RoundedCornerShape(26.dp)
                 )
             ) {
+                SideEffect {
+                    val barColor = if (darkTheme) Color(0xFF101714) else Cream
+                    window.statusBarColor = barColor.toArgb()
+                    window.navigationBarColor = barColor.toArgb()
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = if (darkTheme) 0 else
+                        (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                }
+                Surface(color = MaterialTheme.colorScheme.background) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
@@ -141,6 +157,7 @@ class MainActivity : ComponentActivity() {
                     },
                     stopTracking = { stopService(Intent(this, LocationForegroundService::class.java)) }
                 )
+                }
             }
         }
     }
@@ -331,8 +348,9 @@ private fun FamilyHome(
                         pendingEnableSharing = true
                         requestLocation()
                     } else if (enabled && !backgroundLocationGranted) {
+                        pendingEnableSharing = true
                         requestBackgroundLocation()
-                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции." else "Разрешите доступ к геопозиции в фоновом режиме."
+                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции, затем вернитесь в приложение." else "Разрешите доступ к геопозиции в фоновом режиме."
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
@@ -413,7 +431,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 row.optString("display_name").ifBlank { "Участник" },
                                 row.optDouble("latitude"),
                                 row.optDouble("longitude"),
-                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                row.optString("profile_id").ifBlank { row.optString("user_id") }
                             )
                         }
                     }
@@ -509,7 +528,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
             MapLibreMap(
                 Modifier.fillMaxSize(),
-                familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                familyLocations.filterNot { it.profileId == backend.deviceProfileId() } + listOfNotNull(ownLocation),
                 safeZones,
                 onMapTap = { point ->
                     if (selectingZonePoint) {
@@ -620,7 +639,6 @@ private fun FamilyScreen(
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
             Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Column(Modifier.padding(vertical = 5.dp)) {
@@ -629,7 +647,6 @@ private fun FamilyScreen(
                             if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -640,12 +657,19 @@ private fun FamilyScreen(
 @Composable
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
-    var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
+    var members by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var draft by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val myProfileId = backend.deviceProfileId().orEmpty()
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
+        if (familyId != null) runCatching {
+            conversationId = backend.familyConversationId()
+            val rows = backend.loadFamilyMembers()
+            members = (0 until rows.length()).mapNotNull { i ->
+                rows.optJSONObject(i)?.let { it.optString("profile_id").ifBlank { it.optString("user_id") } to it.optString("display_name", "Участник") }
+            }.filter { it.first.isNotBlank() && it.first != myProfileId }
+        }.onFailure { onError(it.message ?: "Не удалось загрузить чаты семьи") }
     }
     LaunchedEffect(conversationId) {
         val id = conversationId ?: return@LaunchedEffect
@@ -653,42 +677,64 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             runCatching {
                 val rows = backend.getMessages(id)
                 messages = (0 until rows.length()).mapNotNull { i ->
-                    rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                    rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_id"), it.optString("sender_name", "Участник"), it.optString("body")) }
                 }
             }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
             delay(5000)
         }
     }
-    Column(modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId != null) {
-            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
-                scope.launch {
-                    runCatching { conversationId = backend.createDirectConversation(targetUserId.trim()) }
-                        .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+            Text("Семейный чат", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (members.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Личные чаты", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    members.forEach { (profileId, displayName) ->
+                        AssistChip(onClick = {
+                            scope.launch {
+                                runCatching { conversationId = backend.createDirectConversation(profileId) }
+                                    .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+                            }
+                        }, label = { Text(displayName) }, leadingIcon = { Icon(Icons.Default.Person, null) })
+                    }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Открыть личный чат") }
+            }
             TextButton(onClick = { scope.launch { runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") } } }) {
-                Text("Вернуться в семейный чат")
+                Text("Открыть семейный чат")
             }
         } else Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(messages) { message ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        Text(message.body)
+                val mine = message.senderId == myProfileId
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                    Card(Modifier.widthIn(max = 300.dp).padding(vertical = 3.dp), shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                            Text(message.senderName, color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text(message.body, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
-            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
-                val text = draft.trim(); draft = ""
-                scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
-            }) { Icon(Icons.Default.Send, "Отправить") }
+        if (conversationId != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                listOf("😀","😂","❤️","👍","🙏","🎉","😢","😍","🤗","🔥").forEach { sticker ->
+                    TextButton(onClick = {
+                        scope.launch { runCatching { backend.sendMessage(conversationId!!, sticker) }.onFailure { onError(it.message ?: "Не удалось отправить стикер") } }
+                    }, contentPadding = PaddingValues(horizontal = 3.dp, vertical = 2.dp)) { Text(sticker, style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") })
+                IconButton(enabled = InputValidation.isMessageValid(draft), onClick = {
+                    val text = draft.trim(); draft = ""
+                    scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
+                }) { Icon(Icons.Default.Send, "Отправить") }
+            }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
@@ -699,6 +745,19 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val scope = rememberCoroutineScope()
+    val mapStyles = listOf(
+        "Светлая улица" to "https://tiles.openfreemap.org/styles/liberty",
+        "Яркая карта" to "https://tiles.openfreemap.org/styles/bright",
+        "Светлая минималистичная" to "https://tiles.openfreemap.org/styles/positron",
+        "Тёмная карта" to "https://tiles.openfreemap.org/styles/dark"
+    )
+    var selectedMapStyle by remember {
+        mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("map_style", OfflineMapManager.STYLE_URL) ?: OfflineMapManager.STYLE_URL)
+    }
+    var mapDownloadBusy by remember { mutableStateOf(false) }
+    var mapDownloadStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember {
         mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             powerManager.isIgnoringBatteryOptimizations(context.packageName))
@@ -725,6 +784,36 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
         Spacer(Modifier.height(20.dp))
+        Text("Карты Украины", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Выберите бесплатную карту OpenFreeMap. Спутниковые снимки с гарантированно свободной офлайн-загрузкой этим источником не предоставляются.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        mapStyles.forEach { (label, url) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = selectedMapStyle == url, onClick = {
+                    selectedMapStyle = url
+                    context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).edit().putString("map_style", url).apply()
+                })
+                Text(label, modifier = Modifier.weight(1f))
+            }
+        }
+        Button(enabled = !mapDownloadBusy, onClick = {
+            scope.launch {
+                mapDownloadBusy = true
+                mapDownloadStatus = "Подготовка выбранной карты…"
+                runCatching {
+                    OfflineMapManager.downloadOdesa(context, selectedMapStyle) { progress -> mapDownloadStatus = progress }
+                }.onSuccess {
+                    mapDownloadStatus = "Фрагмент карты Одессы сохранён для работы без интернета."
+                }.onFailure {
+                    mapDownloadStatus = "Не удалось скачать карту: ${it.message ?: "ошибка"}"
+                }
+                mapDownloadBusy = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (mapDownloadBusy) "Загрузка карты…" else "Скачать карту для офлайн-режима")
+        }
+        if (mapDownloadStatus != null) Text(mapDownloadStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(20.dp))
         Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (batteryExempt) "Ограничение батареи для приложения отключено."
@@ -735,14 +824,7 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExempt) {
             OutlinedButton(
                 onClick = {
-                    val request = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    runCatching { context.startActivity(request) }
-                        .onFailure {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        }
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Разрешить работу без ограничений батареи") }
@@ -773,20 +855,29 @@ private fun MapLibreMap(
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
-            map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(pin.latitude, pin.longitude))
-                    .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
-            )
+            val markerContext = mapView.value?.context ?: return@forEach
+            val label = TextView(markerContext).apply {
+                text = "● ${pin.displayName}"
+                textSize = 12f
+                setTextColor(android.graphics.Color.WHITE)
+                setPadding(16, 9, 16, 9)
+                setBackgroundColor(android.graphics.Color.rgb(35, 65, 53))
+                gravity = android.view.Gravity.CENTER
+            }
+            map.addMarker(MarkerOptions().position(LatLng(pin.latitude, pin.longitude))
+                .icon(IconFactory.getInstance(markerContext).fromView(label))
+                .title(pin.displayName)
+                .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция"))
         }
         zones.forEach { zone ->
-            map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(zone.latitude, zone.longitude))
-                    .title(zone.name)
-                    .snippet("Радиус: ${zone.radiusMeters.toInt()} м")
-            )
+            val points = (0..64).map { step ->
+                val angle = Math.toRadians(step * 360.0 / 64.0)
+                val latOffset = zone.radiusMeters / 111_320.0 * kotlin.math.cos(angle)
+                val lonScale = 111_320.0 * kotlin.math.cos(Math.toRadians(zone.latitude)).coerceAtLeast(0.01)
+                val lonOffset = zone.radiusMeters / lonScale * kotlin.math.sin(angle)
+                LatLng(zone.latitude + latOffset, zone.longitude + lonOffset)
+            }
+            map.addPolygon(PolygonOptions().addAll(points).fillColor("#5531A879").strokeColor("#FF23865E"))
         }
     }
 
@@ -808,7 +899,7 @@ private fun MapLibreMap(
                 mapView.value = this
                 onCreate(null)
                 getMapAsync { map ->
-                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                    map.setStyle(ctx.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getString("map_style", OfflineMapManager.STYLE_URL) ?: OfflineMapManager.STYLE_URL) { style ->
                         // Use the style's native 3D buildings when present; add a fallback extrusion layer otherwise.
                         if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
                             val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
