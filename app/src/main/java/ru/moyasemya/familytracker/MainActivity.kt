@@ -60,26 +60,15 @@ class MainActivity : ComponentActivity() {
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (trackingGranted && Build.VERSION.SDK_INT >= 29 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        } else {
-            trackingGranted = trackingGranted && (Build.VERSION.SDK_INT < 29 ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
-        }
-    }
-    private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        trackingGranted = granted && (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val backgroundGranted = Build.VERSION.SDK_INT < 29 ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-        trackingGranted = foregroundGranted && backgroundGranted
+        // Foreground location service is started while the app is visible.
+        // Android 10 background-location permission is not required for this flow.
+        trackingGranted = foregroundGranted
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White, onBackground = Ink, onSurface = Ink, secondary = Coral)) {
                 FamilyApp(
@@ -218,6 +207,7 @@ private fun FamilyHome(
     var inviteCode by remember { mutableStateOf("") }
     var joinCode by remember { mutableStateOf("") }
     var sharing by remember { mutableStateOf(false) }
+    var pendingEnableSharing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -228,8 +218,23 @@ private fun FamilyHome(
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
-    LaunchedEffect(sharing, trackingGranted) {
-        if (sharing && trackingGranted) startTracking()
+    LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
+        if (pendingEnableSharing && trackingGranted) {
+            runCatching { backend.setSharing(true) }
+                .onSuccess {
+                    sharing = true
+                    pendingEnableSharing = false
+                    startTracking()
+                }
+                .onFailure {
+                    pendingEnableSharing = false
+                    error = it.message ?: "Не удалось включить передачу геопозиции"
+                }
+        } else if (sharing && trackingGranted) {
+            startTracking()
+        } else if (!sharing) {
+            stopTracking()
+        }
     }
 
     Scaffold(
@@ -251,6 +256,7 @@ private fun FamilyHome(
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
                     if (enabled && !trackingGranted) {
+                        pendingEnableSharing = true
                         requestLocation()
                     } else {
                         scope.launch {
@@ -273,6 +279,25 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
+    var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
+    val context = LocalContext.current
+    LaunchedEffect(granted) {
+        if (granted) {
+            val fused = LocationServices.getFusedLocationProviderClient(context)
+            while (true) {
+                runCatching {
+                    fused.lastLocation.addOnSuccessListener { location ->
+                        if (location != null) {
+                            ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                        }
+                    }
+                }
+                delay(10000)
+            }
+        } else {
+            ownLocation = null
+        }
+    }
     LaunchedEffect(familyId) {
         if (familyId != null) {
             while (true) {
@@ -311,7 +336,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Карта близких", color = Muted)
         Spacer(Modifier.height(14.dp))
-        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) { MapLibreMap(Modifier.fillMaxSize(), familyLocations) }
+        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
+            MapLibreMap(Modifier.fillMaxSize(), familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation))
+        }
+        if (granted && ownLocation == null) {
+            Text("Ищем координаты этого телефона…", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
         if (latestSos.isNotBlank()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
                 Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
