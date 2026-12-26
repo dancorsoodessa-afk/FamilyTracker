@@ -33,6 +33,24 @@ class FamilyBackend(context: Context) {
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
             !prefs.getString("device_profile_key", null).isNullOrBlank()
 
+    fun automaticDeviceLabel(): String {
+        val existing = prefs.getString("device_profile_auto_label", null)
+        if (!existing.isNullOrBlank()) return existing
+        val label = "Участник " + UUID.randomUUID().toString().takeLast(4).uppercase()
+        prefs.edit().putString("device_profile_auto_label", label).apply()
+        return label
+    }
+
+    fun consumePendingInviteCode(): String {
+        val code = prefs.getString("pending_invite_code", "").orEmpty()
+        prefs.edit().remove("pending_invite_code").apply()
+        return code
+    }
+
+    fun savePendingInviteCode(code: String) {
+        if (code.isNotBlank()) prefs.edit().putString("pending_invite_code", code.trim()).apply()
+    }
+
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
             ?: error("Сначала укажите имя этого телефона")
