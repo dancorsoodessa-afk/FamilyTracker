@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
-import org.maplibre.android.annotations.CircleOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -121,6 +120,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyApp(
     trackingGranted: Boolean,
     darkTheme: Boolean,
@@ -139,7 +139,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking) {
+        FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -235,6 +235,8 @@ private fun FamilyHome(
     requestLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -311,6 +313,7 @@ private fun FamilyHome(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
@@ -484,6 +487,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
     inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
