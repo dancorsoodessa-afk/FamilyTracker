@@ -185,12 +185,12 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxSize().background(Cream).padding(24.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Как вас зовут?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
+        Text("Как вас зовут?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
-        Text("Это имя будет видно семье на карте, в чатах и сигналах SOS.", color = Muted)
+        Text("Это имя будет видно семье на карте, в чатах и сигналах SOS.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = name,
@@ -231,9 +231,9 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
-        Text("Безопасная связь с близкими", color = Muted)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text("Безопасная связь с близкими", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         if (isSignUp) OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(email, { email = it }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
@@ -309,9 +309,9 @@ private fun FamilyHome(
     }
 
     Scaffold(
-        containerColor = Cream,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чаты") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
@@ -502,7 +502,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Карта близких", color = Muted)
+        Text("Карта близких", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
@@ -540,7 +540,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима")
         }
         if (offlineMapStatus != null) {
-            Text(offlineMapStatus!!, color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(
             onClick = {
@@ -560,7 +560,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             modifier = Modifier.fillMaxWidth()
         ) { Text("Добавить безопасную зону") }
         if (granted && ownLocation == null) {
-            Text("Ищем координаты этого телефона…", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("Ищем координаты этого телефона…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (latestSos.isNotBlank()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
@@ -605,21 +605,21 @@ private fun FamilyScreen(
                 scope.launch { busy = true; runCatching { backend.joinFamily(joinCode); onFamilyChanged() }.onFailure { onError(it.message ?: "Код не принят") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Вступить по коду") }
         } else {
-            Text("Семья подключена", color = Forest, fontWeight = FontWeight.SemiBold)
+            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
-            if (inviteCode.isNotBlank()) Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
+            if (inviteCode.isNotBlank()) Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
-                    Text("Вы можете выключить её в любой момент", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Вы можете выключить её в любой момент", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
             Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Код профиля нужен для открытия личного чата.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Column(Modifier.padding(vertical = 5.dp)) {
@@ -628,7 +628,7 @@ private fun FamilyScreen(
                             if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Код профиля: " + member.optString("profile_id"), color = Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -671,12 +671,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             TextButton(onClick = { scope.launch { runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") } } }) {
                 Text("Вернуться в семейный чат")
             }
-        } else Text("Сначала создайте семью или вступите по коду.", color = Muted)
+        } else Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(message.senderName, color = Forest, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         Text(message.body)
                     }
                 }
@@ -714,12 +714,12 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     }
     Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Геопозиция передаётся только после явного согласия.", color = Muted)
+        Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Тёмная тема", fontWeight = FontWeight.SemiBold)
-                Text("Сохранится на этом телефоне", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Сохранится на этом телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
@@ -728,7 +728,7 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         Text(
             if (batteryExempt) "Ограничение батареи для приложения отключено."
             else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
-            color = Muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExempt) {
@@ -748,7 +748,7 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         }
         Text(
             "На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы.",
-            color = Muted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(12.dp))
