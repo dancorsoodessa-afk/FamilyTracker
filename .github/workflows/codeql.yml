@@ -3,9 +3,9 @@ name: CodeQL Security Audit
 
 on:
   push:
-    branches: [ device-profiles, feature/map-3d-toggle ]
+    branches: [ main, device-profiles, feature/map-3d-toggle, offline-first-geofencing-ui ]
   pull_request:
-    branches: [ device-profiles ]
+    branches: [ main, device-profiles ]
   workflow_dispatch:
 
 
