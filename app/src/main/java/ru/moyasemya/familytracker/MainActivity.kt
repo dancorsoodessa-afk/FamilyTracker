@@ -593,7 +593,7 @@ private fun FamilyScreen(
                 val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
                 Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
                 Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
-                SelectableText(inviteLink)
+                Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
                 OutlinedButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
