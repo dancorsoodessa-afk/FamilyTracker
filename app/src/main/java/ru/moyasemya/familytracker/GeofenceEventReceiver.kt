@@ -51,7 +51,7 @@ class GeofenceEventReceiver : BroadcastReceiver() {
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build()
                 WorkManager.getInstance(context).enqueueUniqueWork(
-                    "family-pending-event-delivery", ExistingWorkPolicy.KEEP, request
+                    "family-pending-event-delivery", ExistingWorkPolicy.APPEND_OR_REPLACE, request
                 )
             } finally {
                 pending.finish()
