@@ -80,19 +80,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        captureInviteIntent(intent)
+        if (captureInviteIntent(intent)) recreate()
     }
 
-    private fun captureInviteIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
-        if (uri.scheme == "familytracker" && uri.host == "join") {
-            uri.getQueryParameter("code")
-                ?.takeIf { it.matches(Regex("[A-Fa-f0-9]{12}")) }
-                ?.let {
-                    getSharedPreferences("family_session", MODE_PRIVATE).edit()
-                        .putString("pending_invite_code", it.uppercase()).apply()
-                }
-        }
+    private fun captureInviteIntent(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (uri.scheme != "familytracker" || uri.host != "join") return false
+        val code = uri.getQueryParameter("code")?.takeIf { it.matches(Regex("[A-Fa-f0-9]{12}")) }
+            ?: return false
+        getSharedPreferences("family_session", MODE_PRIVATE).edit()
+            .putString("pending_invite_code", code.uppercase()).apply()
+        return true
     }
 
     override fun onResume() {
@@ -657,10 +655,7 @@ private fun FamilyScreen(
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
-            OutlinedTextField(joinCode, onJoinCode, label = { Text("Код приглашения") }, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(enabled = !busy && joinCode.isNotBlank(), onClick = {
-                scope.launch { busy = true; runCatching { backend.joinFamily(joinCode); onFamilyChanged() }.onFailure { onError(it.message ?: "Код не принят") }; busy = false }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Вступить по коду") }
+            Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = Muted, style = MaterialTheme.typography.bodySmall)
         } else {
             Text("Семья подключена", color = Forest, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
