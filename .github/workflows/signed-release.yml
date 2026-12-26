@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "device-profiles"
+      - "build/customer-accounts"
     tags:
       - "v*"
 
