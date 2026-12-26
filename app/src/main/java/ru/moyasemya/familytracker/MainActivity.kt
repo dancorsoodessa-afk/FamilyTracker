@@ -258,51 +258,48 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 
 @Composable
 private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
-    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var isRegistration by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
-        Text("Войдите в общий семейный аккаунт", color = Muted)
+        Text(if (isRegistration) "Создайте личную учётную запись покупателя" else "Войдите в свою учётную запись", color = Muted)
         Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
-            email,
-            { email = it },
-            label = { Text("Общая электронная почта") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-        )
-        OutlinedTextField(
-            password,
-            { password = it },
-            label = { Text("Общий пароль") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation()
-        )
+        if (isRegistration) {
+            OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Логин") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(password, { password = it }, label = { Text("Пароль") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
-        Button(
-            enabled = !busy && email.isNotBlank() && password.length >= 6,
+        Button(enabled = !busy && username.length >= 3 && password.length >= 8 &&
+            (!isRegistration || displayName.trim().isNotEmpty()),
             onClick = {
                 scope.launch {
                     busy = true
                     error = null
                     try {
-                        backend.signIn(email.trim(), password)
-                        if (backend.hasSession()) onSuccess() else error = "Не удалось войти в семейный аккаунт."
+                        backend.authenticate(username, password, isRegistration, displayName.trim())
+                        if (backend.hasSession()) onSuccess() else error = "Сервер не выдал сеанс входа."
                     } catch (e: Exception) {
                         error = e.message ?: "Не удалось выполнить вход"
-                    } finally {
-                        busy = false
-                    }
+                    } finally { busy = false }
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Входим…" else "Войти") }
+            }, modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Подождите…" else if (isRegistration) "Создать учётную запись" else "Войти") }
+        TextButton(onClick = { isRegistration = !isRegistration; error = null }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isRegistration) "У меня уже есть логин" else "Создать новую учётную запись")
+        }
+        Text("Пароль проверяется сервером. В приложении нет общего пароля покупателей.",
+            color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -671,7 +668,7 @@ private fun FamilyScreen(
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
             if (inviteCode.isNotBlank()) {
-                val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
+                val inviteLink = "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
                 Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
                 Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
