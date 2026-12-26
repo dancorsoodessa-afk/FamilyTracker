@@ -157,7 +157,7 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Button(
-            enabled = !busy && name.trim().isNotEmpty() && name.trim().length <= 80,
+            enabled = !busy && InputValidation.isDisplayNameValid(name),
             onClick = {
                 scope.launch {
                     busy = true
@@ -401,7 +401,7 @@ private fun FamilyScreen(
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
             OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
-            Button(enabled = !busy && familyName.isNotBlank(), onClick = {
+            Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
             OutlinedTextField(joinCode, onJoinCode, label = { Text("Код приглашения") }, modifier = Modifier.fillMaxWidth())
@@ -488,7 +488,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
-            IconButton(enabled = draft.isNotBlank() && conversationId != null, onClick = {
+            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
                 scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
             }) { Icon(Icons.Default.Send, "Отправить") }
