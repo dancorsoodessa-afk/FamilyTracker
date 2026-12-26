@@ -183,7 +183,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+        FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -278,6 +278,8 @@ private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
+    notificationsGranted: Boolean,
+    requestNotifications: () -> Unit,
     requestLocation: () -> Unit,
     requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
