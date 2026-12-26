@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Bundle
+import android.view.View
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,6 +50,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -69,8 +73,8 @@ class MainActivity : ComponentActivity() {
     private var backgroundLocationGranted by mutableStateOf(false)
     private var darkTheme by mutableStateOf(false)
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        trackingGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
 
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -79,6 +83,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        trackingGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
@@ -121,6 +127,15 @@ class MainActivity : ComponentActivity() {
                     large = RoundedCornerShape(26.dp)
                 )
             ) {
+                SideEffect {
+                    val barColor = if (darkTheme) Color(0xFF101714) else Cream
+                    window.statusBarColor = barColor.toArgb()
+                    window.navigationBarColor = barColor.toArgb()
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = if (darkTheme) 0 else
+                        (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                }
+                Surface(color = MaterialTheme.colorScheme.background) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
@@ -141,6 +156,7 @@ class MainActivity : ComponentActivity() {
                     },
                     stopTracking = { stopService(Intent(this, LocationForegroundService::class.java)) }
                 )
+                }
             }
         }
     }
@@ -331,8 +347,9 @@ private fun FamilyHome(
                         pendingEnableSharing = true
                         requestLocation()
                     } else if (enabled && !backgroundLocationGranted) {
+                        pendingEnableSharing = true
                         requestBackgroundLocation()
-                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции." else "Разрешите доступ к геопозиции в фоновом режиме."
+                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции, затем вернитесь в приложение." else "Разрешите доступ к геопозиции в фоновом режиме."
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
@@ -773,9 +790,19 @@ private fun MapLibreMap(
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
+            val markerContext = mapView.value?.context ?: return@forEach
+            val label = TextView(markerContext).apply {
+                text = "● ${pin.displayName}"
+                textSize = 12f
+                setTextColor(android.graphics.Color.WHITE)
+                setPadding(16, 9, 16, 9)
+                setBackgroundColor(android.graphics.Color.rgb(35, 65, 53))
+                gravity = android.view.Gravity.CENTER
+            }
             map.addMarker(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
+                    .icon(IconFactory.getInstance(markerContext).fromView(label))
                     .title(pin.displayName)
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
             )
