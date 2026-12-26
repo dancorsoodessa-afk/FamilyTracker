@@ -219,7 +219,14 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
             Text("Подключаем этот телефон к семье…", color = Forest)
             if (error != null) {
                 Text(error!!, color = MaterialTheme.colorScheme.error)
-                Button(onClick = { started = false; error = null }) { Text("Повторить") }
+                Button(onClick = {
+                    error = null
+                    scope.launch {
+                        runCatching { backend.registerDeviceProfile(backend.automaticDeviceLabel()) }
+                            .onSuccess { onSuccess() }
+                            .onFailure { error = it.message ?: "Не удалось создать профиль этого телефона" }
+                    }
+                }) { Text("Повторить") }
             }
         }
     }
@@ -296,19 +303,24 @@ private fun FamilyHome(
     var joinCode by remember { mutableStateOf(backend.consumePendingInviteCode()) }
     var sharing by remember { mutableStateOf(false) }
     var pendingEnableSharing by remember { mutableStateOf(false) }
+    var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        runCatching {
+        try {
             val membership = backend.loadFamily()
             familyId = backend.familyId()
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
-        }.onFailure { error = it.message }
+        } catch (e: Exception) {
+            error = e.message
+        } finally {
+            familyLoaded = true
+        }
     }
 
-    LaunchedEffect(joinCode, familyId) {
-        if (joinCode.isNotBlank() && familyId == null) {
+    LaunchedEffect(joinCode, familyId, familyLoaded) {
+        if (familyLoaded && joinCode.isNotBlank() && familyId == null) {
             runCatching { backend.joinFamily(joinCode) }
                 .onSuccess {
                     familyId = it
