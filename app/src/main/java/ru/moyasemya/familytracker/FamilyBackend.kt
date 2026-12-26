@@ -111,7 +111,7 @@ class FamilyBackend(context: Context) {
         val user = result.optJSONObject("user")
         val id = user?.optString("id").orEmpty()
         if (token.isBlank() || id.isBlank()) {
-            error("Аккаунт создан. Подтвердите почту, затем войдите.")
+            error("Сервер не выдал данные для входа. Повторите попытку.")
         }
         prefs.edit()
             .putString("access_token", token)
