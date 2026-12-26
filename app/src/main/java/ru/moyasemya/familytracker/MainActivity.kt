@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -59,22 +61,73 @@ private data class ChatLine(val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
+    private var backgroundLocationGranted by mutableStateOf(false)
+    private var darkTheme by mutableStateOf(false)
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
     }
 
+    private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        backgroundLocationGranted = granted
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
-        // Android 10 background-location permission is not required for this flow.
         trackingGranted = foregroundGranted
+        backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White, onBackground = Ink, onSurface = Ink, secondary = Coral)) {
+            MaterialTheme(
+                colorScheme = if (darkTheme) darkColorScheme(
+                    primary = Color(0xFF9CCDB8),
+                    onPrimary = Color(0xFF17372D),
+                    background = Color(0xFF101714),
+                    surface = Color(0xFF19231E),
+                    onBackground = Color(0xFFE2EEE7),
+                    onSurface = Color(0xFFE2EEE7),
+                    secondary = Color(0xFFFFB59F),
+                    surfaceVariant = Color(0xFF293A32),
+                    onSurfaceVariant = Color(0xFFB4C7BC)
+                ) else lightColorScheme(
+                    primary = Forest,
+                    onPrimary = Color.White,
+                    background = Cream,
+                    surface = Color.White,
+                    onBackground = Ink,
+                    onSurface = Ink,
+                    secondary = Coral,
+                    surfaceVariant = Mint,
+                    onSurfaceVariant = Muted
+                ),
+                shapes = Shapes(
+                    small = RoundedCornerShape(12.dp),
+                    medium = RoundedCornerShape(18.dp),
+                    large = RoundedCornerShape(26.dp)
+                )
+            ) {
                 FamilyApp(
                     trackingGranted = trackingGranted,
+                    backgroundLocationGranted = backgroundLocationGranted,
+                    requestBackgroundLocation = {
+                        if (Build.VERSION.SDK_INT == 29) {
+                            backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        } else if (Build.VERSION.SDK_INT >= 30) {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }
+                    },
+                    darkTheme = darkTheme,
+                    onDarkThemeChange = { enabled -> darkTheme = enabled; getSharedPreferences("family_preferences", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply() },
                     requestLocation = {
                         foregroundPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     },
@@ -89,8 +142,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyApp(
     trackingGranted: Boolean,
+    backgroundLocationGranted: Boolean,
+    requestBackgroundLocation: () -> Unit,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     requestLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit
@@ -105,7 +163,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, requestLocation, startTracking, stopTracking) {
+        FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -140,7 +198,7 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Button(
-            enabled = !busy && name.trim().isNotEmpty() && name.trim().length <= 80,
+            enabled = !busy && InputValidation.isDisplayNameValid(name),
             onClick = {
                 scope.launch {
                     busy = true
@@ -195,12 +253,17 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
+    backgroundLocationGranted: Boolean,
     requestLocation: () -> Unit,
+    requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
     stopTracking: () -> Unit,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -220,8 +283,8 @@ private fun FamilyHome(
             sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
         }.onFailure { error = it.message }
     }
-    LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
-        if (pendingEnableSharing && trackingGranted) {
+    LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing) {
+        if (pendingEnableSharing && trackingGranted && backgroundLocationGranted) {
             runCatching { backend.setSharing(true) }
                 .onSuccess {
                     sharing = true
@@ -232,7 +295,9 @@ private fun FamilyHome(
                     pendingEnableSharing = false
                     error = it.message ?: "Не удалось включить передачу геопозиции"
                 }
-        } else if (sharing && trackingGranted) {
+        } else if (pendingEnableSharing && trackingGranted && !backgroundLocationGranted) {
+            requestBackgroundLocation()
+        } else if (sharing && trackingGranted && backgroundLocationGranted) {
             startTracking()
         } else if (!sharing) {
             stopTracking()
@@ -251,7 +316,7 @@ private fun FamilyHome(
         }
     ) { padding ->
         when (tab) {
-            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, requestLocation, onSos = {
+            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
@@ -260,6 +325,9 @@ private fun FamilyHome(
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
                         requestLocation()
+                    } else if (enabled && !backgroundLocationGranted) {
+                        requestBackgroundLocation()
+                        error = if (Build.VERSION.SDK_INT >= 30) "Откройте разрешения приложения и выберите «Разрешить всегда» для геопозиции." else "Разрешите доступ к геопозиции в фоновом режиме."
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
@@ -271,29 +339,53 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> MoreScreen(Modifier.padding(padding), onSignOut)
+            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, onSignOut)
         }
     }
 }
 
 @Composable
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, requestLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+@Suppress("LongParameterList")
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, requestLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
+    var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
+    var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
+    var zoneName by remember { mutableStateOf("") }
+    var zoneRadius by remember { mutableFloatStateOf(150f) }
+    var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
+    var showZoneDialog by remember { mutableStateOf(false) }
+    var selectingZonePoint by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(familyId, backgroundGranted) {
+        val id = familyId ?: return@LaunchedEffect
+        safeZones = localDao.zones(id)
+        if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
+    }
     LaunchedEffect(granted) {
         if (granted) {
             val fused = LocationServices.getFusedLocationProviderClient(context)
             while (true) {
-                runCatching {
-                    fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
-                        .addOnSuccessListener { location ->
-                            if (location != null) {
-                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                val hasLocationPermission =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (hasLocationPermission) {
+                    try {
+                        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                            .addOnSuccessListener { location ->
+                                if (location != null) {
+                                    ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                                }
                             }
-                        }
+                    } catch (_: SecurityException) {
+                        ownLocation = null
+                    }
+                } else {
+                    ownLocation = null
                 }
                 delay(10000)
             }
@@ -323,6 +415,73 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
+    if (showZoneDialog) {
+        AlertDialog(
+            onDismissRequest = { showZoneDialog = false },
+            title = { Text("Новая безопасная зона") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = zoneName,
+                        onValueChange = { zoneName = it },
+                        label = { Text("Название: дом, школа, работа…") },
+                        singleLine = true
+                    )
+                    Text("Радиус: ${zoneRadius.toInt()} м")
+                    Slider(
+                        value = zoneRadius,
+                        onValueChange = { zoneRadius = it },
+                        valueRange = 100f..1000f,
+                        steps = 35
+                    )
+                    selectedZonePoint?.let {
+                        Text(
+                            "Точка: %.5f, %.5f".format(it.latitude, it.longitude),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text(
+                        "Уведомлять при входе и выходе из зоны.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = zoneName.trim().isNotEmpty() && selectedZonePoint != null && familyId != null,
+                    onClick = {
+                        val point = selectedZonePoint ?: return@TextButton
+                        val family = familyId ?: return@TextButton
+                        scope.launch {
+                            runCatching {
+                                val zone = SafeZoneEditor.create(
+                                    family, zoneName, point.latitude, point.longitude, zoneRadius
+                                )
+                                localDao.putZone(zone)
+                                GeofenceRegistration(context).register(localDao.zones(family))
+                                safeZones = localDao.zones(family)
+                                showZoneDialog = false
+                                selectingZonePoint = false
+                                zoneName = ""
+                            }.onFailure {
+                                mapStatus = "Не удалось сохранить зону: ${it.message ?: "ошибка"}"
+                            }
+                        }
+                    }
+                ) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showZoneDialog = false
+                    selectingZonePoint = false
+                }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
     if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
@@ -338,10 +497,39 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Карта близких", color = Muted)
+        if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            MapLibreMap(Modifier.fillMaxSize(), familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation))
+            MapLibreMap(
+                Modifier.fillMaxSize(),
+                familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                safeZones,
+                onMapTap = { point ->
+                    if (selectingZonePoint) {
+                        selectedZonePoint = point
+                        showZoneDialog = true
+                        mapStatus = null
+                    }
+                }
+            )
         }
+        OutlinedButton(
+            onClick = {
+                if (!granted) {
+                    requestLocation()
+                    mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
+                } else if (!backgroundGranted) {
+                    requestBackgroundLocation()
+                    mapStatus = if (Build.VERSION.SDK_INT >= 30) "В настройках приложения выберите Геопозиция → Разрешить всегда" else "Разрешите доступ к геопозиции в фоновом режиме"
+                } else {
+                    selectingZonePoint = true
+                selectedZonePoint = null
+                    mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+                }
+            },
+            enabled = familyId != null,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Добавить безопасную зону") }
         if (granted && ownLocation == null) {
             Text("Ищем координаты этого телефона…", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
@@ -351,6 +539,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
         if (!granted) Button(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
+        else if (!backgroundGranted) {
+            Text("Для безопасных зон и фонового контроля нужно разрешение «Разрешить всегда».", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = requestBackgroundLocation, modifier = Modifier.fillMaxWidth()) { Text("Настроить фоновую геолокацию") }
+        }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
         }
@@ -359,6 +551,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun FamilyScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
     inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
@@ -375,7 +568,7 @@ private fun FamilyScreen(
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
             OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
-            Button(enabled = !busy && familyName.isNotBlank(), onClick = {
+            Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
             OutlinedTextField(joinCode, onJoinCode, label = { Text("Код приглашения") }, modifier = Modifier.fillMaxWidth())
@@ -462,7 +655,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
-            IconButton(enabled = draft.isNotBlank() && conversationId != null, onClick = {
+            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
                 scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
             }) { Icon(Icons.Default.Send, "Отправить") }
@@ -472,21 +665,34 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier, onSignOut: () -> Unit) {
+private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     Column(modifier.fillMaxSize().padding(20.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = Muted)
         Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Тёмная тема", fontWeight = FontWeight.SemiBold)
+                Text("Сохранится на этом телефоне", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
+        }
+        Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
 }
 
 @Composable
-private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationPin> = emptyList()) {
+private fun MapLibreMap(
+    modifier: Modifier = Modifier,
+    locations: List<LocationPin> = emptyList(),
+    zones: List<SafeZoneEntity> = emptyList(),
+    onMapTap: (LatLng) -> Unit = {}
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
-    LaunchedEffect(locations, nativeMap.value) {
+    LaunchedEffect(locations, zones, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
@@ -495,6 +701,14 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
                     .position(LatLng(pin.latitude, pin.longitude))
                     .title(pin.displayName)
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+            )
+        }
+        zones.forEach { zone ->
+            map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(zone.latitude, zone.longitude))
+                    .title(zone.name)
+                    .snippet("Радиус: ${zone.radiusMeters.toInt()} м")
             )
         }
     }
@@ -507,6 +721,10 @@ private fun MapLibreMap(modifier: Modifier = Modifier, locations: List<LocationP
                 map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
                     nativeMap.value = map
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
+                    map.addOnMapClickListener { point ->
+                        onMapTap(point)
+                        true
+                    }
                 }
             }
         }

@@ -46,6 +46,7 @@ class FamilyBackend(context: Context) {
 
     suspend fun registerDeviceProfile(name: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
             val key = prefs.getString("device_profile_key", null)
                 ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
                     .also { prefs.edit().putString("device_profile_key", it).apply() }
@@ -95,7 +96,7 @@ class FamilyBackend(context: Context) {
         val user = result.optJSONObject("user")
         val id = user?.optString("id").orEmpty()
         if (token.isBlank() || id.isBlank()) {
-            throw IllegalStateException("Аккаунт создан. Подтвердите почту, затем войдите.")
+            error("Аккаунт создан. Подтвердите почту, затем войдите.")
         }
         prefs.edit()
             .putString("access_token", token)
@@ -111,6 +112,7 @@ class FamilyBackend(context: Context) {
     }
 
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
         val id = rpc("device_create_family", args).optString("value")
         if (id.isBlank()) error("Сервер не вернул код семьи")
@@ -163,6 +165,7 @@ class FamilyBackend(context: Context) {
 
     suspend fun sendMessage(conversationId: String, body: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
             rpc("device_send_message",
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
         }
@@ -177,6 +180,16 @@ class FamilyBackend(context: Context) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val conversation = familyConversationId()
+            val label = event.zoneName?.takeIf { it.isNotBlank() } ?: "Безопасная зона"
+            val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
+            val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
+            val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
+            sendMessage(conversation, message)
+        }
+
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val payload = deviceArgs().put("p_message", message)
         prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
@@ -187,6 +200,7 @@ class FamilyBackend(context: Context) {
     }
 
     fun uploadLocation(location: Location) {
+        if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
         prefs.edit().putString("last_latitude", location.latitude.toString())
             .putString("last_longitude", location.longitude.toString()).apply()
         if (!hasDeviceProfile()) return
