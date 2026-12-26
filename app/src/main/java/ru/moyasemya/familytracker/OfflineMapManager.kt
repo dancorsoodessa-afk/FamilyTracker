@@ -1,0 +1,109 @@
+package ru.moyasemya.familytracker
+
+import android.content.Context
+import okhttp3.OkHttpClient
+import org.json.JSONObject
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.android.offline.OfflineManager
+import org.maplibre.android.offline.OfflineRegion
+import org.maplibre.android.offline.OfflineRegionError
+import org.maplibre.android.offline.OfflineRegionStatus
+import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/**
+ * User-triggered offline download of the Odesa map.
+ * The selected area and zoom range stay below OpenFreeMap's 3,000-tile limit.
+ */
+object OfflineMapManager {
+    const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+    private const val MAX_TILES = 3000L
+    private const val REGION_NAME = "familytracker-odesa"
+
+    @Volatile private var configured = false
+
+    private fun configureRequests() {
+        if (configured) return
+        synchronized(this) {
+            if (configured) return
+            val client = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "FamilyTracker-Android/0.2 (offline map)")
+                        .build()
+                    chain.proceed(request)
+                }
+                .build()
+            HttpRequestUtil.setOkHttpClient(client)
+            configured = true
+        }
+    }
+
+    suspend fun downloadOdesa(context: Context, onProgress: (String) -> Unit) =
+        suspendCancellableCoroutine<Unit> { continuation ->
+            var createdRegion: OfflineRegion? = null
+            continuation.invokeOnCancellation {
+                createdRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
+            }
+            try {
+                configureRequests()
+                val manager = OfflineManager.getInstance(context.applicationContext)
+                manager.setOfflineMapboxTileCountLimit(MAX_TILES)
+                val bounds = LatLngBounds.from(46.70, 30.95, 46.30, 30.50)
+                val definition = OfflineTilePyramidRegionDefinition(
+                    STYLE_URL,
+                    bounds,
+                    8.0,
+                    14.0,
+                    context.resources.displayMetrics.density
+                )
+                val metadata = JSONObject().put("name", REGION_NAME).toString().toByteArray()
+                manager.createOfflineRegion(
+                    definition,
+                    metadata,
+                    object : OfflineManager.CreateOfflineRegionCallback {
+                        override fun onCreate(region: OfflineRegion) {
+                            createdRegion = region
+                            region.setObserver(object : OfflineRegion.OfflineRegionObserver {
+                                override fun onStatusChanged(status: OfflineRegionStatus) {
+                                    onProgress(
+                                        "Загружено: ${status.completedResourceCount} из ${status.requiredResourceCount}"
+                                    )
+                                    if (status.isComplete) {
+                                        region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                        if (continuation.isActive) continuation.resume(Unit)
+                                    }
+                                }
+
+                                override fun onError(error: OfflineRegionError) {
+                                    onProgress("Временная ошибка загрузки карты: $error")
+                                }
+
+                                override fun mapboxTileCountLimitExceeded(limit: Long) {
+                                    region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                    if (continuation.isActive) {
+                                        continuation.resumeWithException(
+                                            IllegalStateException("Превышен лимит загрузки карты: $limit плиток")
+                                        )
+                                    }
+                                }
+                            })
+                            region.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                            onProgress("Началась загрузка карты Одессы…")
+                        }
+
+                        override fun onError(error: String) {
+                            if (continuation.isActive) {
+                                continuation.resumeWithException(IllegalStateException(error))
+                            }
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+        }
+}
