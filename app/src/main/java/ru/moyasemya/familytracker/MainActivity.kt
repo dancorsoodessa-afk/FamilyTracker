@@ -1,6 +1,8 @@
 package ru.moyasemya.familytracker
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -887,8 +890,15 @@ private fun MapLibreMap(
                 setBackgroundColor(android.graphics.Color.rgb(35, 65, 53))
                 gravity = android.view.Gravity.CENTER
             }
+            label.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            label.layout(0, 0, label.measuredWidth, label.measuredHeight)
+            val markerBitmap = Bitmap.createBitmap(label.measuredWidth, label.measuredHeight, Bitmap.Config.ARGB_8888)
+            label.draw(Canvas(markerBitmap))
             map.addMarker(MarkerOptions().position(LatLng(pin.latitude, pin.longitude))
-                .icon(IconFactory.getInstance(markerContext).fromView(label))
+                .icon(IconFactory.getInstance(markerContext).fromBitmap(markerBitmap))
                 .title(pin.displayName)
                 .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция"))
         }
@@ -900,7 +910,7 @@ private fun MapLibreMap(
                 val lonOffset = zone.radiusMeters / lonScale * kotlin.math.sin(angle)
                 LatLng(zone.latitude + latOffset, zone.longitude + lonOffset)
             }
-            map.addPolygon(PolygonOptions().addAll(points).fillColor("#5531A879").strokeColor("#FF23865E"))
+            map.addPolygon(PolygonOptions().addAll(points).fillColor(0x5531A879).strokeColor(0xFF23865E.toInt()))
         }
     }
 
