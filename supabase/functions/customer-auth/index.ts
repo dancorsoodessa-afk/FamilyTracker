@@ -1,0 +1,93 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function reply(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Метод не поддерживается" }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !serviceKey) return reply({ error: "Сервер авторизации не настроен" }, 503);
+
+    const body = await req.json();
+    const action = body?.action;
+    const username = String(body?.username ?? "").trim().toLowerCase();
+    const password = String(body?.password ?? "");
+    const displayName = String(body?.display_name ?? "").trim();
+
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+      return reply({ error: "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание" }, 400);
+    }
+    if (password.length < 8 || password.length > 128) {
+      return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
+    }
+
+    const admin = createClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const email = `user_${username}@accounts.familytracker.invalid`;
+
+    if (action === "register") {
+      if (displayName.length < 1 || displayName.length > 80) {
+        return reply({ error: "Введите имя от 1 до 80 символов" }, 400);
+      }
+
+      const { data: existing } = await admin
+        .from("customer_usernames").select("username").eq("username", username).maybeSingle();
+      if (existing) return reply({ error: "Этот логин уже занят" }, 409);
+
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { display_name: displayName },
+      });
+      if (createError || !created.user) {
+        return reply({ error: createError?.message ?? "Не удалось создать учётную запись" }, 400);
+      }
+
+      const { error: mapError } = await admin.from("customer_usernames")
+        .insert({ username, auth_user_id: created.user.id });
+      if (mapError) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        return reply({ error: mapError.code === "23505" ? "Этот логин уже занят" : "Не удалось сохранить логин" }, 409);
+      }
+    } else if (action === "login") {
+      const { data: account } = await admin.from("customer_usernames")
+        .select("auth_user_id").eq("username", username).maybeSingle();
+      if (!account) return reply({ error: "Неверный логин или пароль" }, 401);
+    } else {
+      return reply({ error: "Неизвестное действие" }, 400);
+    }
+
+    const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email, password });
+    if (signError || !signed.session || !signed.user) {
+      return reply({ error: action === "register"
+        ? "Учётная запись создана, но вход не выполнен. Попробуйте войти."
+        : "Неверный логин или пароль" }, 401);
+    }
+
+    return reply({
+      access_token: signed.session.access_token,
+      refresh_token: signed.session.refresh_token,
+      expires_in: signed.session.expires_in,
+      token_type: signed.session.token_type,
+      user: signed.user,
+    });
+  } catch (_error) {
+    return reply({ error: "Не удалось выполнить запрос. Проверьте соединение и повторите." }, 500);
+  }
+});
