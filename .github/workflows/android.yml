@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, feature/map-3d-toggle, offline-first-geofencing-ui ]
+    branches: [ main, device-profiles, feature/map-3d-toggle, offline-first-geofencing-ui, fix/family-sound-alerts ]
   pull_request:
     branches: [ main, device-profiles ]
   workflow_dispatch:
