@@ -2,6 +2,7 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Intent
+import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var darkTheme by mutableStateOf(false)
+    private var pendingLocationServiceEnable = false
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -97,6 +99,25 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (pendingLocationServiceEnable) {
+            pendingLocationServiceEnable = false
+            if (getSystemService(LocationManager::class.java).isLocationEnabled) {
+                launchLocationPermissionRequest()
+            }
+        }
+    }
+
+    private fun launchLocationPermissionRequest() {
+        val permissions = if (Build.VERSION.SDK_INT == 29) {
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        foregroundPermission.launch(permissions)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -151,16 +172,12 @@ class MainActivity : ComponentActivity() {
                     darkTheme = darkTheme,
                     onDarkThemeChange = { enabled -> darkTheme = enabled; getSharedPreferences("family_preferences", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply() },
                     requestLocation = {
-                        val permissions = if (Build.VERSION.SDK_INT == 29) {
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                                Manifest.permission.ACCESS_BACKGROUND_LOCATION
-                            )
+                        if (!getSystemService(LocationManager::class.java).isLocationEnabled) {
+                            pendingLocationServiceEnable = true
+                            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                         } else {
-                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            launchLocationPermissionRequest()
                         }
-                        foregroundPermission.launch(permissions)
                     },
                     startTracking = {
                         if (trackingGranted) ContextCompat.startForegroundService(this, Intent(this, LocationForegroundService::class.java))
