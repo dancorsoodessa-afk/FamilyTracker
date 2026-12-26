@@ -88,10 +88,12 @@ class MainActivity : ComponentActivity() {
     private fun captureInviteIntent(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme == "familytracker" && uri.host == "join") {
-            uri.getQueryParameter("code")?.takeIf { it.isNotBlank() }?.let {
-                getSharedPreferences("family_session", MODE_PRIVATE).edit()
-                    .putString("pending_invite_code", it).apply()
-            }
+            uri.getQueryParameter("code")
+                ?.takeIf { it.matches(Regex("[A-Fa-f0-9]{12}")) }
+                ?.let {
+                    getSharedPreferences("family_session", MODE_PRIVATE).edit()
+                        .putString("pending_invite_code", it.uppercase()).apply()
+                }
         }
     }
 
