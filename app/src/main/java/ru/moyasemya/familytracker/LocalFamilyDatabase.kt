@@ -27,7 +27,7 @@ data class SafeZoneEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "pending_events", indices = [Index("deliveryState"), Index("createdAt")])
+@Entity(tableName = "pending_events", indices = [Index("deliveryState"), Index("occurredAt")])
 data class PendingFamilyEvent(
     @PrimaryKey val eventId: String,
     val familyId: String,
