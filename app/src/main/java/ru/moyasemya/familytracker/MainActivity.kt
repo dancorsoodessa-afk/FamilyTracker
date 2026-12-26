@@ -2,6 +2,7 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
@@ -9,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -43,6 +47,10 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
@@ -63,13 +71,27 @@ class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var darkTheme by mutableStateOf(false)
+    private var incomingInviteCode by mutableStateOf("")
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (trackingGranted && !backgroundLocationGranted) {
+            if (Build.VERSION.SDK_INT == 29) {
+                backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
     }
 
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         backgroundLocationGranted = granted
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingInviteCode = intent.data?.getQueryParameter("code").orEmpty()
     }
 
     override fun onResume() {
@@ -80,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingInviteCode = intent?.data?.getQueryParameter("code").orEmpty()
         darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -117,6 +140,7 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 FamilyApp(
+                    initialInviteCode = incomingInviteCode,
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
                     requestBackgroundLocation = {
@@ -144,6 +168,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyApp(
+    initialInviteCode: String,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     requestBackgroundLocation: () -> Unit,
@@ -158,12 +183,22 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
+    LaunchedEffect(signedIn, hasProfile) {
+        if (signedIn && !hasProfile) {
+            runCatching { backend.registerDeviceProfileAutomatically() }
+                .onSuccess { hasProfile = true }
+        }
+    }
     if (!signedIn) {
         AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
     } else if (!hasProfile) {
-        DeviceProfileScreen(backend) { hasProfile = true }
+        Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
+            CircularProgressIndicator(color = Forest)
+            Spacer(Modifier.height(16.dp))
+            Text("Подключаем этот телефон к семейному аккаунту…", color = Ink)
+        }
     } else {
-        FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+        FamilyHome(backend, initialInviteCode, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -222,33 +257,32 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
-    var isSignUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Cream).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Forest)
-        Text("Безопасная связь с близкими", color = Muted)
+        Text("Вход в общий семейный аккаунт", color = Muted)
         Spacer(Modifier.height(24.dp))
-        if (isSignUp) OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(email, { email = it }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(password, { password = it }, label = { Text("Пароль") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
+        OutlinedTextField(email, { email = it }, label = { Text("Общая электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(password, { password = it }, label = { Text("Общий пароль") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Button(enabled = !busy && email.isNotBlank() && password.length >= 6, onClick = {
             scope.launch {
-                busy = true; error = null
+                busy = true
+                error = null
                 try {
-                    if (isSignUp) backend.signUp(email.trim(), password, displayName.trim()) else backend.signIn(email.trim(), password)
-                    if (backend.hasSession()) onSuccess() else error = "Подтвердите почту, затем войдите."
-                } catch (e: Exception) { error = e.message ?: "Не удалось выполнить вход" }
-                finally { busy = false }
+                    backend.signIn(email.trim(), password)
+                    if (backend.hasSession() && backend.hasDeviceProfile()) onSuccess()
+                    else error = "Не удалось автоматически зарегистрировать этот телефон. Проверьте интернет и повторите вход."
+                } catch (e: Exception) {
+                    error = e.message ?: "Не удалось выполнить вход"
+                } finally {
+                    busy = false
+                }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Подождите…" else if (isSignUp) "Создать аккаунт" else "Войти") }
-        TextButton(onClick = { isSignUp = !isSignUp; error = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text(if (isSignUp) "Уже есть аккаунт? Войти" else "Создать аккаунт")
-        }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Подключаем…" else "Войти") }
     }
 }
 
@@ -256,6 +290,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 @Suppress("LongParameterList")
 private fun FamilyHome(
     backend: FamilyBackend,
+    initialInviteCode: String,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     requestLocation: () -> Unit,
@@ -270,7 +305,7 @@ private fun FamilyHome(
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
-    var joinCode by remember { mutableStateOf("") }
+    var joinCode by remember(initialInviteCode) { mutableStateOf(initialInviteCode) }
     var sharing by remember { mutableStateOf(false) }
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -550,6 +585,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
 }
 
+private fun createInviteQrBitmap(value: String): Bitmap {
+    val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)
+    val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+    for (x in 0 until 640) {
+        for (y in 0 until 640) {
+            bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+    }
+    return bitmap
+}
+
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyScreen(
@@ -558,7 +604,22 @@ private fun FamilyScreen(
     sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit, error: String?, onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents
+        if (!scanned.isNullOrBlank()) {
+            val code = runCatching { Uri.parse(scanned).getQueryParameter("code") }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: scanned.trim()
+            onJoinCode(code)
+            scope.launch {
+                busy = true
+                runCatching { backend.joinFamily(code); onFamilyChanged() }
+                    .onFailure { onError(it.message ?: "Не удалось принять приглашение") }
+                busy = false
+            }
+        }
+    }
     var familyMembers by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
@@ -571,6 +632,9 @@ private fun FamilyScreen(
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            OutlinedButton(enabled = !busy, onClick = {
+                qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Наведите камеру на QR-код приглашения").setBeepEnabled(false).setOrientationLocked(false))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-приглашение") }
             OutlinedTextField(joinCode, onJoinCode, label = { Text("Код приглашения") }, modifier = Modifier.fillMaxWidth())
             OutlinedButton(enabled = !busy && joinCode.isNotBlank(), onClick = {
                 scope.launch { busy = true; runCatching { backend.joinFamily(joinCode); onFamilyChanged() }.onFailure { onError(it.message ?: "Код не принят") }; busy = false }
@@ -581,7 +645,19 @@ private fun FamilyScreen(
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
-            if (inviteCode.isNotBlank()) Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
+            if (inviteCode.isNotBlank()) {
+                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
+                val inviteLink = "familytracker://join?code=$inviteCode"
+                val qrBitmap = remember(inviteLink) { createInviteQrBitmap(inviteLink).asImageBitmap() }
+                Image(bitmap = qrBitmap, contentDescription = "QR-код приглашения в семью", modifier = Modifier.size(220.dp))
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Присоединиться к семье «Моя семья»: $inviteLink")
+                    }
+                    context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой-приглашением") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
