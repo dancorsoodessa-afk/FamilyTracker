@@ -1,0 +1,46 @@
+name: CodeQL Security Audit
+
+on:
+  push:
+    branches: [ device-profiles, feature/map-3d-toggle ]
+  pull_request:
+    branches: [ device-profiles ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze Kotlin and workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin, actions
+          build-mode: manual
+
+      - name: Build for Kotlin analysis
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Run CodeQL analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"
