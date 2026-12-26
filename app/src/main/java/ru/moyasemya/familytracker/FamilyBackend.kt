@@ -263,8 +263,9 @@ class FamilyBackend(context: Context) {
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer " +
-                if (authenticated) (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY) else SupabaseConfig.PUBLISHABLE_KEY)
+            if (authenticated) {
+                setRequestProperty("Authorization", "Bearer " + (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY))
+            }
             setRequestProperty("Content-Type", "application/json")
             if (prefer != null) setRequestProperty("Prefer", prefer)
             if (body != null) doOutput = true
