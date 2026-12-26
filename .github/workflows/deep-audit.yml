@@ -48,11 +48,11 @@ jobs:
       - name: MobSF source scan
         run: |
           python -m pip install --upgrade mobsfscan
-          mobsfscan --type android --sarif --no-fail -o mobsfscan.sarif .
+          mobsfscan --type android --sarif -o mobsfscan.sarif .
       - name: Semgrep Android security rules
         run: |
           python -m pip install semgrep
-          semgrep scan --config p/android --config p/kotlin --sarif --output semgrep.sarif . || true
+          semgrep scan --config auto --error --sarif --output semgrep.sarif .
       - name: Trivy dependency and secret scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -60,7 +60,8 @@ jobs:
           scan-ref: .
           format: sarif
           output: trivy.sarif
-          exit-code: '0'
+          exit-code: '1'
+          severity: HIGH,CRITICAL
           scanners: vuln,secret,misconfig
       - name: Upload audit reports
         if: always()
