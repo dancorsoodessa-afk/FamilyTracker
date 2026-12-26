@@ -33,6 +33,8 @@ class GeofenceEventReceiver : BroadcastReceiver() {
                     if (!zone.enabled) return@forEach
                     if (transition == "ZONE_ENTER" && !zone.notifyOnEnter) return@forEach
                     if (transition == "ZONE_EXIT" && !zone.notifyOnExit) return@forEach
+                    val memberName = FamilyBackend(context).deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Участник"
+                    FamilyAlerts.zoneTransition(context, memberName, zone.name, transition == "ZONE_EXIT")
                     dao.enqueue(
                         PendingFamilyEvent(
                             eventId = UUID.randomUUID().toString(),
