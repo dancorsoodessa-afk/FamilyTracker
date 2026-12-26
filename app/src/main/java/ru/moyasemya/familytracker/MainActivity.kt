@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -694,7 +695,24 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 
 @Composable
 private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    var batteryExempt by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryExempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = Muted)
         Spacer(Modifier.height(18.dp))
@@ -705,6 +723,34 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
+        Spacer(Modifier.height(20.dp))
+        Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            if (batteryExempt) "Ограничение батареи для приложения отключено."
+            else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
+            color = Muted,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExempt) {
+            OutlinedButton(
+                onClick = {
+                    val request = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(request) }
+                        .onFailure {
+                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Разрешить работу без ограничений батареи") }
+        }
+        Text(
+            "На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы.",
+            color = Muted,
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
