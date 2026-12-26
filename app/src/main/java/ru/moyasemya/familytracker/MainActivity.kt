@@ -559,10 +559,16 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
             }
         }
-        if (!granted) Button(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
-        else if (!backgroundGranted) {
-            Text("Для безопасных зон и фонового контроля нужно разрешение «Разрешить всегда».", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = requestBackgroundLocation, modifier = Modifier.fillMaxWidth()) { Text("Настроить фоновую геолокацию") }
+        if (!granted || !backgroundGranted) {
+            Text(
+                "Для работы геопозиции в фоне Android попросит подтвердить постоянный доступ. Это системное ограничение, которое приложение не может обойти.",
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Button(
+                onClick = { if (!granted) requestLocation() else requestBackgroundLocation() },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Разрешить геолокацию полностью") }
         }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
