@@ -379,7 +379,73 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
-    if (showZoneDialog) {\n        AlertDialog(\n            onDismissRequest = { showZoneDialog = false },\n            title = { Text("Новая безопасная зона") },\n            text = {\n                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n                    OutlinedTextField(value = zoneName, onValueChange = { zoneName = it }, label = { Text("Название: дом, школа, работа…") }, singleLine = true)\n                    Text("Радиус: ${zoneRadius.toInt()} м")\n                    Slider(value = zoneRadius, onValueChange = { zoneRadius = it }, valueRange = 100f..1000f, steps = 35)\n                    selectedZonePoint?.let { Text("Точка: %.5f, %.5f".format(it.latitude, it.longitude), style = MaterialTheme.typography.bodySmall) }\n                    Text("Уведомлять при входе и выходе из зоны.", style = MaterialTheme.typography.bodySmall)\n                }\n            },\n            confirmButton = {\n                TextButton(enabled = zoneName.trim().isNotEmpty() && selectedZonePoint != null && familyId != null, onClick = {\n                    val point = selectedZonePoint ?: return@TextButton\n                    val family = familyId ?: return@TextButton\n                    scope.launch {\n                        runCatching {\n                            val zone = SafeZoneEditor.create(family, zoneName, point.latitude, point.longitude, zoneRadius)\n                            localDao.putZone(zone)\n                            GeofenceRegistration(context).register(localDao.zones(family))\n                            safeZones = localDao.zones(family)\n                            showZoneDialog = false; selectingZonePoint = false; zoneName = ""\n                        }.onFailure { /* displayed in map status below */ }\n                    }\n                }) { Text("Сохранить") }\n            },\n            dismissButton = { TextButton(onClick = { showZoneDialog = false; selectingZonePoint = false }) { Text("Отмена") } }\n        )\n    }\n    if (confirmSos) {
+    if (showZoneDialog) {
+        AlertDialog(
+            onDismissRequest = { showZoneDialog = false },
+            title = { Text("Новая безопасная зона") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = zoneName,
+                        onValueChange = { zoneName = it },
+                        label = { Text("Название: дом, школа, работа…") },
+                        singleLine = true
+                    )
+                    Text("Радиус: ${zoneRadius.toInt()} м")
+                    Slider(
+                        value = zoneRadius,
+                        onValueChange = { zoneRadius = it },
+                        valueRange = 100f..1000f,
+                        steps = 35
+                    )
+                    selectedZonePoint?.let {
+                        Text(
+                            "Точка: %.5f, %.5f".format(it.latitude, it.longitude),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text(
+                        "Уведомлять при входе и выходе из зоны.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = zoneName.trim().isNotEmpty() && selectedZonePoint != null && familyId != null,
+                    onClick = {
+                        val point = selectedZonePoint ?: return@TextButton
+                        val family = familyId ?: return@TextButton
+                        scope.launch {
+                            runCatching {
+                                val zone = SafeZoneEditor.create(
+                                    family, zoneName, point.latitude, point.longitude, zoneRadius
+                                )
+                                localDao.putZone(zone)
+                                GeofenceRegistration(context).register(localDao.zones(family))
+                                safeZones = localDao.zones(family)
+                                showZoneDialog = false
+                                selectingZonePoint = false
+                                zoneName = ""
+                            }.onFailure {
+                                mapStatus = "Не удалось сохранить зону: ${it.message ?: "ошибка"}"
+                            }
+                        }
+                    }
+                ) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showZoneDialog = false
+                    selectingZonePoint = false
+                }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
         AlertDialog(
             onDismissRequest = { confirmSos = false },
             title = { Text("Отправить сигнал SOS?") },
