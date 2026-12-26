@@ -367,7 +367,13 @@ private fun FamilyHome(
         }
     ) { padding ->
         when (tab) {
-            0 -> MapScreen(Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, onSos = {
+            0 -> MapScreen(
+                Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
+                enableLocation = {
+                    pendingEnableSharing = true
+                    if (!trackingGranted) requestLocation() else requestBackgroundLocation()
+                },
+                onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
@@ -397,7 +403,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, requestLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -596,7 +602,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 style = MaterialTheme.typography.bodySmall
             )
             Button(
-                onClick = { if (!granted) requestLocation() else requestBackgroundLocation() },
+                onClick = enableLocation,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Разрешить геолокацию полностью") }
         }
