@@ -28,6 +28,7 @@ class FamilyBackend(context: Context) {
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun deviceProfileName(): String? = if (prefs.getString("device_profile_auth_user_id", null) == userId()) prefs.getString("device_profile_name", null) else null
+    fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
