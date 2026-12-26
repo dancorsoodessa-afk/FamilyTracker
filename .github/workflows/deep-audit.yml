@@ -2,7 +2,7 @@ name: Deep Android Audit
 
 on:
   pull_request:
-    branches: [ device-profiles, main ]
+    branches: [ offline-first-geofencing-ui, device-profiles, main ]
   workflow_dispatch:
 
 concurrency:
@@ -26,6 +26,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: '8.9'
+      - name: Kotlin static analysis (detekt)
+        run: |
+          curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
+          java -jar /tmp/detekt.jar --input app/src/main/java --report html:detekt-report.html --report sarif:detekt-report.sarif
+      - name: Upload Kotlin analysis report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: familytracker-kotlin-quality
+          path: |
+            detekt-report.html
+            detekt-report.sarif
+          if-no-files-found: ignore
       - name: Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace
       - name: Unit tests
