@@ -578,6 +578,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
 }
 
+private fun createInviteQrBitmap(value: String): Bitmap {
+    val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)
+    val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+    for (x in 0 until 640) {
+        for (y in 0 until 640) {
+            bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+    }
+    return bitmap
+}
+
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyScreen(
@@ -586,7 +597,22 @@ private fun FamilyScreen(
     sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit, error: String?, onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents
+        if (!scanned.isNullOrBlank()) {
+            val code = runCatching { Uri.parse(scanned).getQueryParameter("code") }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: scanned.trim()
+            onJoinCode(code)
+            scope.launch {
+                busy = true
+                runCatching { backend.joinFamily(code); onFamilyChanged() }
+                    .onFailure { onError(it.message ?: "Не удалось принять приглашение") }
+                busy = false
+            }
+        }
+    }
     var familyMembers by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
@@ -599,6 +625,9 @@ private fun FamilyScreen(
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            OutlinedButton(enabled = !busy, onClick = {
+                qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Наведите камеру на QR-код приглашения").setBeepEnabled(false).setOrientationLocked(false))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-приглашение") }
             OutlinedTextField(joinCode, onJoinCode, label = { Text("Код приглашения") }, modifier = Modifier.fillMaxWidth())
             OutlinedButton(enabled = !busy && joinCode.isNotBlank(), onClick = {
                 scope.launch { busy = true; runCatching { backend.joinFamily(joinCode); onFamilyChanged() }.onFailure { onError(it.message ?: "Код не принят") }; busy = false }
@@ -609,7 +638,19 @@ private fun FamilyScreen(
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
-            if (inviteCode.isNotBlank()) Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
+            if (inviteCode.isNotBlank()) {
+                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = Forest)
+                val inviteLink = "familytracker://join?code=$inviteCode"
+                val qrBitmap = remember(inviteLink) { createInviteQrBitmap(inviteLink).asImageBitmap() }
+                Image(bitmap = qrBitmap, contentDescription = "QR-код приглашения в семью", modifier = Modifier.size(220.dp))
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Присоединиться к семье «Моя семья»: $inviteLink")
+                    }
+                    context.startActivity(Intent.createChooser(send, "Поделиться приглашением"))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой-приглашением") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
