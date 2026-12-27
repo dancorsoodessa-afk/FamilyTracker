@@ -1,3 +1,4 @@
+# JADX is built from its pinned source tag to avoid blocked GitHub release asset downloads.
 name: Deep Android Audit
 
 on:
