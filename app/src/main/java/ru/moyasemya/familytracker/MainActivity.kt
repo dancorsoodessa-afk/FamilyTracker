@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.widget.Toast
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
@@ -790,7 +791,7 @@ private fun FamilyScreen(
                     IconButton(onClick = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         clipboard.setPrimaryClip(ClipData.newPlainText("Код семьи", inviteCode))
-                        onError("Код семьи скопирован")
+                        Toast.makeText(context, "Код семьи скопирован", Toast.LENGTH_SHORT).show()
                     }) { Icon(Icons.Default.ContentCopy, contentDescription = "Скопировать код семьи") }
                 }
                 Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
