@@ -432,8 +432,9 @@ class FamilyBackend(context: Context) {
             rpc("device_dismiss_family_notification", deviceArgs().put("p_notification_id", notificationId))
         }
 
-    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
+    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent): Boolean =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!isSharingEnabled()) return@withContext false
             rpc("device_add_family_notification", deviceArgs()
                 .put("p_event_id", event.eventId)
                 .put("p_event_type", event.type)
@@ -441,6 +442,7 @@ class FamilyBackend(context: Context) {
                 .put("p_latitude", event.latitude ?: JSONObject.NULL)
                 .put("p_longitude", event.longitude ?: JSONObject.NULL)
                 .put("p_occurred_at", java.time.Instant.ofEpochMilli(event.occurredAt).toString()))
+            true
         }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
