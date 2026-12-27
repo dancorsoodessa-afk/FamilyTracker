@@ -362,6 +362,7 @@ private fun FamilyHome(
                 }
                 .onFailure {
                     error = it.message ?: "Не удалось принять приглашение"
+                    joinCode = ""
                 }
         }
     }
