@@ -208,39 +208,46 @@ class FamilyBackend(context: Context) {
             val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                 ?.take(255) ?: "file"
-            val size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-            require(size in 1..104857600L) { "Размер файла должен быть не более 100 МБ" }
-            val family = familyId() ?: error("Сначала подключите семью")
-            val objectPath = "$family/$conversationId/${UUID.randomUUID()}"
-            val connection = (URL("${SupabaseConfig.URL}/storage/v1/object/family-chat-attachments/$objectPath").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = 60000
-                doOutput = true
-                setFixedLengthStreamingMode(size)
-                setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-                setRequestProperty("Authorization", "Bearer " + (accessToken() ?: error("Нет входа в аккаунт")))
-                setRequestProperty("Content-Type", mime)
-                setRequestProperty("x-upsert", "false")
-            }
+            val uploadDirectory = java.io.File(context.cacheDir, "chat_uploads").apply { mkdirs() }
+            val temporaryFile = java.io.File(uploadDirectory, "${UUID.randomUUID()}.upload")
             try {
                 val input = resolver.openInputStream(uri) ?: error("Не удалось прочитать выбранный файл")
-                input.use { source -> connection.outputStream.use { target -> source.copyTo(target) } }
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    val message = runCatching { JSONObject(errorBody).optString("message") }.getOrNull()
-                    error(message?.takeIf { it.isNotBlank() } ?: "Не удалось загрузить файл: HTTP $code")
+                input.use { source -> temporaryFile.outputStream().use { target -> source.copyTo(target) } }
+                val size = temporaryFile.length()
+                require(size in 1..104857600L) { "Размер файла должен быть не более 100 МБ" }
+                val family = familyId() ?: error("Сначала подключите семью")
+                val objectPath = "$family/$conversationId/${UUID.randomUUID()}"
+                val connection = (URL("${SupabaseConfig.URL}/storage/v1/object/family-chat-attachments/$objectPath").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setFixedLengthStreamingMode(size)
+                    setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                    setRequestProperty("Authorization", "Bearer " + (accessToken() ?: error("Нет входа в аккаунт")))
+                    setRequestProperty("Content-Type", mime)
+                    setRequestProperty("x-upsert", "false")
                 }
+                try {
+                    temporaryFile.inputStream().use { source -> connection.outputStream.use { target -> source.copyTo(target) } }
+                    val code = connection.responseCode
+                    if (code !in 200..299) {
+                        val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        val message = runCatching { JSONObject(errorBody).optString("message") }.getOrNull()
+                        error(message?.takeIf { it.isNotBlank() } ?: "Не удалось загрузить файл: HTTP $code")
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                rpc("device_send_attachment", deviceArgs()
+                    .put("p_conversation_id", conversationId)
+                    .put("p_path", objectPath)
+                    .put("p_file_name", name)
+                    .put("p_mime", mime)
+                    .put("p_size", size))
             } finally {
-                connection.disconnect()
+                temporaryFile.delete()
             }
-            rpc("device_send_attachment", deviceArgs()
-                .put("p_conversation_id", conversationId)
-                .put("p_path", objectPath)
-                .put("p_file_name", name)
-                .put("p_mime", mime)
-                .put("p_size", size))
         }
 
     suspend fun signedChatAttachmentUrl(path: String): String =
