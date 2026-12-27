@@ -203,6 +203,24 @@ class FamilyBackend(context: Context) {
 
     suspend fun clearConversation(conversationId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val family = familyId() ?: error("Семья не подключена")
+            val prefix = "$family/$conversationId/"
+            var offset = 0
+            while (true) {
+                val listing = request("POST", "/storage/v1/object/list/family-chat-attachments",
+                    JSONObject().put("prefix", prefix).put("limit", 1000).put("offset", offset))
+                    .optJSONArrayOrSelf() ?: JSONArray()
+                val paths = (0 until listing.length()).mapNotNull { index ->
+                    listing.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+                        ?.let { prefix + it }
+                }
+                paths.chunked(1000).forEach { batch ->
+                    request("DELETE", "/storage/v1/object/family-chat-attachments",
+                        JSONObject().put("prefixes", JSONArray(batch)))
+                }
+                if (listing.length() < 1000) break
+                offset += listing.length()
+            }
             rpc("device_clear_conversation", deviceArgs().put("p_conversation_id", conversationId))
         }
 
@@ -333,21 +351,27 @@ class FamilyBackend(context: Context) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun resolveSos(alertId: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_resolve_sos", deviceArgs().put("p_alert_id", alertId))
+    }
+
+    suspend fun loadFamilyNotifications(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_family_notifications", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun dismissFamilyNotification(notificationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_dismiss_family_notification", deviceArgs().put("p_notification_id", notificationId))
+        }
+
     suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val conversation = familyConversationId()
-            val participant = deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Участник"
-            val action = if (event.type == "ZONE_EXIT") "покинул безопасную зону" else "прибыл"
-            val time = java.time.Instant.ofEpochMilli(event.occurredAt)
-                .atZone(java.time.ZoneId.systemDefault())
-                .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
-            val coordinates = if (event.latitude != null && event.longitude != null) {
-                "Координаты: %.6f, %.6f".format(java.util.Locale.US, event.latitude, event.longitude)
-            } else {
-                "Координаты: нет данных"
-            }
-            val message = "$participant $action. Время события: $time. $coordinates"
-            sendMessage(conversation, message)
+            rpc("device_add_family_notification", deviceArgs()
+                .put("p_event_type", event.type)
+                .put("p_zone_name", event.zoneName ?: "")
+                .put("p_latitude", event.latitude ?: JSONObject.NULL)
+                .put("p_longitude", event.longitude ?: JSONObject.NULL)
+                .put("p_occurred_at", java.time.Instant.ofEpochMilli(event.occurredAt).toString()))
         }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
