@@ -256,7 +256,7 @@ class FamilyBackend(context: Context) {
                 JSONObject().put("expiresIn", 3600))
             val signed = result.optString("signedURL").ifBlank { result.optString("signedUrl") }
             require(signed.isNotBlank()) { "Сервер не выдал ссылку на файл" }
-            if (signed.startsWith("http")) signed else SupabaseConfig.URL + signed
+            if (signed.startsWith("http")) signed else if (signed.startsWith("/storage/v1/")) SupabaseConfig.URL + signed else SupabaseConfig.URL + "/storage/v1" + signed
         }
 
     suspend fun downloadChatAttachment(path: String, originalName: String): java.io.File =
