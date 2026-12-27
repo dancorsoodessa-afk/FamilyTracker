@@ -93,6 +93,8 @@ jobs:
         run: gradle assembleRelease bundleRelease --stacktrace
 
       - name: Verify APK and App Bundle signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
