@@ -79,6 +79,8 @@ private data class SosAlert(val id: String, val displayName: String, val message
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
+    private var launchGreetingText by mutableStateOf<String?>(null)
+    private var greetingPlayer: FamilyGreeting? = null
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
@@ -136,6 +138,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        greetingPlayer?.shutdown()
+        greetingPlayer = null
+        super.onDestroy()
+    }
+
     private fun launchLocationPermissionRequest() {
         // Request foreground access only. Background access is a separate,
         // optional step used exclusively by automatic safe-zone geofencing.
@@ -154,7 +162,14 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         captureInviteIntent(intent)
-        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
+        val familyPreferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
+        darkTheme = familyPreferences.getBoolean("dark_theme", false)
+        if (familyPreferences.getBoolean("greeting_enabled", true)) {
+            launchGreetingText = FamilyGreeting.textForCurrentTime()
+            greetingPlayer = FamilyGreeting(this).also {
+                it.speak(launchGreetingText.orEmpty(), familyPreferences.getFloat("greeting_volume", 0.8f))
+            }
+        }
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -194,6 +209,7 @@ class MainActivity : ComponentActivity() {
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
                 ) {
                     FamilyApp(
+                    launchGreetingText = launchGreetingText,
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
                     notificationsGranted = notificationsGranted,
@@ -231,6 +247,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyApp(
+    launchGreetingText: String?,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
@@ -247,17 +264,49 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
-    if (!signedIn) {
-        AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
-    } else if (!hasProfile) {
-        DeviceProfileScreen(backend) { hasProfile = true }
-    } else {
-        FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
-            scope.launch {
-                runCatching { backend.setSharing(false) }
-                stopTracking()
-                backend.signOut()
-                signedIn = false
+    Box(Modifier.fillMaxSize()) {
+        if (!signedIn) {
+            AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
+        } else if (!hasProfile) {
+            DeviceProfileScreen(backend) { hasProfile = true }
+        } else {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+                scope.launch {
+                    runCatching { backend.setSharing(false) }
+                    stopTracking()
+                    backend.signOut()
+                    signedIn = false
+                }
+            }
+        }
+        GreetingBanner(launchGreetingText)
+    }
+}
+
+@Composable
+private fun GreetingBanner(text: String?) {
+    var visible by remember(text) { mutableStateOf(!text.isNullOrBlank()) }
+    LaunchedEffect(text) {
+        if (!text.isNullOrBlank()) {
+            visible = true
+            delay(9000)
+            visible = false
+        }
+    }
+    if (visible && !text.isNullOrBlank()) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { visible = false }) {
+                    Icon(Icons.Default.Close, contentDescription = "Закрыть приветствие")
+                }
             }
         }
     }
