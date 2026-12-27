@@ -121,8 +121,7 @@ jobs:
           export PATH="$HOME/.local/bin:/tmp/jadx-src/build/jadx/bin:$PATH"
           export JAVA_TOOL_OPTIONS="-Xmx5g -Xss16m"
           command -v jadx
-          jadx --version
-          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           # Validate JADX independently: APKLeaks 2.6.3 does not propagate the
           # exit code from its internal decompiler process.
