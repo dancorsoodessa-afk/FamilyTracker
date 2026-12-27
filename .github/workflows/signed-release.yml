@@ -130,7 +130,8 @@ jobs:
             fi
             echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
           else
-            echo "::warning::No previous signed artifact found on build/customer-accounts; signing continuity cannot be checked."
+            echo "::error::No previous signed artifact found on build/customer-accounts; signing-key continuity cannot be verified."
+            exit 1
           fi
 
           printf '%s\n' "$APK_CERT_SHA256" > app/build/outputs/apk/release/signing-cert.sha256
