@@ -131,6 +131,17 @@ jobs:
                       return False
                   if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
                       return False
+                  query_values = [item for _, item in parse_qsl(parsed.query, keep_blank_values=True)]
+                  path_segments = [item for item in parsed.path.split("/") if item]
+                  if any(len(item) >= 32 and entropy(item) >= 4.0 for item in query_values + path_segments):
+                      return False
+                  if not (parsed.scheme in {"http", "https"} or value.startswith("/")) and len(value) >= 32 and entropy(value) >= 4.0:
+                      return False
+                  # LinkFinder reports URI/path/resource literals, not credentials by themselves.
+                  return True
+              return False
+                  if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
+                      return False
                   if len(value) >= 32 and entropy(value) >= 4.0:
                       return False
                   # LinkFinder reports URI/path/resource literals, not credentials by themselves.
@@ -200,7 +211,7 @@ jobs:
           Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           Path("apkleaks-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
           Path("apkleaks-tool-status.txt").write_text(
-              f"APKLeaks exit code: {exit_code}\\nRaw report and raw tool log were not exported because this repository is public.\\n",
+              f"APKLeaks exit code: {exit_code}\nRaw report and raw tool log were not exported because this repository is public.\n",
               encoding="utf-8"
           )
           print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
