@@ -73,9 +73,6 @@ class MainActivity : ComponentActivity() {
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (Build.VERSION.SDK_INT == 29) {
-            backgroundLocationGranted = result[Manifest.permission.ACCESS_BACKGROUND_LOCATION] == true
-        }
     }
 
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -114,16 +111,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchLocationPermissionRequest() {
-        val permissions = if (Build.VERSION.SDK_INT == 29) {
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION
-            )
-        } else {
+        // Request foreground access only. Background access is a separate,
+        // optional step used exclusively by automatic safe-zone geofencing.
+        foregroundPermission.launch(
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
-        foregroundPermission.launch(permissions)
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
