@@ -107,6 +107,7 @@ class FamilyBackend(context: Context) {
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
         prefs.edit()
+            .putBoolean("sharing_enabled", false)
             .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
