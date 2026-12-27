@@ -17,6 +17,10 @@ class PendingEventDeliveryWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val dao = LocalFamilyDatabase.get(applicationContext).familyDao()
         val backend = FamilyBackend(applicationContext)
+        if (!backend.isSharingEnabled()) {
+            dao.cancelPendingEvents()
+            return@withContext Result.success()
+        }
         val pending = dao.pendingEvents()
         for (event in pending) {
             try {
