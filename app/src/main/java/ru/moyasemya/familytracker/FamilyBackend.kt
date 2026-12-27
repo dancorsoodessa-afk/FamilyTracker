@@ -189,6 +189,31 @@ class FamilyBackend(context: Context) {
         rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun loadSafeZones(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_safe_zones", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun upsertSafeZone(zone: SafeZoneEntity) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(zone.name.trim().length in 1..60) { "Название зоны: от 1 до 60 символов" }
+        require(InputValidation.areCoordinatesValid(zone.latitude, zone.longitude)) { "Некорректная точка на карте" }
+        require(zone.radiusMeters.isFinite() && zone.radiusMeters in 25f..1000f) {
+            "Радиус должен быть от 25 до 1000 метров"
+        }
+        rpc("device_upsert_safe_zone", deviceArgs()
+            .put("p_zone_id", zone.id)
+            .put("p_name", zone.name.trim())
+            .put("p_latitude", zone.latitude)
+            .put("p_longitude", zone.longitude)
+            .put("p_radius_meters", zone.radiusMeters.toDouble())
+            .put("p_enabled", zone.enabled)
+            .put("p_notify_on_enter", zone.notifyOnEnter)
+            .put("p_notify_on_exit", zone.notifyOnExit))
+    }
+
+    suspend fun deleteSafeZone(zoneId: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_delete_safe_zone", deviceArgs().put("p_zone_id", zoneId)).optBoolean("value", true)
+    }
+
     suspend fun sendMessage(conversationId: String, body: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
