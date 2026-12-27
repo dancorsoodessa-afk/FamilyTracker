@@ -68,7 +68,7 @@ private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
-private data class ChatLine(val senderName: String, val body: String)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -914,12 +914,41 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
+    var showClearDialog by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
+    var cacheMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val id = conversationId
+        if (uri != null && id != null) {
+            scope.launch {
+                uploading = true
+                runCatching {
+                    backend.uploadChatAttachment(id, uri)
+                    val rows = backend.getMessages(id)
+                    messages = (0 until rows.length()).mapNotNull { i ->
+                        rows.optJSONObject(i)?.let { row ->
+                            ChatLine(
+                                row.optString("id"),
+                                row.optString("sender_name", "Участник"),
+                                row.optString("body"),
+                                row.optString("attachment_path").takeIf { it.isNotBlank() },
+                                row.optString("attachment_name").takeIf { it.isNotBlank() },
+                                row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                            )
+                        }
+                    }
+                }.onFailure { onError(it.message ?: "Не удалось отправить файл") }
+                uploading = false
+            }
+        }
+    }
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
+        if (familyId != null) runCatching { conversationId = backend.familyConversationId() }
+            .onFailure { onError(it.message ?: "Чат недоступен") }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(conversationId, lifecycleOwner) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -927,16 +956,49 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 runCatching {
                     val rows = backend.getMessages(id)
                     messages = (0 until rows.length()).mapNotNull { i ->
-                        rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                        rows.optJSONObject(i)?.let { row ->
+                            ChatLine(
+                                row.optString("id"),
+                                row.optString("sender_name", "Участник"),
+                                row.optString("body"),
+                                row.optString("attachment_path").takeIf { it.isNotBlank() },
+                                row.optString("attachment_name").takeIf { it.isNotBlank() },
+                                row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                            )
+                        }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                // Short polling is the fallback until a secured Realtime channel is configured.
                 delay(3_000)
             }
         }
     }
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Очистить диалог?") },
+            text = { Text("Переписка исчезнет только на этом телефоне. У остальных участников сообщения сохранятся.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearDialog = false
+                    scope.launch {
+                        val id = conversationId ?: return@launch
+                        runCatching {
+                            backend.clearConversation(id)
+                            messages = emptyList()
+                        }.onFailure { onError(it.message ?: "Не удалось очистить диалог") }
+                    }
+                }) { Text("Очистить у меня") }
+            },
+            dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Отмена") } }
+        )
+    }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Чаты", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            IconButton(enabled = conversationId != null, onClick = { showClearDialog = true }) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить диалог")
+            }
+        }
         if (familyId != null) {
             OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
@@ -950,30 +1012,74 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         } else Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(messages) { message ->
+            items(messages, key = { it.id }) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        Text(message.body)
+                        if (message.attachmentPath != null && message.attachmentName != null) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val url = backend.signedChatAttachmentUrl(message.attachmentPath)
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }.onFailure { onError(it.message ?: "Не удалось открыть вложение") }
+                                }
+                            }) {
+                                Icon(Icons.Default.AttachFile, contentDescription = null)
+                                Text(message.attachmentName)
+                            }
+                        } else {
+                            Text(message.body)
+                        }
                     }
                 }
             }
         }
+        if (cacheMessage != null) {
+            Text(cacheMessage!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
-            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
-                val text = draft.trim(); draft = ""
+            IconButton(enabled = conversationId != null && !uploading, onClick = { attachmentPicker.launch("*/*") }) {
+                Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить файл")
+            }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(if (uploading) "Отправка файла…" else "Сообщение") },
+                enabled = conversationId != null && !uploading
+            )
+            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading, onClick = {
+                val text = draft.trim()
+                draft = ""
                 scope.launch {
                     runCatching {
                         val id = conversationId ?: error("Чат не выбран")
                         backend.sendMessage(id, text)
                         val rows = backend.getMessages(id)
                         messages = (0 until rows.length()).mapNotNull { index ->
-                            rows.optJSONObject(index)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                            rows.optJSONObject(index)?.let { row ->
+                                ChatLine(
+                                    row.optString("id"),
+                                    row.optString("sender_name", "Участник"),
+                                    row.optString("body"),
+                                    row.optString("attachment_path").takeIf { it.isNotBlank() },
+                                    row.optString("attachment_name").takeIf { it.isNotBlank() },
+                                    row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                                )
+                            }
                         }
                     }.onFailure { onError(it.message ?: "Не отправлено") }
                 }
             }) { Icon(Icons.Default.Send, "Отправить") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                val cleared = backend.clearChatCache()
+                cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
+                    else "Временный кэш вложений пуст."
+            }) { Text("Очистить кэш") }
+            if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
