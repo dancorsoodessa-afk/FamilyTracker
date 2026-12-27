@@ -45,6 +45,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run Android emulator and Maestro
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -52,10 +54,30 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim
           script: |
+            set -euo pipefail
+            adb logcat -c
+            # Preserve diagnostics even when installation, deep-link validation or Maestro fails.
+            trap 'status=$?; adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; adb shell screencap -p /sdcard/ui-smoke-screen.png >/dev/null 2>&1 && adb pull /sdcard/ui-smoke-screen.png ui-smoke-screen.png >/dev/null 2>&1 || true; exit "$status"' EXIT
             adb install app/build/outputs/apk/debug/app-debug.apk
+            # Android 13+ asks for notification permission before showing the app screen.
+            # Grant it explicitly in this auth-only smoke test so the system dialog cannot mask the UI.
+            if [ "$API_LEVEL" -ge 33 ]; then
+              adb shell pm grant ru.moyasemya.familytracker android.permission.POST_NOTIFICATIONS || true
+            fi
             curl -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
             adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
             adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
             export MAESTRO_VERSION=2.14.0
             curl -fsSL "https://get.maestro.mobile.dev" | bash
-            "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml
+            "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
+      - name: Upload Android UI logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: familytracker-ui-logs-api-${{ matrix.api-level }}
+          path: |
+            ui-smoke-logcat.txt
+            ui-smoke-activities.txt
+            ui-smoke-screen.png
+            maestro.log
+          if-no-files-found: warn
