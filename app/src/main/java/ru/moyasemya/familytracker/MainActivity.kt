@@ -60,12 +60,12 @@ import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.expressions.Expression
 
-private val Cream = Color(0xFFF7F5EF)
-private val Forest = Color(0xFF315E50)
-private val Mint = Color(0xFFE2EEE7)
-private val Ink = Color(0xFF26352F)
-private val Muted = Color(0xFF7D8982)
-private val Coral = Color(0xFFD98270)
+private val Cream = FamilyDesign.LightBackground
+private val Forest = FamilyDesign.LightPrimary
+private val Mint = FamilyDesign.LightSurfaceVariant
+private val Ink = FamilyDesign.LightOnBackground
+private val Muted = FamilyDesign.LightOnSurfaceVariant
+private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
 private data class ChatLine(val senderName: String, val body: String)
@@ -156,25 +156,55 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
-                    primary = Color(0xFF9CCDB8),
-                    onPrimary = Color(0xFF17372D),
-                    background = Color(0xFF101714),
-                    surface = Color(0xFF19231E),
-                    onBackground = Color(0xFFE2EEE7),
-                    onSurface = Color(0xFFE2EEE7),
-                    secondary = Color(0xFFFFB59F),
-                    surfaceVariant = Color(0xFF293A32),
-                    onSurfaceVariant = Color(0xFFB4C7BC)
+                    primary = FamilyDesign.DarkPrimary,
+                    onPrimary = FamilyDesign.DarkOnPrimary,
+                    primaryContainer = FamilyDesign.DarkPrimaryContainer,
+                    onPrimaryContainer = FamilyDesign.DarkOnPrimaryContainer,
+                    secondary = FamilyDesign.DarkSecondary,
+                    onSecondary = FamilyDesign.DarkOnSecondary,
+                    secondaryContainer = FamilyDesign.DarkSecondaryContainer,
+                    onSecondaryContainer = FamilyDesign.DarkOnSecondaryContainer,
+                    tertiary = FamilyDesign.DarkTertiary,
+                    onTertiary = FamilyDesign.DarkOnTertiary,
+                    tertiaryContainer = FamilyDesign.DarkTertiaryContainer,
+                    onTertiaryContainer = FamilyDesign.DarkOnTertiaryContainer,
+                    error = FamilyDesign.DarkError,
+                    onError = FamilyDesign.DarkOnError,
+                    errorContainer = FamilyDesign.DarkErrorContainer,
+                    onErrorContainer = FamilyDesign.DarkOnErrorContainer,
+                    background = FamilyDesign.DarkBackground,
+                    onBackground = FamilyDesign.DarkOnBackground,
+                    surface = FamilyDesign.DarkSurface,
+                    onSurface = FamilyDesign.DarkOnSurface,
+                    surfaceVariant = FamilyDesign.DarkSurfaceVariant,
+                    onSurfaceVariant = FamilyDesign.DarkOnSurfaceVariant,
+                    outline = FamilyDesign.DarkOutline,
+                    outlineVariant = FamilyDesign.DarkOutlineVariant
                 ) else lightColorScheme(
-                    primary = Forest,
-                    onPrimary = Color.White,
-                    background = Cream,
-                    surface = Color.White,
-                    onBackground = Ink,
-                    onSurface = Ink,
-                    secondary = Coral,
-                    surfaceVariant = Mint,
-                    onSurfaceVariant = Muted
+                    primary = FamilyDesign.LightPrimary,
+                    onPrimary = FamilyDesign.LightOnPrimary,
+                    primaryContainer = FamilyDesign.LightPrimaryContainer,
+                    onPrimaryContainer = FamilyDesign.LightOnPrimaryContainer,
+                    secondary = FamilyDesign.LightSecondary,
+                    onSecondary = FamilyDesign.LightOnSecondary,
+                    secondaryContainer = FamilyDesign.LightSecondaryContainer,
+                    onSecondaryContainer = FamilyDesign.LightOnSecondaryContainer,
+                    tertiary = FamilyDesign.LightTertiary,
+                    onTertiary = FamilyDesign.LightOnTertiary,
+                    tertiaryContainer = FamilyDesign.LightTertiaryContainer,
+                    onTertiaryContainer = FamilyDesign.LightOnTertiaryContainer,
+                    error = FamilyDesign.LightError,
+                    onError = FamilyDesign.LightOnError,
+                    errorContainer = FamilyDesign.LightErrorContainer,
+                    onErrorContainer = FamilyDesign.LightOnErrorContainer,
+                    background = FamilyDesign.LightBackground,
+                    onBackground = FamilyDesign.LightOnBackground,
+                    surface = FamilyDesign.LightSurface,
+                    onSurface = FamilyDesign.LightOnSurface,
+                    surfaceVariant = FamilyDesign.LightSurfaceVariant,
+                    onSurfaceVariant = FamilyDesign.LightOnSurfaceVariant,
+                    outline = FamilyDesign.LightOutline,
+                    outlineVariant = FamilyDesign.LightOutlineVariant
                 ),
                 shapes = Shapes(
                     small = RoundedCornerShape(12.dp),
@@ -473,7 +503,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
-    var zoneRadius by remember { mutableFloatStateOf(150f) }
+    var zoneRadius by remember { mutableFloatStateOf(FamilyDesign.DefaultSafeZoneRadiusMeters) }
     var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
     var editingZone by remember { mutableStateOf<SafeZoneEntity?>(null) }
     var zoneToDelete by remember { mutableStateOf<SafeZoneEntity?>(null) }
@@ -589,8 +619,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     Slider(
                         value = zoneRadius,
                         onValueChange = { zoneRadius = it },
-                        valueRange = 100f..1000f,
-                        steps = 35
+                        valueRange = FamilyDesign.MinimumSafeZoneRadiusMeters..1000f,
+                        steps = 38
                     )
                     selectedZonePoint?.let {
                         Text(
