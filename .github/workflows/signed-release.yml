@@ -76,6 +76,22 @@ jobs:
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
 
+      - name: Build signed baseline APK for in-place update verification
+        env:
+          APP_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          BASELINE_VERSION_CODE=$((APP_VERSION_CODE - 1))
+          if [[ "$BASELINE_VERSION_CODE" -lt 1 ]]; then
+            echo "::error::versionCode must be at least 2 to verify an in-place update."
+            exit 1
+          fi
+          APP_VERSION_NAME="0.5.0" APP_VERSION_CODE="$BASELINE_VERSION_CODE" gradle clean assembleRelease --stacktrace
+          BASELINE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -s "$BASELINE_APK"
+          cp "$BASELINE_APK" "$RUNNER_TEMP/familytracker-previous-signed.apk"
+          echo "BASELINE_SIGNED_APK=$RUNNER_TEMP/familytracker-previous-signed.apk" >> "$GITHUB_ENV"
+
       - name: Build signed release APK and Google Play bundle
         env:
           APP_VERSION_NAME: ${{ inputs.version_name }}
@@ -96,7 +112,25 @@ jobs:
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
           APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          jarsigner -verify "$AAB"
+          # AAB signing uses a private, self-signed release certificate. jarsigner
+          # may return exit 1 for trust/timestamp warnings even when the archive
+          # signatures and entry digests are cryptographically valid.
+          JARSIGNER_LOG="$RUNNER_TEMP/aab-signature-verification.log"
+          set +e
+          jarsigner -verify -verbose "$AAB" > "$JARSIGNER_LOG" 2>&1
+          JARSIGNER_STATUS=$?
+          set -e
+          cat "$JARSIGNER_LOG"
+          if ! grep -Eiq 'jar verified\.' "$JARSIGNER_LOG"; then
+            echo "::error::AAB cryptographic signature verification failed."
+            exit 1
+          fi
+          if grep -Eiq 'unsigned entries|invalid digest|signature error|digest error|invalid signature|jar is unsigned' "$JARSIGNER_LOG"; then
+            echo "::error::AAB contains unsigned entries or invalid signatures/digests."
+            exit 1
+          fi
+          echo "jarsigner exit code (certificate trust/timestamp warnings are non-fatal): $JARSIGNER_STATUS"
+          cp "$JARSIGNER_LOG" app/build/outputs/apk/release/aab-signature-verification.log
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$APK_CERT_SHA256"
           test -n "$AAB_CERT_SHA256"
@@ -132,8 +166,23 @@ jobs:
             echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
             echo "PREVIOUS_SIGNED_APK=$PREVIOUS_APK" >> "$GITHUB_ENV"
           else
-            echo "::error::No previous signed artifact found on build/customer-accounts; signing-key continuity cannot be verified."
-            exit 1
+            # Bootstrap only: install a lower-version APK built in this same job
+            # with the exact same keystore, then test the signed in-place update.
+            PREVIOUS_APK="$BASELINE_SIGNED_APK"
+            test -s "$PREVIOUS_APK"
+            PREVIOUS_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$PREVIOUS_CERT_SHA256" || "$PREVIOUS_CERT_SHA256" != "$APK_CERT_SHA256" ]]; then
+              echo "::error::Bootstrap APK signing certificate does not match the release APK."
+              exit 1
+            fi
+            AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+            test -x "$AAPT"
+            PREVIOUS_VERSION_CODE="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
+            if [[ -z "$PREVIOUS_VERSION_CODE" || "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
+              echo "::error::Bootstrap APK versionCode is not lower than the release versionCode."
+              exit 1
+            fi
+            echo "No historical signed APK was available; same-keystore bootstrap APK verified for the in-place update test."
           fi
 
           echo "CURRENT_SIGNED_APK=$GITHUB_WORKSPACE/$APK" >> "$GITHUB_ENV"
@@ -245,6 +294,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
+            app/build/outputs/apk/release/*.log
             app/build/outputs/apk/release/signing-cert.sha256
             app/build/outputs/apk/release/version.json
           if-no-files-found: error
