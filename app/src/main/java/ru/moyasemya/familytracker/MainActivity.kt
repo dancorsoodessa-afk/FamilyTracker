@@ -999,10 +999,13 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = !uploading, onClick = {
-                val cleared = backend.clearChatCache()
-                cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
-                    else "Временный кэш вложений пуст."
+            TextButton(enabled = !uploading && !clearing, onClick = {
+                runCatching { backend.clearChatCache() }
+                    .onSuccess { cleared ->
+                        cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
+                            else "Временный кэш вложений пуст."
+                    }
+                    .onFailure { onError(it.message ?: "Не удалось полностью очистить кэш") }
             }) { Text("Очистить кэш на этом телефоне") }
             if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
