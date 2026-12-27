@@ -46,6 +46,7 @@ object OfflineMapManager {
     suspend fun downloadOdesa(context: Context, onProgress: (String) -> Unit) =
         suspendCancellableCoroutine<Unit> { continuation ->
             var createdRegion: OfflineRegion? = null
+            var finishing = false
             continuation.invokeOnCancellation {
                 createdRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
             }
@@ -82,9 +83,17 @@ object OfflineMapManager {
                                         }
                                         return
                                     }
-                                    if (status.isComplete) {
+                                    if (status.isComplete && !finishing) {
+                                        finishing = true
                                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                        if (continuation.isActive) continuation.resume(Unit)
+                                        onProgress("Новая карта загружена. Заменяем предыдущую…")
+                                        removePreviousOdesaRegions(manager, region.id) { deleteError ->
+                                            if (!continuation.isActive) return@removePreviousOdesaRegions
+                                            if (deleteError == null) continuation.resume(Unit)
+                                            else continuation.resumeWithException(
+                                                IllegalStateException("Карта загружена, но старую версию удалить не удалось: $deleteError")
+                                            )
+                                        }
                                     }
                                 }
 
@@ -121,4 +130,42 @@ object OfflineMapManager {
                 if (continuation.isActive) continuation.resumeWithException(error)
             }
         }
+    private fun removePreviousOdesaRegions(
+        manager: OfflineManager,
+        keepId: Long,
+        onComplete: (String?) -> Unit
+    ) {
+        manager.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
+            override fun onList(offlineRegions: Array<OfflineRegion>) {
+                val oldRegions = offlineRegions.filter { region ->
+                    if (region.id == keepId) return@filter false
+                    runCatching {
+                        JSONObject(String(region.metadata)).optString("name") == REGION_NAME
+                    }.getOrDefault(false)
+                }
+                if (oldRegions.isEmpty()) {
+                    onComplete(null)
+                    return
+                }
+                var remaining = oldRegions.size
+                var firstError: String? = null
+                oldRegions.forEach { old ->
+                    old.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                    old.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                        override fun onDelete() {
+                            remaining--
+                            if (remaining == 0) onComplete(firstError)
+                        }
+                        override fun onError(error: String) {
+                            if (firstError == null) firstError = error
+                            remaining--
+                            if (remaining == 0) onComplete(firstError)
+                        }
+                    })
+                }
+            }
+            override fun onError(error: String) = onComplete(error)
+        })
+    }
+
 }
