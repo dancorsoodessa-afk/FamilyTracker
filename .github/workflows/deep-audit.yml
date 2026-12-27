@@ -53,8 +53,6 @@ jobs:
           path: |
             detekt-report.html
             detekt-report.sarif
-            apkleaks-report.json
-            apkleaks.log
           if-no-files-found: ignore
       - name: Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace
@@ -96,6 +94,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             apkleaks-report.json
+            apkleaks.log
           if-no-files-found: ignore
 
   static-security:
