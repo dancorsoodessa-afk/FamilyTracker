@@ -27,6 +27,8 @@ require(batch is not None and int(batch.group(1)) >= 120_000,
         "Location updates must permit batching (>= 2 minutes).")
 require("movedMeters < 75f" in service and "now - lastUploadedAt < 180_000L" in service,
         "Duplicate location uploads must be filtered by movement and elapsed time.")
+require("Log." not in service,
+        "Location service must not write location or network errors to Logcat.")
 
 require(main.count("repeatOnLifecycle(Lifecycle.State.STARTED)") >= 3,
         "Network polling loops must stop when the app is not in STARTED lifecycle state.")

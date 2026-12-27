@@ -47,6 +47,8 @@ class GeofenceRegistration(private val context: Context) {
     }
 
     private fun receiverPendingIntent(): PendingIntent {
+        // Play Services must add GeofencingEvent extras, so MUTABLE is required.
+        // The intent targets a non-exported receiver, limiting this capability to the app/service.
         val intent = Intent(context, GeofenceEventReceiver::class.java)
         return PendingIntent.getBroadcast(
             context, 7319, intent,

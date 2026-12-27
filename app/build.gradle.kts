@@ -46,6 +46,8 @@ android {
 
     buildTypes {
         getByName("release") {
+            // Keep the downloadable release APK limited to phone architectures.
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             if (!releaseStoreFile.isNullOrBlank() &&
                 !releaseStorePassword.isNullOrBlank() &&
