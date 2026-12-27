@@ -33,7 +33,7 @@ class GeofenceRegistration(private val context: Context) {
         val geofences = zones.filter { it.enabled }.take(100).map { zone ->
             Geofence.Builder()
                 .setRequestId(zone.id)
-                .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters.coerceIn(100f, 1000f))
+                .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters.coerceIn(25f, 1000f))
                 .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
                 .setLoiteringDelay(30_000)
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
