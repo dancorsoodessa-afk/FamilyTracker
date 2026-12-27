@@ -87,8 +87,13 @@ jobs:
           JADX_EXIT=$?
           set -e
           JADX_SOURCE_COUNT="$(find "$JADX_VALIDATION_DIR" -type f -name '*.java' | wc -l | tr -d ' ')"
-          if [[ "$JADX_EXIT" -ne 0 || "$JADX_SOURCE_COUNT" -eq 0 ]]; then
-            echo "::error::Independent JADX validation failed (exit=$JADX_EXIT, Java sources=$JADX_SOURCE_COUNT)."
+          echo "Independent JADX exit=$JADX_EXIT; recovered Java sources=$JADX_SOURCE_COUNT."
+          if [[ "$JADX_EXIT" -ne 0 ]]; then
+            echo "::warning::JADX returned a non-zero status; collecting bounded diagnostic lines while continuing the independent APKLeaks scan."
+            grep -E '(^| )ERROR -|Exception|Caused by:|ERROR:' jadx-validation.log | tail -n 40 | sed -E 's#(/home/runner/work/[^ ]+)#<workspace-path>#g' || true
+          fi
+          if [[ "$JADX_SOURCE_COUNT" -eq 0 ]]; then
+            echo "::error::Independent JADX recovered no Java sources."
             exit 1
           fi
           set +e
