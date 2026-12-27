@@ -79,34 +79,80 @@ jobs:
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
           set +e
-          apkleaks -f "$APK" --args="--log-level ERROR" --json -o apkleaks-report.json 2>&1 | tee apkleaks.log
-          APKLEAKS_EXIT=${PIPESTATUS[0]}
+          # Never print raw APKLeaks output into the public Actions log.
+          apkleaks -f "$APK" --args="--log-level ERROR" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
-          python3 - <<'PY'
-          import json
+          python3 - "$APKLEAKS_EXIT" <<'PY'
+          import json, re, sys
           from pathlib import Path
-          report = json.loads(Path("apkleaks-report.json").read_text())
-          if not isinstance(report, dict) or not isinstance(report.get("results"), list):
+
+          exit_code = int(sys.argv[1])
+          raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
+          groups = raw.get("results") if isinstance(raw, dict) else None
+          if not isinstance(groups, list):
               raise SystemExit("APKLeaks report is missing a valid results array")
-          groups = report["results"]
-          total = sum(len(item.get("matches", [])) for item in groups if isinstance(item, dict))
-          print(f"APKLeaks report validated: {len(groups)} pattern groups, {total} candidate matches")
+
+          safe_fields = {
+              "file", "file_path", "path", "line", "line_number", "column",
+              "pattern", "title", "type", "description", "start", "end",
+              "line_start", "line_end"
+          }
+          safe_groups = []
+          total = 0
+          summary = ["APKLeaks 2.6.3 — redacted review summary"]
+          for group in groups:
+              if not isinstance(group, dict):
+                  continue
+              matches = group.get("matches", [])
+              if not isinstance(matches, list):
+                  matches = []
+              total += len(matches)
+              pattern = str(group.get("pattern") or group.get("title") or group.get("name") or "unknown")
+              locations = []
+              for match in matches:
+                  if isinstance(match, dict):
+                      location = {k: v for k, v in match.items() if k.lower() in safe_fields}
+                      candidate = next((match.get(k) for k in ("match", "value", "secret", "token", "key") if match.get(k) is not None), None)
+                      if candidate is not None:
+                          location["candidate_length"] = len(str(candidate))
+                      locations.append(location)
+                  else:
+                      locations.append({"candidate": "[REDACTED]"})
+              safe_groups.append({
+                  "pattern": pattern,
+                  "candidate_count": len(matches),
+                  "locations": locations
+              })
+              summary.append(f"{pattern}: {len(matches)} candidate(s)")
+              for location in locations:
+                  path = location.get("file_path") or location.get("file") or location.get("path") or "location unavailable"
+                  line = location.get("line") or location.get("line_number") or "?"
+                  summary.append(f"  - {path}:{line}; value redacted")
+          redacted = {
+              "scanner": "APKLeaks 2.6.3",
+              "candidate_match_count": total,
+              "pattern_groups": safe_groups
+          }
+          Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          Path("apkleaks-summary.txt").write_text("\n".join(summary) + f"\nTotal candidate matches: {total}\n", encoding="utf-8")
+          Path("apkleaks-tool-status.txt").write_text(f"APKLeaks exit code: {exit_code}\nRaw report and raw tool log were not exported because this repository is public.\n", encoding="utf-8")
+          print(f"APKLeaks report validated: {len(safe_groups)} pattern groups, {total} candidate matches; values redacted.")
+          if exit_code != 0:
+              raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary and runner diagnostics.")
+          if total:
+              raise SystemExit(f"APKLeaks found {total} candidate match(es). Release is blocked until each is reviewed.")
           PY
-          echo "APKLeaks exit code: $APKLEAKS_EXIT"
-          if [ "$APKLEAKS_EXIT" -ne 0 ]; then
-            echo "::error::APKLeaks failed after report generation; inspect apkleaks.log"
-            exit "$APKLEAKS_EXIT"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Upload redacted APKLeaks results
         if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: familytracker-audit-apks
+          name: familytracker-apkleaks-redacted
           path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-            apkleaks-report.json
-            apkleaks.log
+            apkleaks-report.redacted.json
+            apkleaks-summary.txt
+            apkleaks-tool-status.txt
           if-no-files-found: ignore
 
   static-security:
