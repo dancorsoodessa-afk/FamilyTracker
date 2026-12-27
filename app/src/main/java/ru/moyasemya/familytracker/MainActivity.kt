@@ -591,6 +591,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
+    var offlineMapBusy by remember { mutableStateOf(false) }
+    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
@@ -893,6 +895,42 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Офлайн-карта Одессы", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Сохранить карту района Одессы для работы без интернета. Загрузка ограничена областью города, 3000 плитками и 50 МБ.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Button(
+                            enabled = !offlineMapBusy,
+                            onClick = {
+                                scope.launch {
+                                    offlineMapBusy = true
+                                    offlineMapStatus = "Подготовка карты Одессы…"
+                                    runCatching {
+                                        OfflineMapManager.downloadOdesa(context) { progress ->
+                                            scope.launch { offlineMapStatus = progress }
+                                        }
+                                    }.onSuccess {
+                                        offlineMapStatus = "Карта Одессы сохранена на этом телефоне."
+                                    }.onFailure {
+                                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
+                                    }
+                                    offlineMapBusy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту для офлайн-режима")
+                        }
+                        if (offlineMapStatus != null) {
+                            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 familyNotifications.forEach { notification ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
