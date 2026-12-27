@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -1020,8 +1021,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             TextButton(onClick = {
                                 scope.launch {
                                     runCatching {
-                                        val url = backend.signedChatAttachmentUrl(message.attachmentPath)
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        val file = backend.downloadChatAttachment(message.attachmentPath, message.attachmentName)
+                                        val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                        val open = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, message.attachmentMime ?: "*/*")
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        context.startActivity(Intent.createChooser(open, "Открыть вложение"))
                                     }.onFailure { onError(it.message ?: "Не удалось открыть вложение") }
                                 }
                             }) {
