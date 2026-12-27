@@ -637,7 +637,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     Slider(
                         value = zoneRadius,
                         onValueChange = { zoneRadius = it },
-                        valueRange = 100f..1000f,
+                        valueRange = 25f..1000f,
                         steps = 35
                     )
                     selectedZonePoint?.let {
