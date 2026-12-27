@@ -514,10 +514,23 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             onZoneSelectionHandled()
         }
     }
-    LaunchedEffect(familyId, backgroundGranted) {
+    LaunchedEffect(familyId, backgroundGranted, lifecycleOwner) {
         val id = familyId ?: return@LaunchedEffect
-        safeZones = localDao.zones(id)
-        if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching { syncSafeZones(backend, localDao, id) }
+                    .onSuccess { safeZones = it }
+                    .onFailure {
+                        safeZones = localDao.zones(id)
+                        mapStatus = "Безопасные зоны пока не синхронизированы: ${it.message ?: "нет связи"}"
+                    }
+                if (backgroundGranted) {
+                    runCatching { GeofenceRegistration(context).register(localDao.zones(id)) }
+                        .onFailure { mapStatus = "Не удалось обновить контроль безопасных зон: ${it.message}" }
+                }
+                delay(60000)
+            }
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(granted, lifecycleOwner) {
@@ -606,13 +619,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     val zone = target ?: return@TextButton
                     scope.launch {
                         runCatching {
-                            localDao.deleteZone(zone.id)
-                            val remaining = localDao.zones(zone.familyId)
-                            GeofenceRegistration(context).register(remaining)
-                            safeZones = remaining
+                            localDao.markZoneDeleted(zone.id, System.currentTimeMillis())
+                            safeZones = localDao.zones(zone.familyId)
+                            GeofenceRegistration(context).register(safeZones)
+                            backend.deleteSafeZone(zone.id)
+                            localDao.hardDeleteZone(zone.id)
+                            safeZones = localDao.zones(zone.familyId)
                             zoneToDelete = null
                         }.onFailure {
-                            mapStatus = "Не удалось удалить зону: ${it.message ?: "ошибка"}"
+                            mapStatus = "Удаление сохранено на телефоне и будет синхронизировано при восстановлении связи."
                             zoneToDelete = null
                         }
                     }
@@ -668,12 +683,18 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         name = zoneName.trim(),
                                         latitude = point.latitude,
                                         longitude = point.longitude,
-                                        radiusMeters = zoneRadius
+                                        radiusMeters = zoneRadius,
+                                        createdAt = System.currentTimeMillis(),
+                                        deletedAt = null
                                     )
                                 }
                                 localDao.putZone(zone)
-                                GeofenceRegistration(context).register(localDao.zones(family))
                                 safeZones = localDao.zones(family)
+                                GeofenceRegistration(context).register(safeZones)
+                                runCatching { backend.upsertSafeZone(zone) }
+                                    .onFailure {
+                                        mapStatus = "Зона сохранена на телефоне. Синхронизация с семьёй ожидает подключения к интернету."
+                                    }
                                 showZoneDialog = false
                                 selectingZonePoint = false
                                 editingZone = null
@@ -827,6 +848,63 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         }
     }
 }
+
+private suspend fun syncSafeZones(
+    backend: FamilyBackend,
+    dao: LocalFamilyDao,
+    familyId: String
+): List<SafeZoneEntity> {
+    val local = dao.allZones(familyId)
+    val remote = backend.loadSafeZones()
+    val remoteById = (0 until remote.length()).mapNotNull { remote.optJSONObject(it) }
+        .associateBy { it.optString("id") }
+
+    local.filter { it.deletedAt != null }.forEach { zone ->
+        backend.deleteSafeZone(zone.id)
+        dao.hardDeleteZone(zone.id)
+    }
+
+    local.filter { it.deletedAt == null }.forEach { zone ->
+        val server = remoteById[zone.id]
+        when {
+            server == null -> backend.upsertSafeZone(zone)
+            !server.isNull("deleted_at") -> dao.hardDeleteZone(zone.id)
+            zone.createdAt > (parseServerTime(server.optString("updated_at")) ?: 0L) ->
+                backend.upsertSafeZone(zone)
+        }
+    }
+
+    val latest = backend.loadSafeZones()
+    dao.deleteZones(familyId)
+    (0 until latest.length()).mapNotNull { latest.optJSONObject(it) }
+        .filter { it.isNull("deleted_at") }
+        .forEach { row ->
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@forEach
+            val updatedAt = parseServerTime(row.optString("updated_at"))
+                ?: parseServerTime(row.optString("created_at"))
+                ?: System.currentTimeMillis()
+            dao.putZone(
+                SafeZoneEntity(
+                    id = id,
+                    familyId = familyId,
+                    name = row.optString("name"),
+                    latitude = row.optDouble("latitude"),
+                    longitude = row.optDouble("longitude"),
+                    radiusMeters = row.optDouble("radius_meters").toFloat(),
+                    enabled = row.optBoolean("enabled", true),
+                    notifyOnEnter = row.optBoolean("notify_on_enter", true),
+                    notifyOnExit = row.optBoolean("notify_on_exit", true),
+                    createdAt = updatedAt
+                )
+            )
+        }
+    return dao.zones(familyId)
+}
+
+private fun parseServerTime(value: String?): Long? =
+    value?.takeIf { it.isNotBlank() && it != "null" }?.let {
+        runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+    }
 
 private fun formatChatTimestamp(value: String): String =
     runCatching {
