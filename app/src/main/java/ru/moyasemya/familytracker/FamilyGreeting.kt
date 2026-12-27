@@ -33,14 +33,15 @@ class FamilyGreeting(context: Context) : TextToSpeech.OnInitListener {
             pendingText = text
             pendingVolume = volume.coerceIn(0f, 1f)
         }
-        if (ready) worker.execute { speakPending() }
+        if (ready) runCatching { worker.execute { speakPending() } }
     }
 
     override fun onInit(status: Int) {
         // TextToSpeech may deliver this callback on the main looper. Keep it tiny.
-        worker.execute {
-            val tts = engine ?: return@execute
-            if (status != TextToSpeech.SUCCESS) return@execute
+        runCatching {
+            worker.execute {
+                val tts = engine ?: return@execute
+                if (status != TextToSpeech.SUCCESS) return@execute
 
             val locale = Locale("ru", "RU")
             val languageStatus = runCatching { tts.setLanguage(locale) }
@@ -59,8 +60,9 @@ class FamilyGreeting(context: Context) : TextToSpeech.OnInitListener {
                 ?: russianVoices.firstOrNull()
             if (preferredVoice != null) runCatching { tts.voice = preferredVoice }
             runCatching { tts.setSpeechRate(0.94f) }
-            ready = true
-            speakPending()
+                ready = true
+                speakPending()
+            }
         }
     }
 
