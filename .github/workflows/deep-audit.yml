@@ -74,19 +74,21 @@ jobs:
           git clone --depth 1 --branch v1.5.7 https://github.com/skylot/jadx.git /tmp/jadx-src
           (cd /tmp/jadx-src && ./gradlew dist --no-daemon --stacktrace)
           export PATH="$HOME/.local/bin:/tmp/jadx-src/build/jadx/bin:$PATH"
+          export JAVA_TOOL_OPTIONS="-Xmx4g -Xss8m"
           command -v jadx
           jadx --version
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
           set +e
           # Never print raw APKLeaks output into the public Actions log.
-          apkleaks -f "$APK" --args="--log-level ERROR" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 2 --no-inline-anonymous --no-inline-methods --no-debug-info" --json -o apkleaks-report.json > apkleaks.log 2>&1
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
           python3 - "$APKLEAKS_EXIT" <<'PY'
-          import json, re, sys
+          import json, math, re, sys
           from pathlib import Path
+          from urllib.parse import urlsplit, parse_qsl
 
           exit_code = int(sys.argv[1])
           raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
@@ -94,55 +96,121 @@ jobs:
           if not isinstance(groups, list):
               raise SystemExit("APKLeaks report is missing a valid results array")
 
-          safe_fields = {
-              "file", "file_path", "path", "line", "line_number", "column",
-              "pattern", "type", "start", "end",
-              "line_start", "line_end"
-          }
+          safe_fields = {"file", "file_path", "path", "line", "line_number", "column", "pattern", "type", "start", "end", "line_start", "line_end"}
+          credential_query_keys = {"key", "api_key", "apikey", "token", "access_token", "refresh_token", "secret", "password", "auth", "authorization", "client_secret", "private_key"}
+          jwt_re = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")
+          known_key_re = re.compile(r"(?:AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9_]{20,})")
+          version_re = re.compile(r"^(?:androidGradlePluginVersion|version)=\\d+(?:\\.\\d+){1,3}$")
+
+          def entropy(value):
+              if not value:
+                  return 0.0
+              counts = {ch: value.count(ch) for ch in set(value)}
+              return -sum((n / len(value)) * math.log2(n / len(value)) for n in counts.values())
+
+          def candidate_value(match):
+              if isinstance(match, str):
+                  return match
+              if isinstance(match, dict):
+                  for key in ("match", "value", "secret", "token", "key", "text"):
+                      if isinstance(match.get(key), str):
+                          return match[key]
+              return None
+
+          def is_benign(pattern_name, value):
+              if value is None:
+                  return False
+              value = str(value).strip().strip('"').strip("'")
+              if jwt_re.search(value) or known_key_re.search(value):
+                  return False
+              if pattern_name == "JSON_Web_Token":
+                  return bool(version_re.fullmatch(value))
+              if pattern_name == "LinkFinder":
+                  parsed = urlsplit(value)
+                  if any(key.lower() in credential_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
+                      return False
+                  if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\\s*[:=]", value):
+                      return False
+                  if len(value) >= 32 and entropy(value) >= 4.0:
+                      return False
+                  # LinkFinder reports URI/path/resource literals, not credentials by themselves.
+                  return True
+              return False
+
           safe_groups = []
-          total = 0
+          total = benign_total = suspicious_total = 0
           summary = ["APKLeaks 2.6.3 — redacted review summary"]
           for group in groups:
               if not isinstance(group, dict):
                   continue
+              pattern = str(group.get("name") or group.get("pattern") or group.get("title") or "unknown")
               matches = group.get("matches", [])
               if not isinstance(matches, list):
                   matches = []
               total += len(matches)
-              pattern = str(group.get("pattern") or group.get("title") or group.get("name") or "unknown")
               locations = []
+              benign_count = suspicious_count = 0
               for match in matches:
-                  if isinstance(match, dict):
-                      location = {k: v for k, v in match.items() if k.lower() in safe_fields}
-                      candidate = next((match.get(k) for k in ("match", "value", "secret", "token", "key") if match.get(k) is not None), None)
-                      if candidate is not None:
-                          location["candidate_length"] = len(str(candidate))
-                      locations.append(location)
-                  else:
-                      locations.append({"candidate": "[REDACTED]"})
+                  value = candidate_value(match)
+                  benign = is_benign(pattern, value)
+                  benign_count += int(benign)
+                  suspicious_count += int(not benign)
+                  location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
+                  location["candidate_length"] = len(value) if value is not None else None
+                  location["classification"] = "known benign pattern" if benign else "requires review"
+                  locations.append(location)
+              benign_total += benign_count
+              suspicious_total += suspicious_count
               safe_groups.append({
                   "pattern": pattern,
                   "candidate_count": len(matches),
+                  "benign_count": benign_count,
+                  "suspicious_count": suspicious_count,
                   "locations": locations
               })
-              summary.append(f"{pattern}: {len(matches)} candidate(s)")
+              summary.append(f"{pattern}: {len(matches)} candidate(s), {benign_count} allowlisted false positive(s), {suspicious_count} requiring review")
               for location in locations:
-                  path = location.get("file_path") or location.get("file") or location.get("path") or "location unavailable"
-                  line = location.get("line") or location.get("line_number") or "?"
-                  summary.append(f"  - {path}:{line}; value redacted")
+                  path = location.get("file_path") or location.get("file") or location.get("path")
+                  line = location.get("line") or location.get("line_number")
+                  if path:
+                      summary.append(f"  - {path}:{line or '?'}; {location['classification']}; value redacted")
+
+          log = Path("apkleaks.log").read_text(encoding="utf-8", errors="replace")
+          decompiler_errors = len(re.findall(r"ERROR -", log))
+          progress = re.findall(r"progress:\\s*(\\d+)\\s+of\\s+(\\d+)", log)
+          completed = int(progress[-1][0]) if progress else 0
+          expected = int(progress[-1][1]) if progress else 0
+          coverage_complete = expected > 0 and completed >= expected
+          summary.extend([
+              f"Total candidates: {total}",
+              f"Allowlisted false positives: {benign_total}",
+              f"Candidates requiring review: {suspicious_total}",
+              f"JADX decompilation error messages: {decompiler_errors}",
+              f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
+          ])
           redacted = {
               "scanner": "APKLeaks 2.6.3",
               "candidate_match_count": total,
+              "allowlisted_false_positive_count": benign_total,
+              "suspicious_candidate_count": suspicious_total,
+              "jadx_decompilation_error_count": decompiler_errors,
+              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete},
               "pattern_groups": safe_groups
           }
-          Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-          Path("apkleaks-summary.txt").write_text("\n".join(summary) + f"\nTotal candidate matches: {total}\n", encoding="utf-8")
-          Path("apkleaks-tool-status.txt").write_text(f"APKLeaks exit code: {exit_code}\nRaw report and raw tool log were not exported because this repository is public.\n", encoding="utf-8")
-          print(f"APKLeaks report validated: {len(safe_groups)} pattern groups, {total} candidate matches; values redacted.")
+          Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+          Path("apkleaks-summary.txt").write_text("\\n".join(summary) + "\\n", encoding="utf-8")
+          Path("apkleaks-tool-status.txt").write_text(
+              f"APKLeaks exit code: {exit_code}\\nRaw report and raw tool log were not exported because this repository is public.\\n",
+              encoding="utf-8"
+          )
+          print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
+          print(f"JADX: {decompiler_errors} error messages; progress {completed}/{expected}.")
           if exit_code != 0:
-              raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary and runner diagnostics.")
-          if total:
-              raise SystemExit(f"APKLeaks found {total} candidate match(es). Release is blocked until each is reviewed.")
+              raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
+          if not coverage_complete:
+              raise SystemExit("JADX did not finish processing all DEX classes; APKLeaks coverage is incomplete.")
+          if suspicious_total:
+              raise SystemExit(f"APKLeaks found {suspicious_total} suspicious candidate(s). Release is blocked until reviewed.")
           PY
       - name: Upload redacted APKLeaks results
         if: always()
