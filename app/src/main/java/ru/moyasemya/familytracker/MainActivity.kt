@@ -547,13 +547,13 @@ private fun FamilyHome(
                     } else if (enabled) {
                         pendingEnableSharing = true
                     } else {
+                        // Stop local tracking immediately on opt-out; do not wait for the server.
+                        sharing = false
+                        stopTracking()
                         scope.launch {
-                            runCatching { backend.setSharing(enabled) }
-                                .onSuccess {
-                                    sharing = enabled
-                                    if (!enabled) stopTracking()
-                                }
-                                .onFailure { error = it.message }
+                            runCatching { backend.setSharing(false) }
+                                .onSuccess { error = null }
+                                .onFailure { error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение." }
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
