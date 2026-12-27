@@ -1,0 +1,14 @@
+appId: ru.moyasemya.familytracker
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Моя семья"
+- assertVisible: "Логин"
+- assertVisible: "Пароль"
+- tapOn: "Создать новую учётную запись"
+- assertVisible: "Создайте общий логин и пароль для всей семьи"
+- assertVisible: "Ваше имя"
+- assertVisible: "Создать учётную запись"
+- tapOn: "У меня уже есть логин"
+- assertVisible: "Введите общий логин и пароль семьи"
+- assertVisible: "Войти"
