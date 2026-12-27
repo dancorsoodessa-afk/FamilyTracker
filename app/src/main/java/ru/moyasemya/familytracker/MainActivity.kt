@@ -469,7 +469,8 @@ private fun FamilyHome(
         try {
             val membership = backend.loadFamily()
             familyId = backend.familyId()
-            sharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
+            val serverSharing = membership.optJSONObject(0)?.optBoolean("sharing_enabled", false) ?: false
+            sharing = backend.reconcileSharingConsent(serverSharing)
         } catch (e: Exception) {
             error = e.message
         } finally {
@@ -526,7 +527,7 @@ private fun FamilyHome(
     ) { padding ->
         when (tab) {
             0 -> MapScreen(
-                Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
+                Modifier.padding(padding), backend, familyId, trackingGranted, sharing, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -568,7 +569,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
@@ -604,7 +605,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             onZoneSelectionHandled()
         }
     }
-    LaunchedEffect(familyId, backgroundGranted, lifecycleOwner) {
+    LaunchedEffect(familyId, backgroundGranted, sharing, lifecycleOwner) {
         val id = familyId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -614,9 +615,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         safeZones = localDao.zones(id)
                         mapStatus = "Безопасные зоны пока не синхронизированы: ${it.message ?: "нет связи"}"
                     }
-                if (backgroundGranted) {
+                if (backgroundGranted && sharing) {
                     runCatching { GeofenceRegistration(context).register(localDao.zones(id)) }
                         .onFailure { mapStatus = "Не удалось обновить контроль безопасных зон: ${it.message}" }
+                } else {
+                    runCatching { GeofenceRegistration(context).register(emptyList()) }
                 }
                 delay(60000)
             }
