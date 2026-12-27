@@ -927,7 +927,6 @@ private fun FamilyScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
-            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             var membersExpanded by remember { mutableStateOf(false) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -946,7 +945,7 @@ private fun FamilyScreen(
                             val member = familyMembers.optJSONObject(index) ?: continue
                             Text(member.optString("display_name", "Участник"), modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
                                 style = MaterialTheme.typography.bodyLarge)
-                            if (index < familyMembers.length() - 1) HorizontalDivider()
+                            if (index < familyMembers.length() - 1) Divider()
                         }
                     }
                 }
