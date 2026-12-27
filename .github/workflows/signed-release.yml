@@ -66,7 +66,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( RELEASE_VERSION_CODE <= 2100000000 ))
 
       - name: Require a higher version code than the previous release
         env:
