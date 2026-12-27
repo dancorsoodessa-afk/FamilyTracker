@@ -1078,7 +1078,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = {
+            TextButton(enabled = !uploading, onClick = {
                 val cleared = backend.clearChatCache()
                 cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
                     else "Временный кэш вложений пуст."
