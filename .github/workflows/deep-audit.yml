@@ -65,7 +65,13 @@ jobs:
       - name: APK binary endpoint and secret scan (APKLeaks)
         run: |
           python3 -m pip install --user apkleaks
-          export PATH="$HOME/.local/bin:$PATH"
+          JADX_RELEASE="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest)"
+          JADX_ASSET="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if a["name"].endswith(".zip"))) ' <<< "$JADX_RELEASE")"
+          curl -fsSL "$JADX_ASSET" -o /tmp/jadx.zip
+          sudo mkdir -p /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+          export PATH="$HOME/.local/bin:/opt/jadx/bin:$PATH"
+          test -x /opt/jadx/bin/jadx
           apkleaks -f app/build/outputs/apk/debug/app-debug.apk --json -o apkleaks-report.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
