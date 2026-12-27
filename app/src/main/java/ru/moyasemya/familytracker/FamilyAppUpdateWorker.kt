@@ -14,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -88,8 +90,14 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
         private const val NOTIFICATION_ID = 7101
 
         fun schedule(context: Context) {
+            val work = WorkManager.getInstance(context)
+            work.enqueueUniqueWork(
+                "family_tracker_app_update_initial",
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<FamilyAppUpdateWorker>().build()
+            )
             val request = PeriodicWorkRequestBuilder<FamilyAppUpdateWorker>(6, TimeUnit.HOURS).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            work.enqueueUniquePeriodicWork(
                 "family_tracker_app_updates",
                 ExistingPeriodicWorkPolicy.UPDATE,
                 request
