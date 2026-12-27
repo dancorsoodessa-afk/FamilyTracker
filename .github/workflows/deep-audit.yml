@@ -83,7 +83,7 @@ jobs:
           # exit code from its internal decompiler process.
           JADX_VALIDATION_DIR="$(mktemp -d)"
           set +e
-          timeout 300s jadx "$APK" -d "$JADX_VALIDATION_DIR" --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code --log-level ERROR > jadx-validation.log 2>&1
+          timeout 600s jadx "$APK" -d "$JADX_VALIDATION_DIR" --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code --fallback --log-level ERROR > jadx-validation.log 2>&1
           JADX_EXIT=$?
           set -e
           JADX_SOURCE_COUNT="$(find "$JADX_VALIDATION_DIR" -type f -name '*.java' | wc -l | tr -d ' ')"
@@ -98,7 +98,7 @@ jobs:
           fi
           set +e
           # Never print raw APKLeaks output into the public Actions log.
-          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code --fallback" --json -o apkleaks-report.json > apkleaks.log 2>&1
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
