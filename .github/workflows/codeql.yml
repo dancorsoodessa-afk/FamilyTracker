@@ -5,7 +5,7 @@ on:
   push:
     branches: [ device-profiles, feature/map-3d-toggle, build/customer-accounts ]
   pull_request:
-    branches: [ device-profiles ]
+    branches: [ device-profiles, build/customer-accounts ]
   workflow_dispatch:
 
 
