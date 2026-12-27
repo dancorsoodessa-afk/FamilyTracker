@@ -1071,6 +1071,7 @@ private fun FamilyScreen(
                                 val locationStatus = when {
                                     !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
                                     location == null -> "Местоположение пока не получено"
+                                    location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
                                     isLocationStale(location.optString("recorded_at")) ->
                                         "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                     else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
