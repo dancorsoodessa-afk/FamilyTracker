@@ -71,7 +71,7 @@ begin
   if p_radius_meters is null or p_radius_meters not between 25 and 1000 then
     raise exception 'Радиус должен быть от 25 до 1000 метров';
   end if;
-  insert into public.device_safe_zones(
+  insert into public.device_safe_zones as existing_zone(
     id,family_id,created_by_profile_id,name,latitude,longitude,radius_meters,
     enabled,notify_on_enter,notify_on_exit
   ) values (
@@ -83,7 +83,7 @@ begin
     radius_meters=excluded.radius_meters,enabled=excluded.enabled,
     notify_on_enter=excluded.notify_on_enter,notify_on_exit=excluded.notify_on_exit,
     updated_at=now(),deleted_at=null
-  where public.device_safe_zones.family_id=excluded.family_id
+  where existing_zone.family_id=excluded.family_id
   returning id into v_id;
   if v_id is null then raise exception 'Зона не найдена в вашей семье'; end if;
   return v_id;
