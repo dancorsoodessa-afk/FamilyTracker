@@ -1,13 +1,10 @@
 name: Signed Android Release - Customer Accounts
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Deep Android Audit"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle/**"
-      - ".github/workflows/signed-release.yml"
   workflow_dispatch:
     inputs:
       version_name:
@@ -36,13 +33,45 @@ concurrency:
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
+      - name: Wait for all quality gates before publishing
+        if: github.event_name == 'workflow_run' || inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          workflows=(android.yml android-ui-smoke.yml deep-audit.yml codeql.yml)
+          for attempt in $(seq 1 60); do
+            pending=0
+            for workflow in "${workflows[@]}"; do
+              result="$(gh run list --workflow "$workflow" --branch main --commit "$TARGET_SHA" --json status,conclusion --limit 1)"
+              status="$(jq -r '.[0].status // empty' <<< "$result")"
+              conclusion="$(jq -r '.[0].conclusion // empty' <<< "$result")"
+              if [[ "$status" == "completed" ]]; then
+                if [[ "$conclusion" != "success" ]]; then
+                  echo "::error::$workflow for $TARGET_SHA concluded as $conclusion"
+                  exit 1
+                fi
+              else
+                pending=1
+              fi
+            done
+            if [[ "$pending" -eq 0 ]]; then
+              echo "All four CI/security workflows succeeded for $TARGET_SHA."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Timed out waiting for all CI/security workflows for $TARGET_SHA"
+          exit 1
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -250,7 +279,7 @@ jobs:
               exit 1
             fi
       - name: Publish signed update to GitHub Releases
-        if: github.event_name == 'push' || inputs.publish_release
+        if: github.event_name == 'workflow_run' || inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.5.1' }}
