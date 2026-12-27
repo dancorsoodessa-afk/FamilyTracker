@@ -362,6 +362,9 @@ class FamilyBackend(context: Context) {
         }
         directories.forEach { directory ->
             directory.deleteRecursively()
+            if (directory.walkTopDown().any { it.isFile }) {
+                error("Не удалось полностью очистить кэш чата")
+            }
             directory.mkdirs()
         }
         return bytes
