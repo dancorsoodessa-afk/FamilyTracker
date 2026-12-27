@@ -1,5 +1,7 @@
 package ru.moyasemya.familytracker
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -144,6 +151,14 @@ private object FamilyRouteService {
         }
 
     private fun geocode(query: String): Pair<Double, Double> {
+        val coordinateParts = query.trim().split(Regex("[,;\\s]+"))
+        if (coordinateParts.size == 2) {
+            val latitude = coordinateParts[0].toDoubleOrNull()
+            val longitude = coordinateParts[1].toDoubleOrNull()
+            if (latitude != null && longitude != null &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0
+            ) return longitude to latitude
+        }
         require(query.trim().length >= 3) { "Введите полный адрес или название места" }
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
@@ -157,7 +172,7 @@ private object FamilyRouteService {
 }
 
 @Composable
-fun RoutePlannerScreen(modifier: Modifier = Modifier) {
+fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
@@ -175,6 +190,35 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        OutlinedButton(
+            enabled = locationGranted && !locationLoading && !loading,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                locationLoading = true
+                val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    error = "Разрешите доступ к геопозиции, чтобы начать маршрут от текущего места."
+                    locationLoading = false
+                } else {
+                    LocationServices.getFusedLocationProviderClient(context)
+                        .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                        .addOnSuccessListener { location ->
+                            if (location != null) {
+                                origin = "${location.latitude}, ${location.longitude}"
+                                error = null
+                            } else {
+                                error = "Не удалось получить текущую геопозицию. Проверьте GPS."
+                            }
+                            locationLoading = false
+                        }
+                        .addOnFailureListener {
+                            error = it.message ?: "Не удалось получить геопозицию."
+                            locationLoading = false
+                        }
+                }
+            }
+        ) { Text(if (locationLoading) "Определяем местоположение…" else "Начать от моего местоположения") }
         OutlinedTextField(
             value = destination,
             onValueChange = { destination = it },
