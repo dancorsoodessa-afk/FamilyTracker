@@ -740,8 +740,13 @@ private fun FamilyScreen(
         }
     }
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
-            .onFailure { onError(it.message ?: "Не удалось загрузить участников") }
+        if (familyId != null) {
+            while (true) {
+                runCatching { familyMembers = backend.loadFamilyMembers() }
+                    .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                delay(10_000)
+            }
+        }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
