@@ -209,7 +209,7 @@ jobs:
               f"Allowlisted false positives: {benign_total}",
               f"Candidates requiring review: {suspicious_total}",
               f"JADX decompilation error messages: {decompiler_errors}",
-              f"Independent JADX exit code: {JADX_EXIT}; recovered Java source files: {JADX_SOURCE_COUNT}",
+              f"Independent JADX exit code: {jadx_exit}; recovered Java source files: {source_count}",
               f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
           ])
           redacted = {
@@ -218,7 +218,7 @@ jobs:
               "allowlisted_false_positive_count": benign_total,
               "suspicious_candidate_count": suspicious_total,
               "jadx_decompilation_error_count": decompiler_errors,
-              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": JADX_EXIT, "independent_java_source_count": int(JADX_SOURCE_COUNT)},
+              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": jadx_exit, "independent_java_source_count": source_count},
               "pattern_groups": safe_groups
           }
           Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
