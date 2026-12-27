@@ -68,6 +68,23 @@ jobs:
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
 
+      - name: Require a higher version code than the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          latest_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          if [ -n "$latest_tag" ]; then
+            mkdir -p "$RUNNER_TEMP/previous-release"
+            gh release download "$latest_tag" --pattern version.json --dir "$RUNNER_TEMP/previous-release"
+            previous_code="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["versionCode"]))' "$RUNNER_TEMP/previous-release/version.json")"
+            if [ "$RELEASE_VERSION_CODE" -le "$previous_code" ]; then
+              echo "::error::versionCode must be greater than the previous release ($previous_code)"
+              exit 1
+            fi
+          fi
+
       - name: Build signed release APK and Google Play bundle
         env:
           APP_VERSION_NAME: ${{ inputs.version_name }}
@@ -90,6 +107,22 @@ jobs:
             sha256sum "$APK"
             sha256sum "$AAB"
           } | tee app/build/outputs/apk/release/SHA256SUMS.txt
+          keytool -exportcert -keystore "$ANDROID_KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
+            -file "$RUNNER_TEMP/signing-cert.der"
+          sha256sum "$RUNNER_TEMP/signing-cert.der" | awk '{print $1}' \
+            > app/build/outputs/apk/release/SIGNING_CERT_SHA256.txt
+          latest_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          if [ -n "$latest_tag" ]; then
+            mkdir -p "$RUNNER_TEMP/previous-release"
+            gh release download "$latest_tag" --pattern SIGNING_CERT_SHA256.txt --dir "$RUNNER_TEMP/previous-release"
+            previous_fingerprint="$(tr -d '[:space:]' < "$RUNNER_TEMP/previous-release/SIGNING_CERT_SHA256.txt")"
+            current_fingerprint="$(tr -d '[:space:]' < app/build/outputs/apk/release/SIGNING_CERT_SHA256.txt)"
+            if [ "$current_fingerprint" != "$previous_fingerprint" ]; then
+              echo "::error::Signing certificate differs from the previous release. Update blocked."
+              exit 1
+            fi
+          fi
 
       - name: Prepare public update package
         env:
@@ -112,6 +145,7 @@ jobs:
             app/build/outputs/apk/release/FamilyTracker.apk \
             app/build/outputs/apk/release/version.json \
             app/build/outputs/apk/release/SHA256SUMS.txt \
+            app/build/outputs/apk/release/SIGNING_CERT_SHA256.txt \
             --title "Моя семья v$RELEASE_VERSION_NAME" \
             --notes "versionCode=$RELEASE_VERSION_CODE"
 
@@ -123,5 +157,6 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
+            app/build/outputs/apk/release/SIGNING_CERT_SHA256.txt
           if-no-files-found: error
           retention-days: 30
