@@ -219,7 +219,7 @@ class FamilyBackend(context: Context) {
                 val input = resolver.openInputStream(uri) ?: error("Не удалось прочитать выбранный файл")
                 input.use { source -> temporaryFile.outputStream().use { target -> source.copyTo(target) } }
                 val size = temporaryFile.length()
-                require(size in 1..104857600L) { "Размер файла должен быть не более 100 МБ" }
+                require(size in 1..52428800L) { "Размер файла должен быть не более 100 МБ" }
                 val family = familyId() ?: error("Сначала подключите семью")
                 val objectPath = "$family/$conversationId/${UUID.randomUUID()}"
                 refreshSessionIfNeeded()
@@ -306,7 +306,7 @@ class FamilyBackend(context: Context) {
                 val code = connection.responseCode
                 if (code !in 200..299) error("Не удалось скачать вложение: HTTP $code")
                 connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
-                require(file.length() in 1..104857600L) { "Файл превышает допустимый размер" }
+                require(file.length() in 1..52428800L) { "Файл превышает допустимый размер" }
                 file
             } catch (e: Exception) {
                 file.delete()
