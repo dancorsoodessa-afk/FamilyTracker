@@ -178,8 +178,10 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
     var result by remember { mutableStateOf<FamilyRouteResult?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var locationLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Мой маршрут", style = MaterialTheme.typography.headlineMedium)
