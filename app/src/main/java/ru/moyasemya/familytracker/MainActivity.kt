@@ -69,7 +69,9 @@ private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
+private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
+private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -466,7 +468,8 @@ private fun FamilyHome(
 @Suppress("LongParameterList")
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
-    var latestSos by remember { mutableStateOf("") }
+    var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
+    var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
@@ -529,7 +532,18 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
-                    latestSos = alerts.optJSONObject(0)?.let { it.optString("display_name", "Участник") + ": " + it.optString("message") }.orEmpty()
+                    sosAlerts = (0 until alerts.length()).mapNotNull { index ->
+                        alerts.optJSONObject(index)?.let { row ->
+                            SosAlert(row.optString("id"), row.optString("display_name", "Участник"),
+                                row.optString("message"), row.optString("created_at"))
+                        }
+                    }
+                    val notifications = backend.loadFamilyNotifications()
+                    familyNotifications = (0 until notifications.length()).mapNotNull { index ->
+                        notifications.optJSONObject(index)?.let { row ->
+                            FamilyNotification(row.optString("id"), row.optString("message"), row.optString("created_at"))
+                        }
+                    }
                     val rows = backend.loadFamilyLocations()
                     val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
@@ -666,246 +680,139 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
-    Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Карта близких", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(14.dp))
-        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            MapLibreMap(
-                Modifier.fillMaxSize(),
-                familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
-                safeZones,
-                onMapTap = { point ->
-                    if (selectingZonePoint) {
-                        selectedZonePoint = point
-                        showZoneDialog = true
-                        mapStatus = null
-                    }
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val mapHeight = maxHeight * 0.50f
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Моя семья", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Карта близких", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-            )
-        }
-        Button(
-            enabled = !offlineMapBusy,
-            onClick = {
-                scope.launch {
-                    offlineMapBusy = true
-                    offlineMapStatus = "Подготовка карты Одессы…"
-                    runCatching {
-                        OfflineMapManager.downloadOdesa(context) { progress ->
-                            scope.launch { offlineMapStatus = progress }
+                if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
+                MapLibreMap(
+                    Modifier.fillMaxSize(),
+                    familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                    safeZones,
+                    onMapTap = { point ->
+                        if (selectingZonePoint) {
+                            selectedZonePoint = point
+                            showZoneDialog = true
+                            mapStatus = null
                         }
-                    }.onSuccess {
-                        offlineMapStatus = "Карта Одессы сохранена на этом телефоне."
-                    }.onFailure {
-                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
                     }
-                    offlineMapBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима") }
-        if (offlineMapStatus != null) {
-            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        OutlinedButton(
-            onClick = {
-                if (familyId == null) {
-                    mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
-                } else if (!granted) {
-                    enableLocation()
-                    mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
-                } else if (!backgroundGranted) {
-                    requestBackgroundLocation()
-                    mapStatus = "Для безопасных зон нужно отдельно разрешить геолокацию «Всегда». Передача местоположения семьи работает без этого разрешения."
-                } else {
-                    editingZone = null
-                    zoneName = ""
-                    selectingZonePoint = true
-                    selectedZonePoint = null
-                    mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Добавить безопасную зону") }
-        if (familyId == null) {
-            Text("Сначала создайте семейную группу на вкладке «Семья».", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        if (safeZones.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(10.dp)) {
-                    Text("Безопасные зоны (${safeZones.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Column(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState())) {
-                        safeZones.forEach { zone ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
-                                    Text(zone.name, fontWeight = FontWeight.SemiBold)
-                                    Text("Радиус ${zone.radiusMeters.toInt()} м", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                )
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                familyNotifications.forEach { notification ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text(notification.message, style = MaterialTheme.typography.bodySmall)
+                                Text(formatChatTimestamp(notification.createdAt), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    runCatching { backend.dismissFamilyNotification(notification.id) }
+                                        .onSuccess { familyNotifications = familyNotifications.filterNot { it.id == notification.id } }
+                                        .onFailure { mapStatus = "Не удалось закрыть уведомление: ${it.message}" }
                                 }
-                                IconButton(onClick = {
-                                    editingZone = zone
-                                    zoneName = zone.name
-                                    zoneRadius = zone.radiusMeters
-                                    selectedZonePoint = LatLng(zone.latitude, zone.longitude)
-                                    showZoneDialog = true
-                                }) { Icon(Icons.Default.Edit, contentDescription = "Изменить зону") }
-                                IconButton(onClick = { zoneToDelete = zone }) { Icon(Icons.Default.Delete, contentDescription = "Удалить зону", tint = MaterialTheme.colorScheme.error) }
+                            }) { Icon(Icons.Default.Close, contentDescription = "Закрыть уведомление") }
+                        }
+                    }
+                }
+                sosAlerts.forEach { alert ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
+                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text("SOS: ${alert.displayName} — ${alert.message}", color = Color(0xFF8A2D20),
+                                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                Text(formatChatTimestamp(alert.createdAt), color = Color(0xFF8A2D20),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    runCatching { backend.resolveSos(alert.id) }
+                                        .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
+                                        .onFailure { mapStatus = "Не удалось закрыть SOS: ${it.message}" }
+                                }
+                            }) { Icon(Icons.Default.Close, contentDescription = "Закрыть сигнал SOS", tint = Color(0xFF8A2D20)) }
+                        }
+                    }
+                }
+                if (safeZones.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp)) {
+                            Text("Безопасные зоны (${safeZones.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            safeZones.forEach { zone ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).padding(vertical = 3.dp)) {
+                                        Text(zone.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                        Text("Радиус ${zone.radiusMeters.toInt()} м", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    IconButton(onClick = {
+                                        editingZone = zone
+                                        zoneName = zone.name
+                                        zoneRadius = zone.radiusMeters
+                                        selectedZonePoint = LatLng(zone.latitude, zone.longitude)
+                                        showZoneDialog = true
+                                    }) { Icon(Icons.Default.Edit, contentDescription = "Изменить зону") }
+                                    IconButton(onClick = { zoneToDelete = zone }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Удалить зону", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                if (familyId == null) Text("Сначала создайте семейную группу на вкладке «Семья».",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (granted && ownLocation == null) Text("Ищем координаты этого телефона…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (!granted) Text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (granted && !backgroundGranted) Text("Разрешение «Всегда» нужно только для автоматических безопасных зон.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                SmallFloatingActionButton(
+                    onClick = { confirmSos = true },
+                    containerColor = Coral,
+                    contentColor = Color.White
+                ) { Icon(Icons.Default.Sos, contentDescription = "Отправить сигнал SOS") }
+                Spacer(Modifier.width(22.dp))
+                SmallFloatingActionButton(
+                    onClick = {
+                        if (familyId == null) {
+                            mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
+                        } else if (!granted) {
+                            enableLocation()
+                            mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
+                        } else if (!backgroundGranted) {
+                            requestBackgroundLocation()
+                            mapStatus = "Для безопасных зон нужно разрешить геолокацию «Всегда»."
+                        } else {
+                            editingZone = null
+                            zoneName = ""
+                            selectingZonePoint = true
+                            selectedZonePoint = null
+                            mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+                        }
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) { Icon(Icons.Default.AddLocationAlt, contentDescription = "Добавить безопасную зону") }
             }
         }
-        if (granted && ownLocation == null) {
-            Text("Ищем координаты этого телефона…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        if (latestSos.isNotBlank()) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
-                Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (!granted) {
-            Text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            Button(onClick = enableLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
-        } else if (!backgroundGranted) {
-            Text("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
-            Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
-        }
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-    }
-}
-
-@Composable
-@Suppress("LongParameterList")
-private fun FamilyScreen(
-    modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
-    inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
-    sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit, error: String?, onError: (String) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var busy by remember { mutableStateOf(false) }
-    var familyMembers by remember { mutableStateOf(JSONArray()) }
-    var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
-    var manualInviteCode by remember { mutableStateOf("") }
-    var nameBusy by remember { mutableStateOf(false) }
-    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val scanned = result.contents
-        if (!scanned.isNullOrBlank()) {
-            val fromLink = runCatching { Uri.parse(scanned).getQueryParameter("code") }.getOrNull()
-            val code = (fromLink ?: scanned.trim()).uppercase()
-            if (code.matches(Regex("[A-F0-9]{12}"))) onJoinCode(code)
-            else onError("QR-код не содержит действительного приглашения в семью")
-        }
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
-    LaunchedEffect(familyId, lifecycleOwner) {
-        if (familyId != null) {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    runCatching { familyMembers = backend.loadFamilyMembers() }
-                        .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
-                    delay(15_000)
-                }
-            }
-        }
-    }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        if (familyId == null) {
-            OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
-            Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
-                scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
-            OutlinedButton(enabled = !busy, onClick = {
-                qrScanner.launch(
-                    ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        .setPrompt("Наведите камеру на QR-код приглашения")
-                        .setBeepEnabled(false).setOrientationLocked(false)
-                )
-            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-код") }
-            OutlinedTextField(
-                value = manualInviteCode,
-                onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
-                label = { Text("Код приглашения") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(
-                enabled = !busy && manualInviteCode.length == 12,
-                onClick = { onJoinCode(manualInviteCode); manualInviteCode = "" },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Вступить в семью") }
-            Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = {
-                scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
-            if (inviteCode.isNotBlank()) {
-                val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
-                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
-                Text(inviteLink, style = MaterialTheme.typography.bodySmall)
-                InviteQr(inviteLink)
-                OutlinedButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink")
-                    }
-                    context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
-                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой") }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
-                    Text("Вы можете выключить её в любой момент", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = sharing, onCheckedChange = onSharing)
-            }
-            Text("Моё имя в семье", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = myDisplayName,
-                onValueChange = { myDisplayName = it.take(80) },
-                label = { Text("Отображаемое имя") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedButton(
-                enabled = !nameBusy && InputValidation.isDisplayNameValid(myDisplayName),
-                onClick = {
-                    scope.launch {
-                        nameBusy = true
-                        runCatching { backend.updateDeviceProfileName(myDisplayName) }
-                            .onFailure { onError(it.message ?: "Не удалось изменить имя") }
-                        nameBusy = false
-                        runCatching { familyMembers = backend.loadFamilyMembers() }
-                            .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
-            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            for (index in 0 until familyMembers.length()) {
-                val member = familyMembers.optJSONObject(index) ?: continue
-                Column(Modifier.padding(vertical = 5.dp)) {
-                    Text(
-                        member.optString("display_name", "Участник") + " · " + member.optString("role") +
-                            if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -977,7 +884,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Очистить диалог?") },
-            text = { Text("Переписка исчезнет только на этом телефоне. У остальных участников сообщения сохранятся.") },
+            text = { Text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.") },
             confirmButton = {
                 TextButton(onClick = {
                     showClearDialog = false
@@ -988,7 +895,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             messages = emptyList()
                         }.onFailure { onError(it.message ?: "Не удалось очистить диалог") }
                     }
-                }) { Text("Очистить у меня") }
+                }) { Text("Очистить у всех") }
             },
             dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Отмена") } }
         )
