@@ -116,7 +116,7 @@ jobs:
             local output fingerprint
             # Capture stdout and stderr: apksigner versions differ in output stream.
             output="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"
-            printf '%s\n' "$output"
+            printf '%s\n' "$output" >&2
             fingerprint="$(printf '%s\n' "$output" | awk 'tolower($0) ~ /certificate sha-256 digest/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
             if [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
               echo "::error::Unable to read a valid SHA-256 signing fingerprint from apksigner output."
