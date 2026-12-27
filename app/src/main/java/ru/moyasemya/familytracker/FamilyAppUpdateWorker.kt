@@ -63,7 +63,7 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
 
             val downloadIntent = PendingIntent.getActivity(
                 applicationContext, 7101,
-                Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_URL)),
+                Intent(applicationContext, MainActivity::class.java).setAction(ACTION_OPEN_UPDATE_DOWNLOAD),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             NotificationManagerCompat.from(applicationContext).notify(
@@ -85,7 +85,8 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
 
     companion object {
         private const val RELEASE_API = "https://api.github.com/repos/dancorsoodessa-afk/FamilyTracker/releases/latest"
-        private const val DOWNLOAD_URL = "https://github.com/dancorsoodessa-afk/FamilyTracker/releases/latest/download/FamilyTracker.apk"
+        const val DOWNLOAD_URL = "https://github.com/dancorsoodessa-afk/FamilyTracker/releases/latest/download/FamilyTracker.apk"
+        const val ACTION_OPEN_UPDATE_DOWNLOAD = "ru.moyasemya.familytracker.action.OPEN_UPDATE_DOWNLOAD"
         private const val CHANNEL_ID = "family_app_updates"
         private const val NOTIFICATION_ID = 7101
 

@@ -88,7 +88,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        openUpdateDownloadIfRequested(intent)
         if (captureInviteIntent(intent)) recreate()
+    }
+
+    private fun openUpdateDownloadIfRequested(intent: Intent?) {
+        if (intent?.action != FamilyAppUpdateWorker.ACTION_OPEN_UPDATE_DOWNLOAD) return
+        intent.action = null
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FamilyAppUpdateWorker.DOWNLOAD_URL)))
     }
 
     private fun captureInviteIntent(intent: Intent?): Boolean {
@@ -126,6 +133,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openUpdateDownloadIfRequested(intent)
         FamilyAppUpdateWorker.schedule(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
