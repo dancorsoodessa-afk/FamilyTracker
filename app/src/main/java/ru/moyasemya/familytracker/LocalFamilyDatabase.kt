@@ -57,6 +57,9 @@ interface LocalFamilyDao {
     @Query("SELECT * FROM safe_zones WHERE familyId = :familyId ORDER BY name")
     suspend fun allZones(familyId: String): List<SafeZoneEntity>
 
+    @Query("DELETE FROM safe_zones WHERE familyId = :familyId")
+    suspend fun deleteZones(familyId: String): Int
+
     @Query("SELECT * FROM safe_zones WHERE id = :id LIMIT 1")
     suspend fun zone(id: String): SafeZoneEntity?
 
