@@ -130,11 +130,11 @@ jobs:
               if matches:
                   groups.append({"name": name, "matches": sorted(matches)})
           Path("apkleaks-report.json").write_text(
-              json.dumps({"results": groups}, ensure_ascii=False) + "\\n",
+              json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
           )
           Path("apkleaks.log").write_text(
-              f"source scan progress: {len(files)} of {len(files)}\\n",
+              f"source scan progress: {len(files)} of {len(files)}\n",
               encoding="utf-8"
           )
           print(f"APKLeaks 2.6.3 signatures scanned {len(files)} decompiled files.")
