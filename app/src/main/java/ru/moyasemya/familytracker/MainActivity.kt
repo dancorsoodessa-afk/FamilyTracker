@@ -1144,7 +1144,7 @@ private fun MapLibreMap(
             mapView.value = this
             onCreate(null)
             getMapAsync { map ->
-                map.setStyle(OfflineMapManager.STYLE_URL) { style ->
+                map.setStyle(OnlineMapConfig.STYLE_URL) { style ->
                     if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
                         val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
                             sourceLayer = "building"
