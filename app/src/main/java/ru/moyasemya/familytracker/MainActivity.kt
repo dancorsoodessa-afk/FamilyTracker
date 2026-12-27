@@ -737,11 +737,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             }
                             IconButton(onClick = {
                                 scope.launch {
-                                    runCatching { backend.resolveSos(alert.id) }
+                                    runCatching { backend.dismissSosForMe(alert.id) }
                                         .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
-                                        .onFailure { mapStatus = "Не удалось закрыть SOS: ${it.message}" }
+                                        .onFailure { mapStatus = "Не удалось скрыть SOS на этом телефоне: ${it.message}" }
                                 }
-                            }) { Icon(Icons.Default.Close, contentDescription = "Закрыть сигнал SOS", tint = Color(0xFF8A2D20)) }
+                            }) { Icon(Icons.Default.Close, contentDescription = "Скрыть SOS только у меня", tint = Color(0xFF8A2D20)) }
                         }
                     }
                 }
@@ -1017,8 +1017,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean, requestNotifications: () -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
@@ -1042,32 +1040,6 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Офлайн-карта", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Скачать или заменить карту Одессы. Новая версия заменит прежнюю после успешной загрузки.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Button(
-            enabled = !offlineMapBusy,
-            onClick = {
-                scope.launch {
-                    offlineMapBusy = true
-                    offlineMapStatus = "Подготовка карты Одессы…"
-                    runCatching {
-                        OfflineMapManager.downloadOdesa(context) { progress ->
-                            scope.launch { offlineMapStatus = progress }
-                        }
-                    }.onSuccess {
-                        offlineMapStatus = "Карта Одессы загружена и установлена. Предыдущая версия заменена."
-                    }.onFailure {
-                        offlineMapStatus = "Не удалось заменить карту: ${it.message ?: "ошибка"}"
-                    }
-                    offlineMapBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать / заменить карту Одессы") }
-        if (offlineMapStatus != null) Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(18.dp))
         Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
