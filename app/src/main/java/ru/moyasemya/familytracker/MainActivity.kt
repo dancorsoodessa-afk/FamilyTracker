@@ -1556,7 +1556,7 @@ private fun MoreScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ShareLocation, contentDescription = null,
+                    Icon(Icons.Default.LocationOn, contentDescription = null,
                         tint = if (sharing) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -1566,7 +1566,7 @@ private fun MoreScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Fence, contentDescription = null,
+                    Icon(Icons.Default.Place, contentDescription = null,
                         tint = if (backgroundLocationGranted && sharing) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
