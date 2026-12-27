@@ -267,10 +267,17 @@ class FamilyBackend(context: Context) {
     suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val conversation = familyConversationId()
-            val label = event.zoneName?.takeIf { it.isNotBlank() } ?: "Безопасная зона"
-            val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
-            val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
-            val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
+            val participant = deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Участник"
+            val action = if (event.type == "ZONE_EXIT") "покинул безопасную зону" else "прибыл"
+            val time = java.time.Instant.ofEpochMilli(event.occurredAt)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
+            val coordinates = if (event.latitude != null && event.longitude != null) {
+                "Координаты: %.6f, %.6f".format(java.util.Locale.US, event.latitude, event.longitude)
+            } else {
+                "Координаты: нет данных"
+            }
+            val message = "$participant $action. Время события: $time. $coordinates"
             sendMessage(conversation, message)
         }
 
