@@ -47,6 +47,7 @@ object OfflineMapManager {
         suspendCancellableCoroutine<Unit> { continuation ->
             var createdRegion: OfflineRegion? = null
             var finishing = false
+            var failed = false
             continuation.invokeOnCancellation {
                 createdRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
             }
@@ -74,7 +75,8 @@ object OfflineMapManager {
                                     onProgress(
                                         "Загружено: ${status.completedResourceCount} из ${status.requiredResourceCount}"
                                     )
-                                    if (status.completedResourceSize > MAX_BYTES) {
+                                    if (status.completedResourceSize > MAX_BYTES && !failed && !finishing) {
+                                        failed = true
                                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
                                         if (continuation.isActive) {
                                             continuation.resumeWithException(
@@ -83,7 +85,7 @@ object OfflineMapManager {
                                         }
                                         return
                                     }
-                                    if (status.isComplete && !finishing) {
+                                    if (status.isComplete && !finishing && !failed) {
                                         finishing = true
                                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
                                         onProgress("Новая карта загружена. Заменяем предыдущую…")
@@ -99,7 +101,8 @@ object OfflineMapManager {
 
                                 override fun onError(error: OfflineRegionError) {
                                     region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                    if (continuation.isActive) {
+                                    if (continuation.isActive && !failed && !finishing) {
+                                        failed = true
                                         continuation.resumeWithException(
                                             IllegalStateException("Не удалось загрузить карту: $error")
                                         )
@@ -108,7 +111,8 @@ object OfflineMapManager {
 
                                 override fun mapboxTileCountLimitExceeded(limit: Long) {
                                     region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                    if (continuation.isActive) {
+                                    if (continuation.isActive && !failed && !finishing) {
+                                        failed = true
                                         continuation.resumeWithException(
                                             IllegalStateException("Превышен лимит загрузки карты: $limit плиток")
                                         )
