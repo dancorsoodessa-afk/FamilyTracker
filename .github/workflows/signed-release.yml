@@ -11,6 +11,11 @@ on:
         description: "Целое число версии, больше предыдущего"
         required: true
         type: string
+      publish_release:
+        description: "Опубликовать релиз после проверки подписи (по умолчанию выключено)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -76,7 +81,10 @@ jobs:
           APP_VERSION_CODE: ${{ inputs.version_code }}
         run: gradle assembleRelease bundleRelease --stacktrace
 
-      - name: Verify APK and App Bundle signatures
+      - name: Verify APK and App Bundle signatures and preserve key identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -86,12 +94,43 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
+          APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           jarsigner -verify "$AAB"
-          keytool -printcert -jarfile "$AAB"
+          AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$APK_CERT_SHA256"
+          test -n "$AAB_CERT_SHA256"
+          if [[ "$APK_CERT_SHA256" != "$AAB_CERT_SHA256" ]]; then
+            echo "::error::APK and AAB were signed with different certificates"
+            exit 1
+          fi
+          printf '%s\n' "$APK_CERT_SHA256" > app/build/outputs/apk/release/signing-cert.sha256
           {
             sha256sum "$APK"
             sha256sum "$AAB"
           } | tee app/build/outputs/apk/release/SHA256SUMS.txt
+
+          PREVIOUS_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            mkdir -p /tmp/previous-release
+            if gh release download "$PREVIOUS_TAG" --pattern version.json --dir /tmp/previous-release; then
+              python3 - "$APK_CERT_SHA256" "$RELEASE_VERSION_CODE" /tmp/previous-release/version.json <<'PY'
+          import json, sys
+          current_cert, current_code, path = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          previous = json.load(open(path, encoding="utf-8"))
+          previous_cert = previous.get("signingCertSha256", "").lower()
+          previous_code = int(previous.get("versionCode", 0))
+          if previous_cert and previous_cert != current_cert:
+              raise SystemExit("Release signing certificate changed; refusing incompatible update")
+          if previous_code and current_code <= previous_code:
+              raise SystemExit(f"versionCode {current_code} must be greater than previous release {previous_code}")
+          print("Previous release version and signing certificate verified.")
+          PY
+            else
+              echo "::warning::Previous release has no version.json; signing-key continuity cannot be compared."
+            fi
+          else
+            echo "No previous release found. This certificate fingerprint will establish the signing baseline."
+          fi
 
       - name: Prepare public update package
         env:
@@ -101,9 +140,11 @@ jobs:
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           cp "$APK" app/build/outputs/apk/release/FamilyTracker.apk
-          printf '{"versionName":"%s","versionCode":%s}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" > app/build/outputs/apk/release/version.json
+          SIGNING_CERT_SHA256="$(cat app/build/outputs/apk/release/signing-cert.sha256)"
+          printf '{"versionName":"%s","versionCode":%s,"signingCertSha256":"%s"}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" "$SIGNING_CERT_SHA256" > app/build/outputs/apk/release/version.json
 
       - name: Publish signed update to GitHub Releases
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION_NAME: ${{ inputs.version_name }}
@@ -115,7 +156,8 @@ jobs:
             app/build/outputs/apk/release/version.json \
             app/build/outputs/apk/release/SHA256SUMS.txt \
             --title "Моя семья v$RELEASE_VERSION_NAME" \
-            --notes "versionCode=$RELEASE_VERSION_CODE"
+            --notes "versionCode=$RELEASE_VERSION_CODE
+signingCertSha256=$(cat app/build/outputs/apk/release/signing-cert.sha256)"
 
       - name: Upload signed APK and Google Play App Bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -125,5 +167,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
+            app/build/outputs/apk/release/signing-cert.sha256
+            app/build/outputs/apk/release/version.json
           if-no-files-found: error
           retention-days: 30
