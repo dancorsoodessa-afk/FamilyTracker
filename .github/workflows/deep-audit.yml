@@ -141,13 +141,6 @@ jobs:
                   # LinkFinder reports URI/path/resource literals, not credentials by themselves.
                   return True
               return False
-                  if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
-                      return False
-                  if len(value) >= 32 and entropy(value) >= 4.0:
-                      return False
-                  # LinkFinder reports URI/path/resource literals, not credentials by themselves.
-                  return True
-              return False
 
           safe_groups = []
           total = benign_total = suspicious_total = 0
