@@ -374,8 +374,8 @@ class FamilyBackend(context: Context) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
-    suspend fun resolveSos(alertId: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        rpc("device_resolve_sos", deviceArgs().put("p_alert_id", alertId))
+    suspend fun dismissSosForMe(alertId: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_dismiss_sos", deviceArgs().put("p_alert_id", alertId))
     }
 
     suspend fun loadFamilyNotifications(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
