@@ -252,6 +252,33 @@ class FamilyBackend(context: Context) {
             if (signed.startsWith("http")) signed else SupabaseConfig.URL + signed
         }
 
+    suspend fun downloadChatAttachment(path: String, originalName: String): java.io.File =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val url = signedChatAttachmentUrl(path)
+            val directory = java.io.File(context.cacheDir, "chat_attachments").apply { mkdirs() }
+            val safeName = originalName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-zА-Яа-яЁё0-9._-]"), "_").take(100).ifBlank { "attachment" }
+            val file = java.io.File(directory, "${UUID.randomUUID()}_$safeName")
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 60000
+                setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer " + (accessToken() ?: error("Нет входа в аккаунт")))
+            }
+            try {
+                val code = connection.responseCode
+                if (code !in 200..299) error("Не удалось скачать вложение: HTTP $code")
+                connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                require(file.length() in 1..104857600L) { "Файл превышает допустимый размер" }
+                file
+            } catch (e: Exception) {
+                file.delete()
+                throw e
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     fun clearChatCache(): Long {
         val directory = java.io.File(context.cacheDir, "chat_attachments")
         val bytes = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
