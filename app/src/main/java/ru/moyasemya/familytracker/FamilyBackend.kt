@@ -8,6 +8,11 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import android.util.Base64
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 
 /**
  * Supabase REST/Auth adapter. The publishable key is public by design.
@@ -217,27 +222,52 @@ class FamilyBackend(context: Context) {
                 require(size in 1..104857600L) { "Размер файла должен быть не более 100 МБ" }
                 val family = familyId() ?: error("Сначала подключите семью")
                 val objectPath = "$family/$conversationId/${UUID.randomUUID()}"
-                val connection = (URL("${SupabaseConfig.URL}/storage/v1/object/family-chat-attachments/$objectPath").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                    doOutput = true
-                    setFixedLengthStreamingMode(size)
-                    setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-                    setRequestProperty("Authorization", "Bearer " + (accessToken() ?: error("Нет входа в аккаунт")))
-                    setRequestProperty("Content-Type", mime)
-                    setRequestProperty("x-upsert", "false")
+                refreshSessionIfNeeded()
+                val token = accessToken() ?: error("Нет входа в аккаунт")
+                val endpoint = "https://cocldutmmbuqzlnffkjv.storage.supabase.co/storage/v1/upload/resumable"
+                fun encoded(value: String) = Base64.encodeToString(value.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                val metadata = listOf(
+                    "bucketName ${encoded("family-chat-attachments")}",
+                    "objectName ${encoded(objectPath)}",
+                    "contentType ${encoded(mime)}",
+                    "cacheControl ${encoded("3600")}"
+                ).joinToString(",")
+                val client = OkHttpClient.Builder().connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+                val createRequest = Request.Builder().url(endpoint)
+                    .header("Tus-Resumable", "1.0.0")
+                    .header("Upload-Length", size.toString())
+                    .header("Upload-Metadata", metadata)
+                    .header("x-upsert", "false")
+                    .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer $token")
+                    .post(RequestBody.create(null, ByteArray(0)))
+                    .build()
+                val uploadUrl = client.newCall(createRequest).execute().use { response ->
+                    if (response.code != 201) error("Не удалось начать загрузку файла: HTTP ${response.code}")
+                    val location = response.header("Location") ?: error("Сервер не вернул адрес загрузки")
+                    java.net.URI(endpoint).resolve(location).toString()
                 }
-                try {
-                    temporaryFile.inputStream().use { source -> connection.outputStream.use { target -> source.copyTo(target) } }
-                    val code = connection.responseCode
-                    if (code !in 200..299) {
-                        val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                        val message = runCatching { JSONObject(errorBody).optString("message") }.getOrNull()
-                        error(message?.takeIf { it.isNotBlank() } ?: "Не удалось загрузить файл: HTTP $code")
+                val chunkSize = 6 * 1024 * 1024
+                var offset = 0L
+                java.io.RandomAccessFile(temporaryFile, "r").use { source ->
+                    while (offset < size) {
+                        val length = minOf(chunkSize.toLong(), size - offset).toInt()
+                        val chunk = ByteArray(length)
+                        source.seek(offset)
+                        source.readFully(chunk)
+                        val patch = Request.Builder().url(uploadUrl)
+                            .header("Tus-Resumable", "1.0.0")
+                            .header("Upload-Offset", offset.toString())
+                            .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                            .header("Authorization", "Bearer $token")
+                            .patch(RequestBody.create(MediaType.parse("application/offset+octet-stream"), chunk))
+                            .build()
+                        client.newCall(patch).execute().use { response ->
+                            if (response.code != 204) error("Ошибка передачи файла: HTTP ${response.code}")
+                            offset = response.header("Upload-Offset")?.toLongOrNull() ?: (offset + length)
+                        }
                     }
-                } finally {
-                    connection.disconnect()
                 }
                 rpc("device_send_attachment", deviceArgs()
                     .put("p_conversation_id", conversationId)
