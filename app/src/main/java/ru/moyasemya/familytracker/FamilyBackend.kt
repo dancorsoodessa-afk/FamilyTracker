@@ -233,7 +233,7 @@ class FamilyBackend(context: Context) {
                     "cacheControl ${encoded("3600")}"
                 ).joinToString(",")
                 val client = OkHttpClient.Builder().connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+                    .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS).writeTimeout(180, java.util.concurrent.TimeUnit.SECONDS).build()
                 val createRequest = Request.Builder().url(endpoint)
                     .header("Tus-Resumable", "1.0.0")
                     .header("Upload-Length", size.toString())
