@@ -99,6 +99,8 @@ private object FamilyRouteService {
     suspend fun calculate(from: String, to: String, mode: FamilyRouteMode): FamilyRouteResult =
         withContext(Dispatchers.IO) {
             val origin = geocode(from)
+            // Nominatim's public service policy allows at most one request per second.
+            Thread.sleep(1100)
             val destination = geocode(to)
             val coordinates = "${origin.first},${origin.second};${destination.first},${destination.second}"
             val url = "https://routing.openstreetmap.de/routed-${mode.profile}/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true"
