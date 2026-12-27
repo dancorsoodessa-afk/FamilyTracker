@@ -96,7 +96,24 @@ jobs:
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
           APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          jarsigner -verify "$AAB"
+          # AABs are signed with the app's private release certificate, which is
+          # intentionally self-signed. jarsigner returns exit 1 for trust/timestamp
+          # warnings even when every archive entry's cryptographic signature is valid.
+          JARSIGNER_LOG="$RUNNER_TEMP/aab-signature-verification.log"
+          set +e
+          jarsigner -verify -verbose "$AAB" > "$JARSIGNER_LOG" 2>&1
+          JARSIGNER_STATUS=$?
+          set -e
+          cat "$JARSIGNER_LOG"
+          if ! grep -Eiq 'jar verified\.' "$JARSIGNER_LOG"; then
+            echo "::error::AAB cryptographic signature verification did not report a verified archive"
+            exit 1
+          fi
+          if grep -Eiq 'unsigned entries|invalid digest|signature error|digest error|invalid signature' "$JARSIGNER_LOG"; then
+            echo "::error::AAB contains unsigned or invalidly signed entries"
+            exit 1
+          fi
+          echo "jarsigner exit code (trust/timestamp warnings may cause nonzero): $JARSIGNER_STATUS"
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$APK_CERT_SHA256"
           test -n "$AAB_CERT_SHA256"
