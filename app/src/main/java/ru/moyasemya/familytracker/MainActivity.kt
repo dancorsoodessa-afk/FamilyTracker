@@ -816,6 +816,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
 }
 
+private fun formatChatTimestamp(value: String): String =
+    runCatching {
+        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
+    }.getOrDefault(value)
+
 @Composable
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
@@ -843,7 +849,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("body"),
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
-                                row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                                row.optString("attachment_mime").takeIf { it.isNotBlank() },
+                                    row.optString("created_at")
                             )
                         }
                     }
@@ -871,7 +878,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("body"),
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
-                                row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                                row.optString("attachment_mime").takeIf { it.isNotBlank() },
+                                    row.optString("created_at")
                             )
                         }
                     }
@@ -924,6 +932,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         if (message.attachmentPath != null && message.attachmentName != null) {
                             TextButton(onClick = {
                                 scope.launch {
@@ -976,7 +985,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("body"),
                                     row.optString("attachment_path").takeIf { it.isNotBlank() },
                                     row.optString("attachment_name").takeIf { it.isNotBlank() },
-                                    row.optString("attachment_mime").takeIf { it.isNotBlank() }
+                                    row.optString("attachment_mime").takeIf { it.isNotBlank() },
+                                    row.optString("created_at")
                                 )
                             }
                         }
