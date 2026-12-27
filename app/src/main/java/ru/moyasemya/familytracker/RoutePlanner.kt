@@ -81,6 +81,21 @@ private object FamilyRouteService {
         }
     }
 
+    private fun getArray(url: String): org.json.JSONArray {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("User-Agent", "FamilyTracker/0.6.0 (Android)")
+            setRequestProperty("Accept-Language", "ru")
+        }
+        try {
+            if (connection.responseCode !in 200..299) error("Поиск адреса ответил: HTTP ${connection.responseCode}")
+            return org.json.JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun calculate(from: String, to: String, mode: FamilyRouteMode): FamilyRouteResult =
         withContext(Dispatchers.IO) {
             val origin = geocode(from)
@@ -129,18 +144,10 @@ private object FamilyRouteService {
     private fun geocode(query: String): Pair<Double, Double> {
         require(query.trim().length >= 3) { "Введите полный адрес или название места" }
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val root = getJson("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
-        val place = root.optJSONArray("results")?.optJSONObject(0)
-            ?: root.optJSONArray("places")?.optJSONObject(0)
-            ?: root.optJSONObject("unused")
-        val first = if (place == null) {
-            val fallback = getJson("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1")
-            fallback.optJSONArray("items")?.optJSONObject(0)
-                ?: fallback.optJSONArray("results")?.optJSONObject(0)
-                ?: fallback.optJSONObject("unused")
-        } else place
-        val lat = first?.optString("lat")?.toDoubleOrNull()
-            ?: error("Не удалось найти место: $query")
+        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
+        val first = rows.optJSONObject(0) ?: error("Не удалось найти место: $query")
+        val lat = first.optString("lat").toDoubleOrNull()
+            ?: error("Не удалось определить широту: $query")
         val lon = first.optString("lon").toDoubleOrNull()
             ?: error("Не удалось определить долготу: $query")
         return lon to lat
