@@ -4,9 +4,9 @@ from pathlib import Path
 import re
 import sys
 
-service = Path("app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt").read_text()
-main = Path("app/src/main/java/ru/moyasemya/familytracker/MainActivity.kt").read_text()
-manifest = Path("app/src/main/AndroidManifest.xml").read_text()
+service = Path("app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt").read_text(encoding="utf-8")
+main = Path("app/src/main/java/ru/moyasemya/familytracker/MainActivity.kt").read_text(encoding="utf-8")
+manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 
 errors = []
 
@@ -40,7 +40,7 @@ require("arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.A
         "Foreground location request must ask only for foreground permissions.")
 require("backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)" in main,
         "Background location permission must be requested separately for geofencing.")
-require("fun deviceProfileId(): String?" in Path("app/src/main/java/ru/moyasemya/familytracker/FamilyBackend.kt").read_text(),
+require("fun deviceProfileId(): String?" in Path("app/src/main/java/ru/moyasemya/familytracker/FamilyBackend.kt").read_text(encoding="utf-8"),
         "Map must have access to the current device profile ID.")
 require('row.optString("profile_id") == ownProfileId' in main,
         "Family map must filter the current device by stable profile ID to avoid a duplicate self marker.")
