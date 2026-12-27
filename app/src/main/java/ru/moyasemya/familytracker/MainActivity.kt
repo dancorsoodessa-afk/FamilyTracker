@@ -99,11 +99,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        trackingGranted =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (pendingLocationServiceEnable) {
             pendingLocationServiceEnable = false
-            if (getSystemService(LocationManager::class.java).isLocationEnabled) {
+            if (getSystemService(LocationManager::class.java).isLocationEnabled && !trackingGranted) {
                 launchLocationPermissionRequest()
             }
         }
