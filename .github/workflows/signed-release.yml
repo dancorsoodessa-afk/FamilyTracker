@@ -111,7 +111,20 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          get_apk_cert_sha256() {
+            local apk="$1"
+            local output fingerprint
+            # Capture stdout and stderr: apksigner versions differ in output stream.
+            output="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"
+            printf '%s\n' "$output"
+            fingerprint="$(printf '%s\n' "$output" | awk 'tolower($0) ~ /certificate sha-256 digest/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
+            if [[ ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::Unable to read a valid SHA-256 signing fingerprint from apksigner output."
+              return 1
+            fi
+            printf '%s' "$fingerprint"
+          }
+          APK_CERT_SHA256="$(get_apk_cert_sha256 "$APK")"
           # AAB signing uses a private, self-signed release certificate. jarsigner
           # may return exit 1 for trust/timestamp warnings even when the archive
           # signatures and entry digests are cryptographically valid.
@@ -169,7 +182,7 @@ jobs:
               echo "::error::Previous signed APK does not match its SHA256SUMS artifact"
               exit 1
             fi
-            PREVIOUS_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            PREVIOUS_CERT_SHA256="$(get_apk_cert_sha256 "$PREVIOUS_APK")"
             if [[ -z "$PREVIOUS_CERT_SHA256" || "$PREVIOUS_CERT_SHA256" != "$APK_CERT_SHA256" ]]; then
               echo "::error::Signing certificate differs from the previous signed APK; refusing incompatible update"
               exit 1
