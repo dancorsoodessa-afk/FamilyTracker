@@ -37,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
@@ -459,40 +460,41 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         safeZones = localDao.zones(id)
         if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
     }
-    LaunchedEffect(granted) {
-        if (granted) {
-            val fused = LocationServices.getFusedLocationProviderClient(context)
-            while (true) {
-                val hasLocationPermission =
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasLocationPermission) {
-                    try {
-                        fused.lastLocation.addOnSuccessListener { cached ->
-                            if (cached != null) {
-                                ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(granted, lifecycleOwner) {
+        if (!granted) {
+            ownLocation = null
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val hasLocationPermission =
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (hasLocationPermission) {
+                val fused = LocationServices.getFusedLocationProviderClient(context)
+                try {
+                    fused.lastLocation.addOnSuccessListener { cached ->
+                        if (cached != null) {
+                            ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
+                        }
+                    }
+                    fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                        .addOnSuccessListener { location ->
+                            if (location != null) {
+                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
                             }
                         }
-                        fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
-                            .addOnSuccessListener { location ->
-                                if (location != null) {
-                                    ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
-                                }
-                            }
-                    } catch (_: SecurityException) {
-                        ownLocation = null
-                    }
-                } else {
+                } catch (_: SecurityException) {
                     ownLocation = null
                 }
-                delay(60000)
+            } else {
+                ownLocation = null
             }
-        } else {
-            ownLocation = null
         }
     }
-    LaunchedEffect(familyId) {
-        if (familyId != null) {
+    LaunchedEffect(familyId, lifecycleOwner) {
+        val id = familyId ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
@@ -509,7 +511,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 }
-                delay(45000)
+                delay(60000)
             }
         }
     }
@@ -741,12 +743,15 @@ private fun FamilyScreen(
             else onError("QR-код не содержит действительного приглашения в семью")
         }
     }
-    LaunchedEffect(familyId) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId != null) {
-            while (true) {
-                runCatching { familyMembers = backend.loadFamilyMembers() }
-                    .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
-                delay(10_000)
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    runCatching { familyMembers = backend.loadFamilyMembers() }
+                        .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    delay(60000)
+                }
             }
         }
     }
@@ -854,16 +859,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
     }
-    LaunchedEffect(conversationId) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId, lifecycleOwner) {
         val id = conversationId ?: return@LaunchedEffect
-        while (true) {
-            runCatching {
-                val rows = backend.getMessages(id)
-                messages = (0 until rows.length()).mapNotNull { i ->
-                    rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
-                }
-            }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-            delay(20000)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching {
+                    val rows = backend.getMessages(id)
+                    messages = (0 until rows.length()).mapNotNull { i ->
+                        rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                    }
+                }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
+                delay(45000)
+            }
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
