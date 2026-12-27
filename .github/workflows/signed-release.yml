@@ -124,7 +124,8 @@ jobs:
             AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
             test -x "$AAPT"
             PREVIOUS_VERSION_CODE="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
-            if [[ -n "$PREVIOUS_VERSION_CODE" && "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
+            test -n "$PREVIOUS_VERSION_CODE"
+            if [[ "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
               echo "::error::versionCode must increase beyond the previous signed APK"
               exit 1
             fi
