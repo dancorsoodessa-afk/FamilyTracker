@@ -221,9 +221,9 @@ jobs:
             adb logcat -c
             adb shell monkey -p ru.moyasemya.familytracker 1
             sleep 8
-            adb logcat -d -v threadtime > app/build/outputs/apk/release/update-api${{ env.EXPECTED_VERSION_CODE }}-api${{ matrix.api-level }}.log
-            if grep -q "FATAL EXCEPTION" app/build/outputs/apk/release/update-api${{ env.EXPECTED_VERSION_CODE }}-api${{ matrix.api-level }}.log; then
-              grep -n -A40 -B5 "FATAL EXCEPTION" app/build/outputs/apk/release/update-api${{ env.EXPECTED_VERSION_CODE }}-api${{ matrix.api-level }}.log
+            adb logcat -d -v threadtime > app/build/outputs/apk/release/update-api29.log
+            if grep -q "FATAL EXCEPTION" app/build/outputs/apk/release/update-api29.log; then
+              grep -n -A40 -B5 "FATAL EXCEPTION" app/build/outputs/apk/release/update-api29.log
               exit 1
             fi
 
@@ -244,8 +244,9 @@ jobs:
             adb logcat -c
             adb shell monkey -p ru.moyasemya.familytracker 1
             sleep 8
-            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-              adb logcat -d -s AndroidRuntime:E
+            adb logcat -d -v threadtime > app/build/outputs/apk/release/update-api35.log
+            if grep -q "FATAL EXCEPTION" app/build/outputs/apk/release/update-api35.log; then
+              grep -n -A40 -B5 "FATAL EXCEPTION" app/build/outputs/apk/release/update-api35.log
               exit 1
             fi
       - name: Publish signed update to GitHub Releases
