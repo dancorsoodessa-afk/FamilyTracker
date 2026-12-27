@@ -81,6 +81,9 @@ interface LocalFamilyDao {
     @Query("SELECT COUNT(*) FROM pending_events WHERE deliveryState = 'PENDING'")
     suspend fun pendingCount(): Int
 
+    @Query("UPDATE pending_events SET deliveryState = 'CANCELLED', lastError = 'Location sharing disabled' WHERE deliveryState = 'PENDING'")
+    suspend fun cancelPendingEvents(): Int
+
     @Query("DELETE FROM pending_events WHERE deliveryState = 'SENT' AND occurredAt < :before")
     suspend fun pruneSent(before: Long)
 }
