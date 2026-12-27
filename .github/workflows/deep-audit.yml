@@ -197,6 +197,8 @@ jobs:
 
           log = Path("apkleaks.log").read_text(encoding="utf-8", errors="replace")
           decompiler_errors = len(re.findall(r"ERROR -", log))
+          independent_jadx_log = Path("jadx-validation.log").read_text(encoding="utf-8", errors="replace")
+          independent_jadx_errors = len(re.findall(r"ERROR -", independent_jadx_log))
           progress = re.findall(r"progress:\s*(\d+)\s+of\s+(\d+)", log)
           completed = int(progress[-1][0]) if progress else 0
           expected = int(progress[-1][1]) if progress else 0
@@ -208,7 +210,8 @@ jobs:
               f"Total candidates: {total}",
               f"Allowlisted false positives: {benign_total}",
               f"Candidates requiring review: {suspicious_total}",
-              f"JADX decompilation error messages: {decompiler_errors}",
+              f"APKLeaks JADX error messages: {decompiler_errors}",
+              f"Independent JADX error messages: {independent_jadx_errors}",
               f"Independent JADX exit code: {jadx_exit}; recovered Java source files: {source_count}",
               f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
           ])
@@ -218,6 +221,7 @@ jobs:
               "allowlisted_false_positive_count": benign_total,
               "suspicious_candidate_count": suspicious_total,
               "jadx_decompilation_error_count": decompiler_errors,
+              "independent_jadx_error_count": independent_jadx_errors,
               "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": jadx_exit, "independent_java_source_count": source_count},
               "pattern_groups": safe_groups
           }
