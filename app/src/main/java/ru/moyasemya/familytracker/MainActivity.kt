@@ -500,15 +500,20 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     val alerts = backend.loadSosAlerts()
                     latestSos = alerts.optJSONObject(0)?.let { it.optString("display_name", "Участник") + ": " + it.optString("message") }.orEmpty()
                     val rows = backend.loadFamilyLocations()
+                    val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
-                        rows.optJSONObject(index)?.let { row ->
-                            LocationPin(
-                                row.optString("display_name").ifBlank { "Участник" },
-                                row.optDouble("latitude"),
-                                row.optDouble("longitude"),
-                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
-                            )
-                        }
+                        rows.optJSONObject(index)
+                            // The backend returns the current device's real display name, not a fixed placeholder.
+                            // Filter by stable device profile ID to avoid drawing the same phone twice.
+                            ?.takeUnless { row -> !ownProfileId.isNullOrBlank() && row.optString("profile_id") == ownProfileId }
+                            ?.let { row ->
+                                LocationPin(
+                                    row.optString("display_name").ifBlank { "Участник" },
+                                    row.optDouble("latitude"),
+                                    row.optDouble("longitude"),
+                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                                )
+                            }
                     }
                 }
                 delay(60000)
