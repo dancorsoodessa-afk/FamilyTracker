@@ -278,7 +278,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(if (isRegistration) "Создайте личную учётную запись покупателя" else "Войдите в свою учётную запись", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (isRegistration) "Создайте общий логин и пароль для всей семьи" else "Введите общий логин и пароль семьи", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         if (isRegistration) {
             OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") },
@@ -309,7 +309,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         TextButton(onClick = { isRegistration = !isRegistration; error = null }, modifier = Modifier.fillMaxWidth()) {
             Text(if (isRegistration) "У меня уже есть логин" else "Создать новую учётную запись")
         }
-        Text("Пароль проверяется сервером. В приложении нет общего пароля покупателей.",
+        Text("Все участники одной семьи входят с одинаковыми логином и паролем. На каждом телефоне указывается своё имя.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -335,7 +335,6 @@ private fun FamilyHome(
     var joinCode by remember { mutableStateOf(backend.consumePendingInviteCode()) }
     var sharing by remember { mutableStateOf(false) }
     var pendingEnableSharing by remember { mutableStateOf(false) }
-    var backgroundPermissionRequested by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -366,23 +365,21 @@ private fun FamilyHome(
                 }
         }
     }
-    LaunchedEffect(sharing, trackingGranted, backgroundLocationGranted, pendingEnableSharing, backgroundPermissionRequested) {
-        if (pendingEnableSharing && trackingGranted && backgroundLocationGranted) {
+    LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
+        // A user-started location foreground service can continue after the app
+        // is backgrounded. "Allow all the time" is reserved for geofencing.
+        if (pendingEnableSharing && trackingGranted) {
             runCatching { backend.setSharing(true) }
                 .onSuccess {
                     sharing = true
                     pendingEnableSharing = false
-                    backgroundPermissionRequested = false
                     startTracking()
                 }
                 .onFailure {
                     pendingEnableSharing = false
                     error = it.message ?: "Не удалось включить передачу геопозиции"
                 }
-        } else if (pendingEnableSharing && trackingGranted && !backgroundLocationGranted && !backgroundPermissionRequested) {
-            backgroundPermissionRequested = true
-            requestBackgroundLocation()
-        } else if (sharing && trackingGranted && backgroundLocationGranted) {
+        } else if (sharing && trackingGranted) {
             startTracking()
         } else if (!sharing) {
             stopTracking()
@@ -405,8 +402,9 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
-                    if (!trackingGranted) requestLocation() else backgroundPermissionRequested = false
+                    if (!trackingGranted) requestLocation()
                 },
+                requestBackgroundLocation = requestBackgroundLocation,
                 onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
@@ -416,9 +414,8 @@ private fun FamilyHome(
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
                         requestLocation()
-                    } else if (enabled && !backgroundLocationGranted) {
+                    } else if (enabled) {
                         pendingEnableSharing = true
-                        backgroundPermissionRequested = false
                     } else {
                         scope.launch {
                             runCatching { backend.setSharing(enabled) }
@@ -437,7 +434,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -468,7 +465,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (hasLocationPermission) {
                     try {
-                        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                        fused.lastLocation.addOnSuccessListener { cached ->
+                            if (cached != null) {
+                                ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
+                            }
+                        }
+                        fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
                             .addOnSuccessListener { location ->
                                 if (location != null) {
                                     ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
@@ -480,7 +482,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 } else {
                     ownLocation = null
                 }
-                delay(10000)
+                delay(60000)
             }
         } else {
             ownLocation = null
@@ -504,7 +506,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 }
-                delay(15000)
+                delay(45000)
             }
         }
     }
@@ -650,8 +652,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     enableLocation()
                     mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
                 } else if (!backgroundGranted) {
-                    enableLocation()
-                    mapStatus = if (Build.VERSION.SDK_INT >= 30) "В настройках приложения выберите Геопозиция → Разрешить всегда" else "Разрешите доступ к геопозиции в фоновом режиме"
+                    requestBackgroundLocation()
+                    mapStatus = "Для безопасных зон нужно отдельно разрешить геолокацию «Всегда». Передача местоположения семьи работает без этого разрешения."
                 } else {
                     editingZone = null
                     zoneName = ""
@@ -698,16 +700,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
             }
         }
-        if (!granted || !backgroundGranted) {
-            Text(
-                "Для работы геопозиции в фоне Android попросит подтвердить постоянный доступ. Это системное ограничение, которое приложение не может обойти.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Button(
-                onClick = enableLocation,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Разрешить геолокацию полностью") }
+        if (!granted) {
+            Text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Button(onClick = enableLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
+        } else if (!backgroundGranted) {
+            Text("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
             Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
@@ -861,7 +860,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
                 }
             }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-            delay(5000)
+            delay(20000)
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
