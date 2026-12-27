@@ -940,28 +940,28 @@ private suspend fun syncSafeZones(
 
     val latest = backend.loadSafeZones()
     dao.deleteZones(familyId)
-    (0 until latest.length()).mapNotNull { latest.optJSONObject(it) }
-        .filter { it.isNull("deleted_at") }
-        .forEach { row ->
-            val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@forEach
-            val updatedAt = parseServerTime(row.optString("updated_at"))
-                ?: parseServerTime(row.optString("created_at"))
-                ?: System.currentTimeMillis()
-            dao.putZone(
-                SafeZoneEntity(
-                    id = id,
-                    familyId = familyId,
-                    name = row.optString("name"),
-                    latitude = row.optDouble("latitude"),
-                    longitude = row.optDouble("longitude"),
-                    radiusMeters = row.optDouble("radius_meters").toFloat(),
-                    enabled = row.optBoolean("enabled", true),
-                    notifyOnEnter = row.optBoolean("notify_on_enter", true),
-                    notifyOnExit = row.optBoolean("notify_on_exit", true),
-                    createdAt = updatedAt
-                )
+    for (index in 0 until latest.length()) {
+        val row = latest.optJSONObject(index) ?: continue
+        if (!row.isNull("deleted_at")) continue
+        val id = row.optString("id").takeIf { it.isNotBlank() } ?: continue
+        val updatedAt = parseServerTime(row.optString("updated_at"))
+            ?: parseServerTime(row.optString("created_at"))
+            ?: System.currentTimeMillis()
+        dao.putZone(
+            SafeZoneEntity(
+                id = id,
+                familyId = familyId,
+                name = row.optString("name"),
+                latitude = row.optDouble("latitude"),
+                longitude = row.optDouble("longitude"),
+                radiusMeters = row.optDouble("radius_meters").toFloat(),
+                enabled = row.optBoolean("enabled", true),
+                notifyOnEnter = row.optBoolean("notify_on_enter", true),
+                notifyOnExit = row.optBoolean("notify_on_exit", true),
+                createdAt = updatedAt
             )
-        }
+        )
+    }
     return dao.zones(familyId)
 }
 
