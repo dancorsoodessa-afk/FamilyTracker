@@ -36,6 +36,10 @@ require("delay(10_000)" not in main and "delay(5000)" not in main,
         "Rapid periodic polling (10s or less) was reintroduced.")
 require(main.count("getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY") <= 1,
         "Map must not repeatedly request fresh location from a polling loop.")
+require("arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)" in main,
+        "Foreground location request must ask only for foreground permissions.")
+require("backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)" in main,
+        "Background location permission must be requested separately for geofencing.")
 
 require('android:allowBackup="false"' in manifest,
         "Android backup must remain disabled for location and family data.")
