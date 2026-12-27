@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.BatteryManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -72,7 +73,7 @@ private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
@@ -537,13 +538,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 try {
                     fused.lastLocation.addOnSuccessListener { cached ->
                         if (cached != null) {
-                            ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", cached.latitude, cached.longitude, null)
+                            ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", cached.latitude, cached.longitude, (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 }, java.time.Instant.now().toString())
                         }
                     }
                     fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
                         .addOnSuccessListener { location ->
                             if (location != null) {
-                                ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", location.latitude, location.longitude, null)
+                                ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", location.latitude, location.longitude, (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 }, java.time.Instant.now().toString())
                             }
                         }
                 } catch (_: SecurityException) {
@@ -583,7 +584,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optString("display_name").ifBlank { "Участник" },
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
-                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                    row.optString("recorded_at").takeIf { it.isNotBlank() }
+                                        ?: row.optString("updated_at").takeIf { it.isNotBlank() }
                                 )
                             }
                     }
@@ -728,6 +731,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("Низкий заряд: ${lowBattery.displayName}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Осталось ${lowBattery.battery}% заряда", color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
                 if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 familyNotifications.forEach { notification ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
