@@ -13,6 +13,34 @@ function reply(body: unknown, status = 200) {
   });
 }
 
+async function isPwnedPassword(password: string): Promise<boolean> {
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password));
+  const hash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("").toUpperCase();
+  const prefix = hash.slice(0, 5);
+  const suffix = hash.slice(5);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
+      headers: {
+        "Add-Padding": "true",
+        "User-Agent": "FamilyTracker-Password-Protection",
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("Password reputation service unavailable");
+    const rows = (await response.text()).split(/\r?\n/);
+    return rows.some((row) => {
+      const [candidate, count] = row.trim().split(":");
+      return candidate?.toUpperCase() === suffix && Number(count) > 0;
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Метод не поддерживается" }, 405);
@@ -50,6 +78,16 @@ Deno.serve(async (req: Request) => {
       const { data: existing } = await admin
         .from("customer_usernames").select("username").eq("username", username).maybeSingle();
       if (existing) return reply({ error: "Этот логин уже занят" }, 409);
+
+      let passwordIsPwned: boolean;
+      try {
+        passwordIsPwned = await isPwnedPassword(password);
+      } catch {
+        return reply({ error: "Не удалось проверить пароль. Повторите попытку позже." }, 503);
+      }
+      if (passwordIsPwned) {
+        return reply({ error: "Этот пароль встречался в утечках. Выберите другой пароль." }, 400);
+      }
 
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email,
