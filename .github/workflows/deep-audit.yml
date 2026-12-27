@@ -99,12 +99,14 @@ jobs:
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
-          python3 - "$APKLEAKS_EXIT" <<'PY'
+          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
           import json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
           exit_code = int(sys.argv[1])
+          jadx_exit = int(sys.argv[2])
+          source_count = int(sys.argv[3])
           raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
           groups = raw.get("results") if isinstance(raw, dict) else None
           if not isinstance(groups, list):
@@ -201,9 +203,7 @@ jobs:
           # JADX can report per-class recovery errors while still completing the
           # decompilation process. The independent exit-code/source check above
           # is the completion gate; keep the progress ratio as a visible diagnostic.
-          jadx_exit = int(Path("jadx-validation.log").exists() and 0 or 1)
-          source_count = sum(1 for _ in Path(os.environ.get("JADX_VALIDATION_DIR", "/tmp")).rglob("*.java")) if False else 0
-          coverage_complete = jadx_exit == 0 and Path("jadx-validation.log").exists()
+          coverage_complete = jadx_exit == 0 and source_count > 0
           summary.extend([
               f"Total candidates: {total}",
               f"Allowlisted false positives: {benign_total}",
