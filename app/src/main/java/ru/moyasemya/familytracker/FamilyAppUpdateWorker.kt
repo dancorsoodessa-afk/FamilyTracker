@@ -36,8 +36,18 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "FamilyTracker-Android")
             }
-            val release = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-            connection.disconnect()
+            val release = try {
+                when (val status = connection.responseCode) {
+                    HttpURLConnection.HTTP_NOT_FOUND -> return@withContext Result.success()
+                    in 200..299 -> connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                    else -> {
+                        if (status == 429 || status >= 500) return@withContext Result.retry()
+                        return@withContext Result.success()
+                    }
+                }
+            } finally {
+                connection.disconnect()
+            }
 
             val tag = release.optString("tag_name")
             val body = release.optString("body")
