@@ -39,7 +39,7 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
 
             val tag = release.optString("tag_name")
             val body = release.optString("body")
-            val remoteVersionCode = Regex("""versionCode\\s*=\\s*(\\d+)""")
+            val remoteVersionCode = Regex("""versionCode\s*=\s*(\d+)""")
                 .find(body)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return@withContext Result.success()
             val currentVersionCode = if (Build.VERSION.SDK_INT >= 28) {
                 applicationContext.packageManager.getPackageInfo(applicationContext.packageName, 0).longVersionCode
