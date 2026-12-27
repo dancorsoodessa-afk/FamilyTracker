@@ -46,7 +46,9 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (!releaseStoreFile.isNullOrBlank() &&
                 !releaseStorePassword.isNullOrBlank() &&
                 !releaseKeyAlias.isNullOrBlank() &&

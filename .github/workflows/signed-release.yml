@@ -11,8 +11,14 @@ on:
         description: "Целое число версии, больше предыдущего"
         required: true
         type: string
+      publish_release:
+        description: "Опубликовать релиз после проверки подписи (по умолчанию выключено)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -24,16 +30,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+        with:
+          persist-credentials: false
       - name: Set up Java
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: "8.9"
 
@@ -74,7 +82,10 @@ jobs:
           APP_VERSION_CODE: ${{ inputs.version_code }}
         run: gradle assembleRelease bundleRelease --stacktrace
 
-      - name: Verify APK and App Bundle signatures
+      - name: Verify APK and App Bundle signatures and preserve key identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -84,12 +95,76 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
+          APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           jarsigner -verify "$AAB"
-          keytool -printcert -jarfile "$AAB"
+          AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$APK_CERT_SHA256"
+          test -n "$AAB_CERT_SHA256"
+          if [[ "$APK_CERT_SHA256" != "$AAB_CERT_SHA256" ]]; then
+            echo "::error::APK and AAB were signed with different certificates"
+            exit 1
+          fi
+          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch build/customer-accounts --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
+          if [[ -n "$PREVIOUS_RUN_ID" ]]; then
+            mkdir -p /tmp/previous-signed
+            gh run download "$PREVIOUS_RUN_ID" --name FamilyTracker-release-signed --dir /tmp/previous-signed
+            PREVIOUS_APK="$(find /tmp/previous-signed -type f -name '*.apk' -print -quit)"
+            test -n "$PREVIOUS_APK"
+            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' /tmp/previous-signed/SHA256SUMS.txt)"
+            ACTUAL_PREVIOUS_SHA="$(sha256sum "$PREVIOUS_APK" | awk '{print $1}')"
+            if [[ -z "$EXPECTED_PREVIOUS_SHA" || "$EXPECTED_PREVIOUS_SHA" != "$ACTUAL_PREVIOUS_SHA" ]]; then
+              echo "::error::Previous signed APK does not match its SHA256SUMS artifact"
+              exit 1
+            fi
+            PREVIOUS_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$PREVIOUS_CERT_SHA256" || "$PREVIOUS_CERT_SHA256" != "$APK_CERT_SHA256" ]]; then
+              echo "::error::Signing certificate differs from the previous signed APK; refusing incompatible update"
+              exit 1
+            fi
+            AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+            test -x "$AAPT"
+            PREVIOUS_VERSION_CODE="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
+            test -n "$PREVIOUS_VERSION_CODE"
+            if [[ "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
+              echo "::error::versionCode must increase beyond the previous signed APK"
+              exit 1
+            fi
+            echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
+            echo "PREVIOUS_SIGNED_APK=$PREVIOUS_APK" >> "$GITHUB_ENV"
+          else
+            echo "::error::No previous signed artifact found on build/customer-accounts; signing-key continuity cannot be verified."
+            exit 1
+          fi
+
+          echo "CURRENT_SIGNED_APK=$GITHUB_WORKSPACE/$APK" >> "$GITHUB_ENV"
+          printf '%s\n' "$APK_CERT_SHA256" > app/build/outputs/apk/release/signing-cert.sha256
           {
             sha256sum "$APK"
             sha256sum "$AAB"
           } | tee app/build/outputs/apk/release/SHA256SUMS.txt
+
+          PREVIOUS_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            mkdir -p /tmp/previous-release
+            if gh release download "$PREVIOUS_TAG" --pattern version.json --dir /tmp/previous-release; then
+              python3 - "$APK_CERT_SHA256" "$RELEASE_VERSION_CODE" /tmp/previous-release/version.json <<'PY'
+          import json, sys
+          current_cert, current_code, path = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          previous = json.load(open(path, encoding="utf-8"))
+          previous_cert = previous.get("signingCertSha256", "").lower()
+          previous_code = int(previous.get("versionCode", 0))
+          if previous_cert and previous_cert != current_cert:
+              raise SystemExit("Release signing certificate changed; refusing incompatible update")
+          if previous_code and current_code <= previous_code:
+              raise SystemExit(f"versionCode {current_code} must be greater than previous release {previous_code}")
+          print("Previous release version and signing certificate verified.")
+          PY
+            else
+              echo "::warning::Previous release has no version.json; signing-key continuity cannot be compared."
+            fi
+          else
+            echo "No previous release found. This certificate fingerprint will establish the signing baseline."
+          fi
 
       - name: Prepare public update package
         env:
@@ -99,29 +174,78 @@ jobs:
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           cp "$APK" app/build/outputs/apk/release/FamilyTracker.apk
-          printf '{"versionName":"%s","versionCode":%s}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" > app/build/outputs/apk/release/version.json
+          SIGNING_CERT_SHA256="$(cat app/build/outputs/apk/release/signing-cert.sha256)"
+          printf '{"versionName":"%s","versionCode":%s,"signingCertSha256":"%s"}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" "$SIGNING_CERT_SHA256" > app/build/outputs/apk/release/version.json
 
+      - name: Verify in-place signed update on Android API 29
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install "$PREVIOUS_SIGNED_APK"
+            adb install -r "$CURRENT_SIGNED_APK"
+            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            adb logcat -c
+            adb shell monkey -p ru.moyasemya.familytracker 1
+            sleep 8
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
+
+      - name: Verify in-place signed update on Android API 35
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install "$PREVIOUS_SIGNED_APK"
+            adb install -r "$CURRENT_SIGNED_APK"
+            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            adb logcat -c
+            adb shell monkey -p ru.moyasemya.familytracker 1
+            sleep 8
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
       - name: Publish signed update to GitHub Releases
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION_NAME: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
           RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
+          NOTES_FILE="$(mktemp)"
+          printf 'versionCode=%s\nsigningCertSha256=%s\n' "$RELEASE_VERSION_CODE" "$(cat app/build/outputs/apk/release/signing-cert.sha256)" > "$NOTES_FILE"
           gh release create "v$RELEASE_VERSION_NAME" \
             app/build/outputs/apk/release/FamilyTracker.apk \
             app/build/outputs/apk/release/version.json \
             app/build/outputs/apk/release/SHA256SUMS.txt \
             --title "Моя семья v$RELEASE_VERSION_NAME" \
-            --notes "versionCode=$RELEASE_VERSION_CODE"
+            --notes-file "$NOTES_FILE"
 
       - name: Upload signed APK and Google Play App Bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FamilyTracker-release-signed
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
+            app/build/outputs/apk/release/signing-cert.sha256
+            app/build/outputs/apk/release/version.json
           if-no-files-found: error
           retention-days: 30
