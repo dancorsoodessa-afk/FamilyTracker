@@ -197,8 +197,11 @@ class FamilyBackend(context: Context) {
 
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            rpc("device_get_messages",
+            val rows = rpc("device_get_messages",
                 deviceArgs().put("p_conversation_id", conversationId)).optJSONArrayOrSelf() ?: JSONArray()
+            val ordered = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .sortedBy { it.optString("created_at") }
+            JSONArray().apply { ordered.forEach { put(it) } }
         }
 
     suspend fun clearConversation(conversationId: String) =
