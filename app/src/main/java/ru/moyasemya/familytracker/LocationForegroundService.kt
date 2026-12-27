@@ -58,10 +58,10 @@ class LocationForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(4102, notification())
-        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60000L)
             .setMinUpdateIntervalMillis(60_000L)
             .setMinUpdateDistanceMeters(50f)
-            .setMaxUpdateDelayMillis(120_000L)
+            .setMaxUpdateDelayMillis(120000L)
             .setWaitForAccurateLocation(false)
             .build()
         try {
