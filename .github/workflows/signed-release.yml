@@ -18,6 +18,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -103,6 +104,35 @@ jobs:
             echo "::error::APK and AAB were signed with different certificates"
             exit 1
           fi
+          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch build/customer-accounts --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
+          if [[ -n "$PREVIOUS_RUN_ID" ]]; then
+            mkdir -p /tmp/previous-signed
+            gh run download "$PREVIOUS_RUN_ID" --name FamilyTracker-release-signed --dir /tmp/previous-signed
+            PREVIOUS_APK="$(find /tmp/previous-signed -type f -name '*.apk' -print -quit)"
+            test -n "$PREVIOUS_APK"
+            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' /tmp/previous-signed/SHA256SUMS.txt)"
+            ACTUAL_PREVIOUS_SHA="$(sha256sum "$PREVIOUS_APK" | awk '{print $1}')"
+            if [[ -z "$EXPECTED_PREVIOUS_SHA" || "$EXPECTED_PREVIOUS_SHA" != "$ACTUAL_PREVIOUS_SHA" ]]; then
+              echo "::error::Previous signed APK does not match its SHA256SUMS artifact"
+              exit 1
+            fi
+            PREVIOUS_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$PREVIOUS_CERT_SHA256" || "$PREVIOUS_CERT_SHA256" != "$APK_CERT_SHA256" ]]; then
+              echo "::error::Signing certificate differs from the previous signed APK; refusing incompatible update"
+              exit 1
+            fi
+            AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+            test -x "$AAPT"
+            PREVIOUS_VERSION_CODE="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
+            if [[ -n "$PREVIOUS_VERSION_CODE" && "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
+              echo "::error::versionCode must increase beyond the previous signed APK"
+              exit 1
+            fi
+            echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
+          else
+            echo "::warning::No previous signed artifact found on build/customer-accounts; signing continuity cannot be checked."
+          fi
+
           printf '%s\n' "$APK_CERT_SHA256" > app/build/outputs/apk/release/signing-cert.sha256
           {
             sha256sum "$APK"
