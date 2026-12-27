@@ -221,8 +221,8 @@ class FamilyBackend(context: Context) {
                     request("DELETE", "/storage/v1/object/family-chat-attachments",
                         JSONObject().put("prefixes", JSONArray(batch)))
                 }
-                if (listing.length() < 1000) break
-                offset += listing.length()
+                if (listing.length() == 0) break
+                offset = 0
             }
             rpc("device_clear_conversation", deviceArgs().put("p_conversation_id", conversationId))
         }
@@ -370,6 +370,7 @@ class FamilyBackend(context: Context) {
     suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             rpc("device_add_family_notification", deviceArgs()
+                .put("p_event_id", event.eventId)
                 .put("p_event_type", event.type)
                 .put("p_zone_name", event.zoneName ?: "")
                 .put("p_latitude", event.latitude ?: JSONObject.NULL)
