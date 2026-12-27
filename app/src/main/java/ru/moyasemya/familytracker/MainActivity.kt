@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
@@ -765,7 +767,7 @@ private fun FamilyScreen(
             OutlinedTextField(
                 value = manualInviteCode,
                 onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
-                label = { Text("Код приглашения") },
+                label = { Text("Введите код семьи") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -783,7 +785,14 @@ private fun FamilyScreen(
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
-                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Код семьи: $inviteCode", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Код семьи", inviteCode))
+                        onError("Код семьи скопирован")
+                    }) { Icon(Icons.Default.ContentCopy, contentDescription = "Скопировать код семьи") }
+                }
                 Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
@@ -917,6 +926,27 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     }
 }
 
+private fun memberLabelIcon(context: android.content.Context, name: String): org.maplibre.android.annotations.Icon {
+    val density = context.resources.displayMetrics.density
+    val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 13f * density
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+    }
+    val label = name.trim().ifBlank { "Участник" }.take(24)
+    val horizontalPadding = 10f * density
+    val verticalPadding = 7f * density
+    val textWidth = textPaint.measureText(label)
+    val width = kotlin.math.ceil(textWidth + horizontalPadding * 2).toInt().coerceAtLeast(72)
+    val height = (textPaint.textSize + verticalPadding * 2).toInt()
+    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val backgroundPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(49, 94, 80) }
+    canvas.drawRoundRect(android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()), 12f * density, 12f * density, backgroundPaint)
+    val baseline = (height - textPaint.fontMetrics.ascent - textPaint.fontMetrics.descent) / 2f
+    canvas.drawText(label, horizontalPadding, baseline, textPaint)
+    return org.maplibre.android.annotations.IconFactory.getInstance(context).fromBitmap(bitmap)
+}
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
     val angularDistance = radiusMeters.toDouble() / earthRadius
@@ -951,12 +981,13 @@ private fun MapLibreMap(
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
-            map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(pin.latitude, pin.longitude))
-                    .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
-            )
+            val labelContext = mapView.value?.context
+            val options = MarkerOptions()
+                .position(LatLng(pin.latitude, pin.longitude))
+                .title(pin.displayName)
+                .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+            if (labelContext != null) options.icon(memberLabelIcon(labelContext, pin.displayName))
+            map.addMarker(options)
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
