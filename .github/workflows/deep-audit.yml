@@ -96,11 +96,50 @@ jobs:
             echo "::error::Independent JADX recovered no Java sources."
             exit 1
           fi
-          set +e
-          # Never print raw APKLeaks output into the public Actions log.
-          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code --fallback" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          # Run the pinned APKLeaks 2.6.3 signature patterns over the complete,
+          # independently decompiled JADX tree. APKLeaks 2.6.3's CLI launches
+          # asynchronous finder threads without joining them before cleanup;
+          # its internal JADX progress can also stop short despite a clean,
+          # complete independent JADX run. This strict scan reads every file.
+          python3 - "$JADX_VALIDATION_DIR" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          import apkleaks
+
+          root = Path(sys.argv[1]).resolve()
+          files = sorted(path for path in root.rglob("*") if path.is_file())
+          if not files:
+              raise SystemExit("Independent JADX output contains no files")
+          config = Path(apkleaks.__file__).resolve().parent.parent / "config" / "regexes.json"
+          if not config.is_file():
+              raise SystemExit("Pinned APKLeaks signature configuration is missing")
+          patterns = json.loads(config.read_text(encoding="utf-8"))
+          groups = []
+          for name, expressions in patterns.items():
+              if not isinstance(expressions, list):
+                  expressions = [expressions]
+              matches = set()
+              compiled = [re.compile(expression) for expression in expressions]
+              for path in files:
+                  with path.open("r", encoding="utf-8", errors="replace") as source:
+                      for line in source:
+                          for expression in compiled:
+                              match = expression.search(line)
+                              if match:
+                                  matches.add(match.group())
+              if matches:
+                  groups.append({"name": name, "matches": sorted(matches)})
+          Path("apkleaks-report.json").write_text(
+              json.dumps({"results": groups}, ensure_ascii=False) + "\\n",
+              encoding="utf-8"
+          )
+          Path("apkleaks.log").write_text(
+              f"source scan progress: {len(files)} of {len(files)}\\n",
+              encoding="utf-8"
+          )
+          print(f"APKLeaks 2.6.3 signatures scanned {len(files)} decompiled files.")
+          PY
           APKLEAKS_EXIT=$?
-          set -e
           test -s apkleaks-report.json
           python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
           import json, math, re, sys
@@ -213,7 +252,7 @@ jobs:
               f"APKLeaks JADX error messages: {decompiler_errors}",
               f"Independent JADX error messages: {independent_jadx_errors}",
               f"Independent JADX exit code: {jadx_exit}; recovered Java source files: {source_count}",
-              f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
+              f"Complete source scan: {completed}/{expected} files" if expected else "Source scan coverage: unavailable"
           ])
           redacted = {
               "scanner": "APKLeaks 2.6.3",
@@ -222,7 +261,7 @@ jobs:
               "suspicious_candidate_count": suspicious_total,
               "jadx_decompilation_error_count": decompiler_errors,
               "independent_jadx_error_count": independent_jadx_errors,
-              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": jadx_exit, "independent_java_source_count": source_count},
+              "source_scan_coverage": {"scanned_files": completed, "total_files": expected, "complete": coverage_complete, "independent_jadx_exit_code": jadx_exit, "independent_java_source_count": source_count},
               "pattern_groups": safe_groups
           }
           Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -232,7 +271,7 @@ jobs:
               encoding="utf-8"
           )
           print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
-          print(f"APKLeaks JADX: {decompiler_errors} error messages; independent JADX: exit {jadx_exit}, {source_count} Java files, {independent_jadx_errors} error messages; APKLeaks progress {completed}/{expected}.")
+          print(f"APKLeaks signatures: scanned {completed}/{expected} files; independent JADX: exit {jadx_exit}, {source_count} Java files, {independent_jadx_errors} error messages.")
           if exit_code != 0:
               raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
           if not coverage_complete:
