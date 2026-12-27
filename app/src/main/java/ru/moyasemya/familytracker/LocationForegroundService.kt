@@ -60,7 +60,7 @@ class LocationForegroundService : Service() {
         startForeground(4102, notification())
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
             .setMinUpdateIntervalMillis(10_000L)
-            .setMinUpdateDistanceMeters(15f)
+            .setMinUpdateDistanceMeters(0f)
             .setMaxUpdateDelayMillis(20_000L)
             .setWaitForAccurateLocation(false)
             .build()
