@@ -465,6 +465,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(granted, lifecycleOwner) {
         if (!granted) {
             ownLocation = null
@@ -753,6 +754,7 @@ private fun FamilyScreen(
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId != null) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -869,6 +871,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(conversationId, lifecycleOwner) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -963,6 +966,7 @@ private fun MapLibreMap(
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    var is3D by remember { mutableStateOf(false) }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -988,6 +992,7 @@ private fun MapLibreMap(
             )
         }
     }
+    Box(modifier = Modifier.fillMaxSize()) {
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
         MapView(ctx).apply {
@@ -1003,7 +1008,7 @@ private fun MapLibreMap(
                     }
                 }
             }
-        })
+        } })
         FilledTonalButton(
             onClick = { is3D = !is3D },
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
