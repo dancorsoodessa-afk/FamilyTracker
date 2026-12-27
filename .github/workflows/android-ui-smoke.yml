@@ -2,7 +2,7 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ build/customer-accounts, fix/battery-location-family-login ]
+    branches: [ build/customer-accounts ]
   pull_request:
     branches: [ build/customer-accounts ]
   workflow_dispatch:
