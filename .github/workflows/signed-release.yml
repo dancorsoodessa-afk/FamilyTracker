@@ -103,7 +103,7 @@ jobs:
           test -n "$AAB"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --verbose "$APK" 2>&1 | tee app/build/outputs/apk/release/apk-signature-verification.log
           APK_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           # AABs are signed with the app's private release certificate, which is
           # intentionally self-signed. jarsigner returns exit 1 for trust/timestamp
@@ -123,6 +123,7 @@ jobs:
             exit 1
           fi
           echo "jarsigner exit code (trust/timestamp warnings may cause nonzero): $JARSIGNER_STATUS"
+          cp "$JARSIGNER_LOG" app/build/outputs/apk/release/aab-signature-verification.log
           AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$APK_CERT_SHA256"
           test -n "$AAB_CERT_SHA256"
@@ -271,6 +272,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
+            app/build/outputs/apk/release/*.log
             app/build/outputs/apk/release/signing-cert.sha256
             app/build/outputs/apk/release/version.json
           if-no-files-found: error
