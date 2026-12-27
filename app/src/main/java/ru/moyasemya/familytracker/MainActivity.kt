@@ -958,9 +958,8 @@ private fun FamilyScreen(
 
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
-    var conversationId by remember { mutableStateOf<String?>(null) }
-    var targetUserId by remember { mutableStateOf("") }
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit) {
+    var conversationId by remember { mutableStateOf(initialConversationId) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -996,8 +995,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
     }
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { conversationId = backend.familyConversationId() }
-            .onFailure { onError(it.message ?: "Чат недоступен") }
+        if (familyId != null && conversationId == null) {
+            runCatching { backend.familyConversationId() }
+                .onSuccess { conversationId = it; onConversationIdChange(it) }
+                .onFailure { onError(it.message ?: "Чат недоступен") }
+        }
+    }
+    LaunchedEffect(initialConversationId) {
+        if (initialConversationId != null && initialConversationId != conversationId) conversationId = initialConversationId
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(conversationId, lifecycleOwner) {
@@ -1056,18 +1061,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить диалог")
             }
         }
-        if (familyId != null) {
-            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
-                scope.launch {
-                    runCatching { conversationId = backend.createDirectConversation(targetUserId.trim()) }
-                        .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Открыть личный чат") }
-            TextButton(onClick = { scope.launch { runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") } } }) {
-                Text("Вернуться в семейный чат")
-            }
-        } else Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages, key = { it.id }) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
@@ -1150,12 +1144,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
 }
 
+
 @Composable
-private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean, requestNotifications: () -> Unit, onSignOut: () -> Unit) {
+private fun MoreScreen(
+    modifier: Modifier, backend: FamilyBackend, familyId: String?, darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
+    requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
+    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSignOut: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    var directProfileCode by remember { mutableStateOf("") }
+    var chatBusy by remember { mutableStateOf(false) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1177,6 +1179,50 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
+        Spacer(Modifier.height(18.dp))
+        Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.AddLocationAlt, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Добавить безопасную зону")
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Личный чат", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = directProfileCode,
+            onValueChange = { directProfileCode = it.trim().take(80) },
+            label = { Text("Код профиля участника") },
+            singleLine = true,
+            enabled = familyId != null,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            enabled = familyId != null && directProfileCode.isNotBlank() && !chatBusy,
+            onClick = {
+                scope.launch {
+                    chatBusy = true
+                    runCatching { backend.createDirectConversation(directProfileCode.trim()) }
+                        .onSuccess { onSelectConversation(it); onOpenChats(); directProfileCode = "" }
+                        .onFailure { android.widget.Toast.makeText(context, it.message ?: "Не удалось открыть личный чат", android.widget.Toast.LENGTH_LONG).show() }
+                    chatBusy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (chatBusy) "Открываем…" else "Открыть личный чат") }
+        OutlinedButton(
+            enabled = familyId != null && !chatBusy,
+            onClick = {
+                scope.launch {
+                    chatBusy = true
+                    runCatching { backend.familyConversationId() }
+                        .onSuccess { onSelectConversation(it); onOpenChats() }
+                        .onFailure { android.widget.Toast.makeText(context, it.message ?: "Семейный чат недоступен", android.widget.Toast.LENGTH_LONG).show() }
+                    chatBusy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Вернуться в семейный чат") }
         Spacer(Modifier.height(18.dp))
         Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -1210,6 +1256,7 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
 }
+
 
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
