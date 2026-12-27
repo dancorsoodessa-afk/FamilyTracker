@@ -1,12 +1,14 @@
 package ru.moyasemya.familytracker
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +56,9 @@ import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.expressions.Expression
 
 private val Cream = Color(0xFFF7F5EF)
 private val Forest = Color(0xFF315E50)
@@ -998,8 +1003,16 @@ private fun MapLibreMap(
                     }
                 }
             }
+        })
+        FilledTonalButton(
+            onClick = { is3D = !is3D },
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+        ) {
+            Icon(if (is3D) Icons.Default.Map else Icons.Default.ViewInAr, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (is3D) "2D" else "3D")
         }
-    })
+    }
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
         val observer = LifecycleEventObserver { _, event ->
