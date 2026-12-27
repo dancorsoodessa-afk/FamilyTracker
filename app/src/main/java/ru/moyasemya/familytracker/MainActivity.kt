@@ -940,13 +940,27 @@ private fun FamilyScreen(
             Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
-                Column(Modifier.padding(vertical = 5.dp)) {
-                    Text(
-                        member.optString("display_name", "Участник") + " · " + member.optString("role") +
-                            if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(member.optString("display_name", "Участник"), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                member.optString("role").ifBlank { "Участник" } + if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Icon(
+                            if (member.optBoolean("sharing_enabled")) Icons.Default.LocationOn else Icons.Default.LocationOff,
+                            contentDescription = null,
+                            tint = if (member.optBoolean("sharing_enabled")) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -1078,7 +1092,7 @@ private fun SecurityScreen(
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = FamilyDesign.Success)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("Геолокация включена", fontWeight = FontWeight.SemiBold)
+                        Text("Доступ к геолокации разрешён", fontWeight = FontWeight.SemiBold)
                         Text("Передача координат зависит от вашего согласия на вкладке «Семья».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
