@@ -11,12 +11,6 @@ on:
         description: "Целое число версии, больше предыдущего"
         required: true
         type: string
-  push:
-    branches:
-      - "device-profiles"
-      - "build/customer-accounts"
-    tags:
-      - "v*"
 
 permissions:
   contents: write
@@ -113,12 +107,13 @@ jobs:
           RELEASE_VERSION_NAME: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
+          RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
           gh release create "v$RELEASE_VERSION_NAME" \
             app/build/outputs/apk/release/FamilyTracker.apk \
             app/build/outputs/apk/release/version.json \
             app/build/outputs/apk/release/SHA256SUMS.txt \
             --title "Моя семья v$RELEASE_VERSION_NAME" \
-            --notes "versionCode=$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
+            --notes "versionCode=$RELEASE_VERSION_CODE"
 
       - name: Upload signed APK and Google Play App Bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
