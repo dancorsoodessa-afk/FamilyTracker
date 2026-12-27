@@ -287,10 +287,15 @@ class FamilyBackend(context: Context) {
         }
 
     fun clearChatCache(): Long {
-        val directory = java.io.File(context.cacheDir, "chat_attachments")
-        val bytes = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        directory.deleteRecursively()
-        directory.mkdirs()
+        val directories = listOf("chat_attachments", "chat_uploads")
+            .map { java.io.File(context.cacheDir, it) }
+        val bytes = directories.sumOf { directory ->
+            directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+        directories.forEach { directory ->
+            directory.deleteRecursively()
+            directory.mkdirs()
+        }
         return bytes
     }
 
