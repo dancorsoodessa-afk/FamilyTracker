@@ -7,9 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Delivers locally persisted geofence events after connectivity returns.
- * The relay is the existing family chat transport; event source-of-truth
- * remains on the originating device until the relay accepts the message.
+ * Delivers locally persisted geofence events to the shared family dashboard
+ * after connectivity returns. Event IDs make retries safe and prevent duplicates.
  */
 class PendingEventDeliveryWorker(
     appContext: Context,
