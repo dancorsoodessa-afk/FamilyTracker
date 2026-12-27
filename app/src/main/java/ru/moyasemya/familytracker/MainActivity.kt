@@ -761,6 +761,21 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 }
+                familyLocations.filter { isLocationStale(it.recordedAt) }.forEach { stale ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text("Устаревшая геопозиция: ${stale.displayName}", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                stale.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" }
+                                    ?: "Время обновления неизвестно",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text("Это последнее известное местоположение, а не текущие координаты.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 familyNotifications.forEach { notification ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -905,6 +920,11 @@ private fun parseServerTime(value: String?): Long? =
     value?.takeIf { it.isNotBlank() && it != "null" }?.let {
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
     }
+
+private fun isLocationStale(recordedAt: String?, maxAgeMinutes: Long = 5): Boolean {
+    val recorded = parseServerTime(recordedAt) ?: return true
+    return System.currentTimeMillis() - recorded > maxAgeMinutes * 60_000L
+}
 
 private fun formatChatTimestamp(value: String): String =
     runCatching {
@@ -1455,7 +1475,13 @@ private fun MapLibreMap(
                     // A bitmap icon keeps the member name permanently visible above the location dot.
                     .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
                     .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+                    .snippet(
+                        listOfNotNull(
+                            pin.battery?.let { "Заряд: $it%" },
+                            pin.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" },
+                            if (isLocationStale(pin.recordedAt)) "Это последнее известное местоположение" else null
+                        ).joinToString("\n").ifBlank { "Геопозиция" }
+                    )
             )
         }
         zones.forEach { zone ->
