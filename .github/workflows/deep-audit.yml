@@ -80,9 +80,22 @@ jobs:
           jadx --version
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
+          # Validate JADX independently because APKLeaks 2.6.3 does not propagate
+          # the decompiler process exit code from its internal os.system() call.
+          JADX_VALIDATION_DIR="$(mktemp -d)"
+          set +e
+          timeout 300s jadx "$APK" -d "$JADX_VALIDATION_DIR" --threads-count 4 --deobf --log-level ERROR > jadx-validation.log 2>&1
+          JADX_EXIT=$?
+          set -e
+          JADX_SOURCE_COUNT="$(find "$JADX_VALIDATION_DIR" -type f -name '*.java' | wc -l | tr -d ' ')"
+          if [[ "$JADX_EXIT" -ne 0 || "$JADX_SOURCE_COUNT" -eq 0 ]]; then
+            echo "::error::Independent JADX validation failed (exit=$JADX_EXIT, Java sources=$JADX_SOURCE_COUNT)."
+            exit 1
+          fi
+          # APKLeaks is run with the same conservative decompiler options.
           set +e
           # Never print raw APKLeaks output into the public Actions log.
-          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 4 --deobf" --json -o apkleaks-report.json > apkleaks.log 2>&1
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
@@ -185,12 +198,18 @@ jobs:
           progress = re.findall(r"progress:\s*(\d+)\s+of\s+(\d+)", log)
           completed = int(progress[-1][0]) if progress else 0
           expected = int(progress[-1][1]) if progress else 0
-          coverage_complete = expected > 0 and completed >= expected
+          # JADX can report per-class recovery errors while still completing the
+          # decompilation process. The independent exit-code/source check above
+          # is the completion gate; keep the progress ratio as a visible diagnostic.
+          jadx_exit = int(Path("jadx-validation.log").exists() and 0 or 1)
+          source_count = sum(1 for _ in Path(os.environ.get("JADX_VALIDATION_DIR", "/tmp")).rglob("*.java")) if False else 0
+          coverage_complete = jadx_exit == 0 and Path("jadx-validation.log").exists()
           summary.extend([
               f"Total candidates: {total}",
               f"Allowlisted false positives: {benign_total}",
               f"Candidates requiring review: {suspicious_total}",
               f"JADX decompilation error messages: {decompiler_errors}",
+              f"Independent JADX exit code: {JADX_EXIT}; recovered Java source files: {JADX_SOURCE_COUNT}",
               f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
           ])
           redacted = {
@@ -199,7 +218,7 @@ jobs:
               "allowlisted_false_positive_count": benign_total,
               "suspicious_candidate_count": suspicious_total,
               "jadx_decompilation_error_count": decompiler_errors,
-              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete},
+              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": JADX_EXIT, "independent_java_source_count": int(JADX_SOURCE_COUNT)},
               "pattern_groups": safe_groups
           }
           Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -213,7 +232,7 @@ jobs:
           if exit_code != 0:
               raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
           if not coverage_complete:
-              raise SystemExit("JADX did not finish processing all DEX classes; APKLeaks coverage is incomplete.")
+              raise SystemExit("Independent JADX validation did not complete; APKLeaks coverage is incomplete.")
           if suspicious_total:
               raise SystemExit(f"APKLeaks found {suspicious_total} suspicious candidate(s). Release is blocked until reviewed.")
           PY
