@@ -56,5 +56,4 @@ jobs:
             adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
             export MAESTRO_VERSION=2.14.0
             curl -fsSL "https://get.maestro.mobile.dev" | bash
-            export PATH="$PATH:$HOME/.maestro/bin"
-            maestro test .maestro/flows/auth-screen.yaml
+            "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml
