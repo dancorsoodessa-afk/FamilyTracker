@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: deep-audit-${{ github.repository }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
