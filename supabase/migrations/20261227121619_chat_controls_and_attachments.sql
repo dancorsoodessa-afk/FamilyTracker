@@ -15,7 +15,7 @@ alter table public.device_messages
   add column if not exists attachment_size bigint;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('family-chat-attachments','family-chat-attachments',false,104857600,null)
+values ('family-chat-attachments','family-chat-attachments',false,52428800,null)
 on conflict (id) do update set public=false,file_size_limit=104857600,allowed_mime_types=null;
 
 drop policy if exists family_chat_attachments_read on storage.objects;
