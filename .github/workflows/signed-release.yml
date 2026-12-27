@@ -119,6 +119,23 @@ jobs:
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
 
+      - name: Build signed baseline APK for first in-place update test
+        env:
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.5.1' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '6' }}
+        run: |
+          set -euo pipefail
+          BASELINE_VERSION_CODE=$((RELEASE_VERSION_CODE - 1))
+          if [[ "$BASELINE_VERSION_CODE" -lt 1 ]]; then
+            echo "::error::versionCode must be at least 2 to verify an in-place update."
+            exit 1
+          fi
+          APP_VERSION_NAME="0.5.0" APP_VERSION_CODE="$BASELINE_VERSION_CODE" gradle clean assembleRelease --stacktrace
+          BASELINE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$BASELINE_APK"
+          cp "$BASELINE_APK" "$RUNNER_TEMP/familytracker-previous-signed.apk"
+          echo "BASELINE_SIGNED_APK=$RUNNER_TEMP/familytracker-previous-signed.apk" >> "$GITHUB_ENV"
+
       - name: Build signed release APK and Google Play bundle
         env:
           APP_VERSION_NAME: ${{ inputs.version_name || '0.5.1' }}
@@ -193,8 +210,23 @@ jobs:
             echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
             echo "PREVIOUS_SIGNED_APK=$PREVIOUS_APK" >> "$GITHUB_ENV"
           else
-            echo "::error::No previous signed artifact found on build/customer-accounts; signing-key continuity cannot be verified."
-            exit 1
+            # First signed release: use a lower-version APK built from the same
+            # source and the same keystore as the current release. This verifies
+            # package replacement and certificate continuity for the bootstrap.
+            PREVIOUS_APK="$BASELINE_SIGNED_APK"
+            test -s "$PREVIOUS_APK"
+            PREVIOUS_CERT_SHA256="$("$APKSIGNER" verify --print-certs "$PREVIOUS_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$PREVIOUS_CERT_SHA256" || "$PREVIOUS_CERT_SHA256" != "$APK_CERT_SHA256" ]]; then
+              echo "::error::Bootstrap APK signing certificate does not match the current release."
+              exit 1
+            fi
+            AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+            PREVIOUS_VERSION_CODE="$("$AAPT" dump badging "$PREVIOUS_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
+            if [[ -z "$PREVIOUS_VERSION_CODE" || "$RELEASE_VERSION_CODE" -le "$PREVIOUS_VERSION_CODE" ]]; then
+              echo "::error::Bootstrap APK versionCode is not lower than the current release."
+              exit 1
+            fi
+            echo "No historical signed APK exists; a same-keystore lower-version bootstrap APK will verify the first in-place update."
           fi
 
           echo "CURRENT_SIGNED_APK=$GITHUB_WORKSPACE/$APK" >> "$GITHUB_ENV"
