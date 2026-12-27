@@ -33,13 +33,15 @@ class FamilyBackend(context: Context) {
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
             !prefs.getString("device_profile_key", null).isNullOrBlank()
 
-    fun automaticDeviceLabel(): String {
-        val existing = prefs.getString("device_profile_auto_label", null)
-        if (!existing.isNullOrBlank()) return existing
-        val label = "Участник " + UUID.randomUUID().toString().takeLast(4).uppercase()
-        prefs.edit().putString("device_profile_auto_label", label).apply()
-        return label
-    }
+    fun pendingDeviceProfileName(): String =
+        prefs.getString("pending_device_profile_name", null).orEmpty()
+
+    suspend fun updateDeviceProfileName(name: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
+            rpc("device_update_profile_name", deviceArgs().put("p_display_name", name.trim()))
+            prefs.edit().putString("device_profile_name", name.trim()).apply()
+        }
 
     fun consumePendingInviteCode(): String {
         val code = prefs.getString("pending_invite_code", "").orEmpty()
@@ -74,7 +76,8 @@ class FamilyBackend(context: Context) {
             if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
             prefs.edit().putString("device_profile_id", profileId)
                 .putString("device_profile_name", name.trim())
-                .putString("device_profile_auth_user_id", userId()).apply()
+                .putString("device_profile_auth_user_id", userId())
+                .remove("pending_device_profile_name").apply()
         }
 
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
@@ -104,6 +107,7 @@ class FamilyBackend(context: Context) {
                 .put("display_name", displayName)
             val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
             acceptAuth(result, if (register) displayName else null)
+            if (register) prefs.edit().putString("pending_device_profile_name", displayName.trim()).apply()
         }
 
     private fun acceptAuth(result: JSONObject, displayName: String?) {

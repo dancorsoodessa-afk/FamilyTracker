@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -43,6 +44,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
@@ -227,35 +230,40 @@ private fun FamilyApp(
 
 @Composable
 private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
+    var displayName by remember { mutableStateOf(backend.pendingDeviceProfileName()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var started by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        if (!started) {
-            started = true
-            scope.launch {
-                runCatching { backend.registerDeviceProfile(backend.automaticDeviceLabel()) }
-                    .onSuccess { onSuccess() }
-                    .onFailure { error = it.message ?: "Не удалось создать профиль этого телефона" }
-            }
-        }
-    }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircularProgressIndicator()
-            Text("Подключаем этот телефон к семье…", color = MaterialTheme.colorScheme.primary)
-            if (error != null) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                Button(onClick = {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Как вас называть в семье?", style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = displayName,
+            onValueChange = { displayName = it.take(80) },
+            label = { Text("Ваше имя") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(12.dp))
+        Button(
+            enabled = !busy && InputValidation.isDisplayNameValid(displayName),
+            onClick = {
+                scope.launch {
+                    busy = true
                     error = null
-                    scope.launch {
-                        runCatching { backend.registerDeviceProfile(backend.automaticDeviceLabel()) }
-                            .onSuccess { onSuccess() }
-                            .onFailure { error = it.message ?: "Не удалось создать профиль этого телефона" }
-                    }
-                }) { Text("Повторить") }
-            }
-        }
+                    runCatching { backend.registerDeviceProfile(displayName) }
+                        .onSuccess { onSuccess() }
+                        .onFailure { error = it.message ?: "Не удалось сохранить имя участника" }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Сохраняем…" else "Продолжить") }
     }
 }
 
@@ -354,6 +362,7 @@ private fun FamilyHome(
                 }
                 .onFailure {
                     error = it.message ?: "Не удалось принять приглашение"
+                    joinCode = ""
                 }
         }
     }
@@ -718,9 +727,26 @@ private fun FamilyScreen(
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var familyMembers by remember { mutableStateOf(JSONArray()) }
+    var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
+    var manualInviteCode by remember { mutableStateOf("") }
+    var nameBusy by remember { mutableStateOf(false) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents
+        if (!scanned.isNullOrBlank()) {
+            val fromLink = runCatching { Uri.parse(scanned).getQueryParameter("code") }.getOrNull()
+            val code = (fromLink ?: scanned.trim()).uppercase()
+            if (code.matches(Regex("[A-F0-9]{12}"))) onJoinCode(code)
+            else onError("QR-код не содержит действительного приглашения в семью")
+        }
+    }
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { familyMembers = backend.loadFamilyMembers() }
-            .onFailure { onError(it.message ?: "Не удалось загрузить участников") }
+        if (familyId != null) {
+            while (true) {
+                runCatching { familyMembers = backend.loadFamilyMembers() }
+                    .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                delay(10_000)
+            }
+        }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -729,6 +755,25 @@ private fun FamilyScreen(
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            OutlinedButton(enabled = !busy, onClick = {
+                qrScanner.launch(
+                    ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        .setPrompt("Наведите камеру на QR-код приглашения")
+                        .setBeepEnabled(false).setOrientationLocked(false)
+                )
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-код") }
+            OutlinedTextField(
+                value = manualInviteCode,
+                onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
+                label = { Text("Код приглашения") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = !busy && manualInviteCode.length == 12,
+                onClick = { onJoinCode(manualInviteCode); manualInviteCode = "" },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Вступить в семью") }
             Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         } else {
             Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -737,7 +782,7 @@ private fun FamilyScreen(
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
             if (inviteCode.isNotBlank()) {
-                val inviteLink = "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
+                val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
                 Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
@@ -757,6 +802,28 @@ private fun FamilyScreen(
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
+            Text("Моё имя в семье", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = myDisplayName,
+                onValueChange = { myDisplayName = it.take(80) },
+                label = { Text("Отображаемое имя") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = !nameBusy && InputValidation.isDisplayNameValid(myDisplayName),
+                onClick = {
+                    scope.launch {
+                        nameBusy = true
+                        runCatching { backend.updateDeviceProfileName(myDisplayName) }
+                            .onFailure { onError(it.message ?: "Не удалось изменить имя") }
+                        nameBusy = false
+                        runCatching { familyMembers = backend.loadFamilyMembers() }
+                            .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
             Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
