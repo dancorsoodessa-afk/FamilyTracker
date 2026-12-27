@@ -50,6 +50,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -185,6 +187,15 @@ class MainActivity : ComponentActivity() {
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         setContent {
+            SideEffect {
+                val systemBarColor = (if (darkTheme) FamilyDesign.DarkBackground else FamilyDesign.LightBackground).toArgb()
+                window.statusBarColor = systemBarColor
+                window.navigationBarColor = systemBarColor
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
                     primary = FamilyDesign.DarkPrimary,
