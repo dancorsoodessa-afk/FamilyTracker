@@ -16,39 +16,52 @@ alter table public.device_messages
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values ('family-chat-attachments','family-chat-attachments',false,52428800,null)
-on conflict (id) do update set public=false,file_size_limit=104857600,allowed_mime_types=null;
+on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mime_types=null;
+
+create or replace function private.can_access_chat_attachment(p_name text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path=pg_catalog,public,auth,private,storage
+as $$
+declare
+  v_parts text[];
+  v_family uuid;
+  v_conversation uuid;
+begin
+  if auth.uid() is null or p_name is null then return false; end if;
+  v_parts := storage.foldername(p_name);
+  if coalesce(array_length(v_parts,1),0) < 2 then return false; end if;
+  begin
+    v_family := v_parts[1]::uuid;
+    v_conversation := v_parts[2]::uuid;
+  exception when others then
+    return false;
+  end;
+  return exists (
+    select 1
+    from public.conversations c
+    join public.device_conversation_members cm on cm.conversation_id=c.id
+    join public.device_profiles dp on dp.id=cm.profile_id
+    where c.id=v_conversation
+      and c.family_id=v_family
+      and dp.auth_user_id=auth.uid()
+  );
+end;
+$$;
+revoke all on function private.can_access_chat_attachment(text) from public,anon;
+grant execute on function private.can_access_chat_attachment(text) to authenticated;
 
 drop policy if exists family_chat_attachments_read on storage.objects;
 create policy family_chat_attachments_read on storage.objects
 for select to authenticated
-using (
-  bucket_id='family-chat-attachments'
-  and exists (
-    select 1
-    from public.conversations c
-    join public.device_conversation_members cm on cm.conversation_id=c.id
-    join public.device_profiles dp on dp.id=cm.profile_id
-    where c.id=(storage.foldername(name))[2]::uuid
-      and c.family_id=(storage.foldername(name))[1]::uuid
-      and dp.auth_user_id=auth.uid()
-  )
-);
+using (bucket_id='family-chat-attachments' and private.can_access_chat_attachment(name));
 
 drop policy if exists family_chat_attachments_insert on storage.objects;
 create policy family_chat_attachments_insert on storage.objects
 for insert to authenticated
-with check (
-  bucket_id='family-chat-attachments'
-  and exists (
-    select 1
-    from public.conversations c
-    join public.device_conversation_members cm on cm.conversation_id=c.id
-    join public.device_profiles dp on dp.id=cm.profile_id
-    where c.id=(storage.foldername(name))[2]::uuid
-      and c.family_id=(storage.foldername(name))[1]::uuid
-      and dp.auth_user_id=auth.uid()
-  )
-);
+with check (bucket_id='family-chat-attachments' and private.can_access_chat_attachment(name));
 
 create or replace function private.device_clear_conversation(
   p_profile_id uuid,p_device_key text,p_conversation_id uuid
@@ -87,7 +100,7 @@ begin
   where c.id=p_conversation_id;
   if v_family is null then raise exception 'Нет доступа к этому чату'; end if;
   v_name:=left(trim(coalesce(p_file_name,'')),255);
-  if v_name='' or p_size<1 or p_size>104857600 then raise exception 'Недопустимый размер или имя файла'; end if;
+  if v_name='' or p_size<1 or p_size>52428800 then raise exception 'Недопустимый размер или имя файла'; end if;
   if p_path !~ ('^'||v_family::text||'/'||p_conversation_id::text||'/[A-Fa-f0-9-]{36}$') then
     raise exception 'Недопустимый путь вложения';
   end if;
