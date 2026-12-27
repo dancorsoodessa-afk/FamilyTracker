@@ -65,27 +65,39 @@ jobs:
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: APK binary endpoint and secret scan (APKLeaks)
+        shell: bash
         run: |
+          set -euo pipefail
           python3 -m pip install --user "apkleaks==2.6.3"
-          JADX_URL="https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip"
-          curl -fsSL "$JADX_URL" -o /tmp/jadx.zip
-          echo "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  /tmp/jadx.zip" | sha256sum --check -
-          sudo mkdir -p /opt/jadx
-          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
-          export PATH="$HOME/.local/bin:/opt/jadx/bin:$PATH"
-          test -x /opt/jadx/bin/jadx
-          apkleaks -f app/build/outputs/apk/release/app-release-unsigned.apk --args="--log-level ERROR" --json -o apkleaks-report.json 2>&1 | tee apkleaks.log
+          # Build the pinned JADX source tag instead of downloading release assets.
+          # GitHub release asset downloads return HTTP 403 in this runner network.
+          git clone --depth 1 --branch v1.5.7 https://github.com/skylot/jadx.git /tmp/jadx-src
+          (cd /tmp/jadx-src && ./gradlew dist --no-daemon --stacktrace)
+          export PATH="$HOME/.local/bin:/tmp/jadx-src/build/jadx/bin:$PATH"
+          command -v jadx
+          jadx --version
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$APK"
+          set +e
+          apkleaks -f "$APK" --args="--log-level ERROR" --json -o apkleaks-report.json 2>&1 | tee apkleaks.log
+          APKLEAKS_EXIT=${PIPESTATUS[0]}
+          set -e
           test -s apkleaks-report.json
           python3 - <<'PY'
           import json
           from pathlib import Path
           report = json.loads(Path("apkleaks-report.json").read_text())
-          groups = report.get("results")
-          if not isinstance(groups, list):
-              raise SystemExit("APKLeaks report has no results array")
-          total = sum(len(item.get("matches", [])) for item in groups)
+          if not isinstance(report, dict) or not isinstance(report.get("results"), list):
+              raise SystemExit("APKLeaks report is missing a valid results array")
+          groups = report["results"]
+          total = sum(len(item.get("matches", [])) for item in groups if isinstance(item, dict))
           print(f"APKLeaks report validated: {len(groups)} pattern groups, {total} candidate matches")
           PY
+          echo "APKLeaks exit code: $APKLEAKS_EXIT"
+          if [ "$APKLEAKS_EXIT" -ne 0 ]; then
+            echo "::error::APKLeaks failed after report generation; inspect apkleaks.log"
+            exit "$APKLEAKS_EXIT"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
