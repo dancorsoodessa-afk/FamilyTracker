@@ -79,18 +79,32 @@ jobs:
           jadx --version
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
+          # Validate JADX independently: APKLeaks 2.6.3 does not propagate the
+          # exit code from its internal decompiler process.
+          JADX_VALIDATION_DIR="$(mktemp -d)"
+          set +e
+          timeout 300s jadx "$APK" -d "$JADX_VALIDATION_DIR" --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code --log-level ERROR > jadx-validation.log 2>&1
+          JADX_EXIT=$?
+          set -e
+          JADX_SOURCE_COUNT="$(find "$JADX_VALIDATION_DIR" -type f -name '*.java' | wc -l | tr -d ' ')"
+          if [[ "$JADX_EXIT" -ne 0 || "$JADX_SOURCE_COUNT" -eq 0 ]]; then
+            echo "::error::Independent JADX validation failed (exit=$JADX_EXIT, Java sources=$JADX_SOURCE_COUNT)."
+            exit 1
+          fi
           set +e
           # Never print raw APKLeaks output into the public Actions log.
           apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code" --json -o apkleaks-report.json > apkleaks.log 2>&1
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
-          python3 - "$APKLEAKS_EXIT" <<'PY'
+          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
           import json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
           exit_code = int(sys.argv[1])
+          jadx_exit = int(sys.argv[2])
+          source_count = int(sys.argv[3])
           raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
           groups = raw.get("results") if isinstance(raw, dict) else None
           if not isinstance(groups, list):
@@ -181,15 +195,19 @@ jobs:
 
           log = Path("apkleaks.log").read_text(encoding="utf-8", errors="replace")
           decompiler_errors = len(re.findall(r"ERROR -", log))
+          independent_jadx_log = Path("jadx-validation.log").read_text(encoding="utf-8", errors="replace")
+          independent_jadx_errors = len(re.findall(r"ERROR -", independent_jadx_log))
           progress = re.findall(r"progress:\s*(\d+)\s+of\s+(\d+)", log)
           completed = int(progress[-1][0]) if progress else 0
           expected = int(progress[-1][1]) if progress else 0
-          coverage_complete = expected > 0 and completed >= expected
+          coverage_complete = expected > 0 and completed >= expected and jadx_exit == 0 and source_count > 0
           summary.extend([
               f"Total candidates: {total}",
               f"Allowlisted false positives: {benign_total}",
               f"Candidates requiring review: {suspicious_total}",
-              f"JADX decompilation error messages: {decompiler_errors}",
+              f"APKLeaks JADX error messages: {decompiler_errors}",
+              f"Independent JADX error messages: {independent_jadx_errors}",
+              f"Independent JADX exit code: {jadx_exit}; recovered Java source files: {source_count}",
               f"Decompilation progress: {completed}/{expected}" if expected else "Decompilation progress: unavailable"
           ])
           redacted = {
@@ -198,7 +216,8 @@ jobs:
               "allowlisted_false_positive_count": benign_total,
               "suspicious_candidate_count": suspicious_total,
               "jadx_decompilation_error_count": decompiler_errors,
-              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete},
+              "independent_jadx_error_count": independent_jadx_errors,
+              "decompilation_progress": {"completed": completed, "expected": expected, "complete": coverage_complete, "independent_jadx_exit_code": jadx_exit, "independent_java_source_count": source_count},
               "pattern_groups": safe_groups
           }
           Path("apkleaks-report.redacted.json").write_text(json.dumps(redacted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -208,7 +227,7 @@ jobs:
               encoding="utf-8"
           )
           print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
-          print(f"JADX: {decompiler_errors} error messages; progress {completed}/{expected}.")
+          print(f"APKLeaks JADX: {decompiler_errors} error messages; independent JADX: exit {jadx_exit}, {source_count} Java files, {independent_jadx_errors} error messages; APKLeaks progress {completed}/{expected}.")
           if exit_code != 0:
               raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
           if not coverage_complete:
