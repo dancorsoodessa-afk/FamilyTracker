@@ -97,7 +97,7 @@ jobs:
 
           safe_fields = {
               "file", "file_path", "path", "line", "line_number", "column",
-              "pattern", "title", "type", "description", "start", "end",
+              "pattern", "type", "start", "end",
               "line_start", "line_end"
           }
           safe_groups = []
