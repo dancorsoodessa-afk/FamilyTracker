@@ -943,6 +943,7 @@ private fun FamilyScreen(
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var familyMembers by remember { mutableStateOf(JSONArray()) }
+    var familyLocations by remember { mutableStateOf(JSONArray()) }
     var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
     var manualInviteCode by remember { mutableStateOf("") }
     var nameBusy by remember { mutableStateOf(false) }
@@ -960,8 +961,10 @@ private fun FamilyScreen(
         if (familyId != null) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    runCatching { familyMembers = backend.loadFamilyMembers() }
-                        .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    runCatching {
+                        familyMembers = backend.loadFamilyMembers()
+                        familyLocations = backend.loadFamilyLocations()
+                    }.onFailure { onError(it.message ?: "Не удалось обновить данные семьи") }
                     delay(60000)
                 }
             }
@@ -1059,8 +1062,29 @@ private fun FamilyScreen(
                         Spacer(Modifier.height(8.dp))
                         for (index in 0 until familyMembers.length()) {
                             val member = familyMembers.optJSONObject(index) ?: continue
-                            Text(member.optString("display_name", "Участник"), modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                                style = MaterialTheme.typography.bodyLarge)
+                            val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                            val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
+                                .firstOrNull { it.optString("profile_id") == profileId }
+                            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                Text(member.optString("display_name", "Участник"), style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold)
+                                val locationStatus = when {
+                                    !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
+                                    location == null -> "Местоположение пока не получено"
+                                    isLocationStale(location.optString("recorded_at")) ->
+                                        "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                    else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                }
+                                Text(locationStatus, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall)
+                                location?.let {
+                                    if (!it.isNull("battery_percent")) {
+                                        Text("Заряд: ${it.optInt("battery_percent")}% ",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                             if (index < familyMembers.length() - 1) Divider()
                         }
                     }
