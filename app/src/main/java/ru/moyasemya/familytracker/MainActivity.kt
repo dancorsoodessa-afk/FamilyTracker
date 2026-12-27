@@ -1282,7 +1282,6 @@ private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 
     }
 }
 
-@Composable
 private fun createLocationMarkerBitmap(context: Context, displayName: String): Bitmap {
     val density = context.resources.displayMetrics.density
     val scaledDensity = context.resources.displayMetrics.scaledDensity
@@ -1305,7 +1304,10 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     val labelHeight = 27f * density
     val pointerHeight = 6f * density
     val dotRadius = 6f * density
-    // Marker annotations are centered on their bitmap. Keep the dot at the bitmap center\n    // by adding transparent space below it, so the geographic coordinate stays on the dot.\n    val height = (dotCenterY * 2f).toInt()
+    val dotCenterY = labelHeight + pointerHeight + dotRadius
+    // Marker annotations are centered on their bitmap. Keep the dot at the bitmap center
+    // by adding transparent space below it, so the geographic coordinate stays on the dot.
+    val height = (dotCenterY * 2f).toInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1326,7 +1328,6 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     canvas.drawPath(pointer, backgroundPaint)
     val baseline = (labelHeight - (labelPaint.ascent() + labelPaint.descent())) / 2f
     canvas.drawText(label, (width - textWidth) / 2f, baseline, labelPaint)
-    val dotCenterY = labelHeight + pointerHeight + dotRadius
     val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(217, 130, 112)
         style = Paint.Style.FILL
@@ -1341,6 +1342,7 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     return bitmap
 }
 
+@Composable
 private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
