@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.BatteryManager
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -152,8 +153,15 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val obscuredFlags = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
+        if ((event.flags and obscuredFlags) != 0) return false
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.decorView.filterTouchesWhenObscured = true
         openUpdateDownloadIfRequested(intent)
         FamilyAppUpdateWorker.schedule(this)
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
