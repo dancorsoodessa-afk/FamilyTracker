@@ -121,7 +121,7 @@ jobs:
           JARSIGNER_STATUS=$?
           set -e
           cat "$JARSIGNER_LOG"
-          if ! grep -Eiq 'jar verified\\.' "$JARSIGNER_LOG"; then
+          if ! grep -Eiq 'jar verified\.' "$JARSIGNER_LOG"; then
             echo "::error::AAB cryptographic signature verification failed."
             exit 1
           fi
