@@ -497,15 +497,19 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             val hasLocationPermission =
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (hasLocationPermission) {
-                val fused = LocationServices.getFusedLocationProviderClient(context)
+            if (!hasLocationPermission) {
+                ownLocation = null
+                return@repeatOnLifecycle
+            }
+            val fused = LocationServices.getFusedLocationProviderClient(context)
+            while (true) {
                 try {
                     fused.lastLocation.addOnSuccessListener { cached ->
                         if (cached != null) {
                             ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
                         }
                     }
-                    fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                    fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
                         .addOnSuccessListener { location ->
                             if (location != null) {
                                 ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
@@ -514,8 +518,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 } catch (_: SecurityException) {
                     ownLocation = null
                 }
-            } else {
-                ownLocation = null
+                delay(15_000)
             }
         }
     }
@@ -543,7 +546,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             }
                     }
                 }
-                delay(60000)
+                delay(10_000)
             }
         }
     }
@@ -806,7 +809,7 @@ private fun FamilyScreen(
                 while (true) {
                     runCatching { familyMembers = backend.loadFamilyMembers() }
                         .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
-                    delay(60000)
+                    delay(15_000)
                 }
             }
         }
@@ -927,7 +930,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(45000)
+                // Short polling is the fallback until a secured Realtime channel is configured.
+                delay(3_000)
             }
         }
     }
@@ -959,7 +963,16 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
-                scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
+                scope.launch {
+                    runCatching {
+                        val id = conversationId ?: error("Чат не выбран")
+                        backend.sendMessage(id, text)
+                        val rows = backend.getMessages(id)
+                        messages = (0 until rows.length()).mapNotNull { index ->
+                            rows.optJSONObject(index)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                        }
+                    }.onFailure { onError(it.message ?: "Не отправлено") }
+                }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
