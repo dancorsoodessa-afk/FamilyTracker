@@ -131,11 +131,30 @@ jobs:
           fi
           echo "jarsigner exit code (certificate trust/timestamp warnings are non-fatal): $JARSIGNER_STATUS"
           cp "$JARSIGNER_LOG" app/build/outputs/apk/release/aab-signature-verification.log
-          AAB_CERT_SHA256="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          test -n "$APK_CERT_SHA256"
-          test -n "$AAB_CERT_SHA256"
+          # Extract the signer certificate from the AAB's PKCS#7 signature block.
+          # Avoid keytool -printcert -jarfile: Android App Bundle metadata can make
+          # JarInputStream report false inconsistencies for a correctly signed AAB.
+          AAB_SIGNATURE_ENTRY="$(unzip -Z1 "$AAB" | awk 'toupper($0) ~ /^META-INF\/[^/]+\.(RSA|DSA|EC)$/ { print; exit }')"
+          if [[ -z "$AAB_SIGNATURE_ENTRY" ]]; then
+            echo "::error::No JAR signature block found inside the AAB."
+            exit 1
+          fi
+          AAB_CERT_FILE="$RUNNER_TEMP/aab-signer.p7b"
+          unzip -p "$AAB" "$AAB_SIGNATURE_ENTRY" > "$AAB_CERT_FILE"
+          test -s "$AAB_CERT_FILE"
+          AAB_CERT_SHA256="$(keytool -printcert -file "$AAB_CERT_FILE" | awk '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ -z "$APK_CERT_SHA256" ]]; then
+            echo "::error::Could not extract the APK signing certificate SHA-256 fingerprint."
+            exit 1
+          fi
+          if [[ -z "$AAB_CERT_SHA256" ]]; then
+            echo "::error::Could not extract the AAB signing certificate SHA-256 fingerprint."
+            exit 1
+          fi
+          echo "APK signer SHA-256: $APK_CERT_SHA256"
+          echo "AAB signer SHA-256: $AAB_CERT_SHA256"
           if [[ "$APK_CERT_SHA256" != "$AAB_CERT_SHA256" ]]; then
-            echo "::error::APK and AAB were signed with different certificates"
+            echo "::error::APK and AAB were signed with different certificates."
             exit 1
           fi
           PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch build/customer-accounts --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
