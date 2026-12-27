@@ -4,7 +4,7 @@ on:
   push:
     branches: [ build/customer-accounts ]
   pull_request:
-    branches: [ offline-first-geofencing-ui, device-profiles, main ]
+    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
   workflow_dispatch:
 
 concurrency:
