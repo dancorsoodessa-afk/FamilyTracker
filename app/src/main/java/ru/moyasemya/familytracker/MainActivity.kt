@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,9 +58,6 @@ import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.style.layers.FillExtrusionLayer
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.expressions.Expression
 
 private val Cream = Color(0xFFF7F5EF)
 private val Forest = Color(0xFF315E50)
@@ -361,6 +359,8 @@ private fun FamilyHome(
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
+    var activeConversationId by remember { mutableStateOf<String?>(null) }
+    var zoneSelectionRequested by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
@@ -437,10 +437,12 @@ private fun FamilyHome(
                     if (!trackingGranted) requestLocation()
                 },
                 requestBackgroundLocation = requestBackgroundLocation,
+                startZoneSelection = zoneSelectionRequested,
+                onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
-            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
+            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
                     if (enabled && !trackingGranted) {
@@ -459,14 +461,18 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, notificationsGranted, requestNotifications, onSignOut)
+            else -> MoreScreen(
+                Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
+                requestNotifications, { activeConversationId = it }, { tab = 1 },
+                { zoneSelectionRequested = true; tab = 0 }, onSignOut
+            )
         }
     }
 }
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
@@ -484,6 +490,23 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(startZoneSelection) {
+        if (startZoneSelection) {
+            when {
+                familyId == null -> mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
+                !granted -> { enableLocation(); mapStatus = "Разрешите доступ к геопозиции." }
+                !backgroundGranted -> { requestBackgroundLocation(); mapStatus = "Для безопасных зон нужно разрешить геолокацию «Всегда»." }
+                else -> {
+                    editingZone = null
+                    zoneName = ""
+                    selectingZonePoint = true
+                    selectedZonePoint = null
+                    mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
+                }
+            }
+            onZoneSelectionHandled()
+        }
+    }
     LaunchedEffect(familyId, backgroundGranted) {
         val id = familyId ?: return@LaunchedEffect
         safeZones = localDao.zones(id)
@@ -679,15 +702,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = maxHeight * 0.50f
+        val mapHeight = maxHeight * 0.68f
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Моя семья", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Карта близких", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
             Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
                 MapLibreMap(
                     Modifier.fillMaxSize(),
@@ -706,6 +722,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 familyNotifications.forEach { notification ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
@@ -787,28 +804,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     containerColor = Coral,
                     contentColor = Color.White
                 ) { Icon(Icons.Default.Sos, contentDescription = "Отправить сигнал SOS") }
-                Spacer(Modifier.width(22.dp))
-                SmallFloatingActionButton(
-                    onClick = {
-                        if (familyId == null) {
-                            mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
-                        } else if (!granted) {
-                            enableLocation()
-                            mapStatus = "Сначала разрешите доступ к геопозиции при использовании приложения"
-                        } else if (!backgroundGranted) {
-                            requestBackgroundLocation()
-                            mapStatus = "Для безопасных зон нужно разрешить геолокацию «Всегда»."
-                        } else {
-                            editingZone = null
-                            zoneName = ""
-                            selectingZonePoint = true
-                            selectedZonePoint = null
-                            mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
-                        }
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) { Icon(Icons.Default.AddLocationAlt, contentDescription = "Добавить безопасную зону") }
+
             }
         }
     }
@@ -819,6 +815,147 @@ private fun formatChatTimestamp(value: String): String =
         java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
             .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
     }.getOrDefault(value)
+
+@Composable
+@Suppress("LongParameterList")
+private fun FamilyScreen(
+    modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
+    inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
+    sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit, error: String?, onError: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var familyMembers by remember { mutableStateOf(JSONArray()) }
+    var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
+    var manualInviteCode by remember { mutableStateOf("") }
+    var nameBusy by remember { mutableStateOf(false) }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents
+        if (!scanned.isNullOrBlank()) {
+            val fromLink = runCatching { Uri.parse(scanned).getQueryParameter("code") }.getOrNull()
+            val code = (fromLink ?: scanned.trim()).uppercase()
+            if (code.matches(Regex("[A-F0-9]{12}"))) onJoinCode(code)
+            else onError("QR-код не содержит действительного приглашения в семью")
+        }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(familyId, lifecycleOwner) {
+        if (familyId != null) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    runCatching { familyMembers = backend.loadFamilyMembers() }
+                        .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    delay(60000)
+                }
+            }
+        }
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (familyId == null) {
+            OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
+            Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
+                scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            OutlinedButton(enabled = !busy, onClick = {
+                qrScanner.launch(
+                    ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        .setPrompt("Наведите камеру на QR-код приглашения")
+                        .setBeepEnabled(false).setOrientationLocked(false)
+                )
+            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-код") }
+            OutlinedTextField(
+                value = manualInviteCode,
+                onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
+                label = { Text("Код приглашения") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = !busy && manualInviteCode.length == 12,
+                onClick = { onJoinCode(manualInviteCode); manualInviteCode = "" },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Вступить в семью") }
+            Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = {
+                scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
+            if (inviteCode.isNotBlank()) {
+                val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
+                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
+                Text(inviteLink, style = MaterialTheme.typography.bodySmall)
+                InviteQr(inviteLink)
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink")
+                    }
+                    context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
+                    Text("Вы можете выключить её в любой момент", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = sharing, onCheckedChange = onSharing)
+            }
+            Text("Моё имя в семье", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = myDisplayName,
+                onValueChange = { myDisplayName = it.take(80) },
+                label = { Text("Отображаемое имя") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = !nameBusy && InputValidation.isDisplayNameValid(myDisplayName),
+                onClick = {
+                    scope.launch {
+                        nameBusy = true
+                        runCatching { backend.updateDeviceProfileName(myDisplayName) }
+                            .onFailure { onError(it.message ?: "Не удалось изменить имя") }
+                        nameBusy = false
+                        runCatching { familyMembers = backend.loadFamilyMembers() }
+                            .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
+            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            var membersExpanded by remember { mutableStateOf(false) }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { membersExpanded = !membersExpanded }
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Участники семьи (${familyMembers.length()})", modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Icon(if (membersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (membersExpanded) "Свернуть список" else "Развернуть список")
+                    }
+                    if (membersExpanded) {
+                        Spacer(Modifier.height(8.dp))
+                        for (index in 0 until familyMembers.length()) {
+                            val member = familyMembers.optJSONObject(index) ?: continue
+                            Text(member.optString("display_name", "Участник"), modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                style = MaterialTheme.typography.bodyLarge)
+                            if (index < familyMembers.length() - 1) HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 
 @Composable
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
@@ -1101,7 +1238,6 @@ private fun MapLibreMap(
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -1127,16 +1263,6 @@ private fun MapLibreMap(
             )
         }
     }
-    LaunchedEffect(is3D, nativeMap.value) {
-        val map = nativeMap.value ?: return@LaunchedEffect
-        val current = map.cameraPosition
-        map.cameraPosition = CameraPosition.Builder()
-            .target(current.target ?: LatLng(46.4825, 30.7233))
-            .zoom(if (is3D) maxOf(current.zoom, 16.5) else 12.0)
-            .bearing(if (is3D) -15.0 else 0.0)
-            .tilt(if (is3D) 60.0 else 0.0)
-            .build()
-    }
     Box(modifier = Modifier.fillMaxSize()) {
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
@@ -1145,22 +1271,8 @@ private fun MapLibreMap(
             onCreate(null)
             getMapAsync { map ->
                 map.setStyle(OnlineMapConfig.STYLE_URL) { style ->
-                    if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
-                        val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
-                            sourceLayer = "building"
-                            minZoom = 14f
-                            setFilter(Expression.has("render_height"))
-                            setProperties(
-                                PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
-                                PropertyFactory.fillExtrusionBase(Expression.literal(0)),
-                                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
-                                PropertyFactory.fillExtrusionOpacity(0.88f)
-                            )
-                        }
-                        style.addLayer(buildings)
-                    }
                     nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(if (is3D) 16.5 else 12.0).tilt(if (is3D) 60.0 else 0.0).build()
+                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).bearing(0.0).tilt(0.0).build()
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
@@ -1168,14 +1280,6 @@ private fun MapLibreMap(
                 }
             }
         } })
-        FilledTonalButton(
-            onClick = { is3D = !is3D },
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-        ) {
-            Icon(if (is3D) Icons.Default.Map else Icons.Default.ViewInAr, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(if (is3D) "2D" else "3D")
-        }
     }
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
