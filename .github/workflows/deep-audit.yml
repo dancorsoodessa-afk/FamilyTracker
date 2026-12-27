@@ -74,14 +74,14 @@ jobs:
           git clone --depth 1 --branch v1.5.7 https://github.com/skylot/jadx.git /tmp/jadx-src
           (cd /tmp/jadx-src && ./gradlew dist --no-daemon --stacktrace)
           export PATH="$HOME/.local/bin:/tmp/jadx-src/build/jadx/bin:$PATH"
-          export JAVA_TOOL_OPTIONS="-Xmx4g -Xss8m"
+          export JAVA_TOOL_OPTIONS="-Xmx5g -Xss16m"
           command -v jadx
           jadx --version
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
           set +e
           # Never print raw APKLeaks output into the public Actions log.
-          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 2 --no-inline-anonymous --no-inline-methods --no-debug-info" --json -o apkleaks-report.json > apkleaks.log 2>&1
+          apkleaks -f "$APK" --args="--log-level ERROR --threads-count 1 --no-inline-anonymous --no-inline-methods --no-debug-info --show-bad-code" --json -o apkleaks-report.json > apkleaks.log 2>&1
           APKLEAKS_EXIT=$?
           set -e
           test -s apkleaks-report.json
