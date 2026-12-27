@@ -231,7 +231,10 @@ class FamilyBackend(context: Context) {
             .put("p_accuracy", location.accuracy.toDouble())
             .put("p_battery", battery)
             .put("p_recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
-        rpc("device_upload_location", payload)
+        val result = rpc("device_upload_location", payload)
+        check(result.optString("value").equals("true", ignoreCase = true)) {
+            "Сервер не принял геопозицию. Проверьте, включена ли передача координат для этого телефона."
+        }
     }
 
     private fun applicationBatteryLevel(): Int {
