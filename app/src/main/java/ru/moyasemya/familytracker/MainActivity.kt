@@ -73,6 +73,7 @@ private data class ChatLine(val senderName: String, val body: String)
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
+    private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
     private var darkTheme by mutableStateOf(false)
     private var pendingLocationServiceEnable = false
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -83,7 +84,9 @@ class MainActivity : ComponentActivity() {
     private val backgroundPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         backgroundLocationGranted = granted
     }
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsGranted = granted
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -115,6 +118,8 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (pendingLocationServiceEnable) {
             pendingLocationServiceEnable = false
             if (getSystemService(LocationManager::class.java).isLocationEnabled && !trackingGranted) {
@@ -135,9 +140,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openUpdateDownloadIfRequested(intent)
         FamilyAppUpdateWorker.schedule(this)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         captureInviteIntent(intent)
@@ -183,6 +188,10 @@ class MainActivity : ComponentActivity() {
                     FamilyApp(
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
+                    notificationsGranted = notificationsGranted,
+                    requestNotifications = {
+                        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
                     requestBackgroundLocation = {
                         if (Build.VERSION.SDK_INT == 29) {
                             backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
@@ -216,6 +225,8 @@ class MainActivity : ComponentActivity() {
 private fun FamilyApp(
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
+    notificationsGranted: Boolean,
+    requestNotifications: () -> Unit,
     requestBackgroundLocation: () -> Unit,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
@@ -233,7 +244,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, backgroundLocationGranted, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+        FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -336,6 +347,8 @@ private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
+    notificationsGranted: Boolean,
+    requestNotifications: () -> Unit,
     requestLocation: () -> Unit,
     requestBackgroundLocation: () -> Unit,
     startTracking: () -> Unit,
@@ -443,7 +456,7 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, onSignOut)
+            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, notificationsGranted, requestNotifications, onSignOut)
         }
     }
 }
@@ -954,7 +967,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
+private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean, requestNotifications: () -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -980,7 +993,12 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
         Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.height(20.dp))
+        Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
+            OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Разрешить уведомления") }
+        }
+        Spacer(Modifier.height(18.dp))
         Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (batteryExempt) "Ограничение батареи для приложения отключено."
