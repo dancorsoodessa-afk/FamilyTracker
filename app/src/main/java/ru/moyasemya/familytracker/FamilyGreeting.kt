@@ -4,55 +4,93 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class FamilyGreeting(context: Context) : TextToSpeech.OnInitListener {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
-    private var engine: TextToSpeech? = TextToSpeech(appContext, this)
+    private val worker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "FamilyGreetingTts").apply { isDaemon = true }
+    }
+
+    @Volatile private var engine: TextToSpeech? = null
+    @Volatile private var ready = false
+    private val stateLock = Any()
     private var pendingText: String? = null
     private var pendingVolume: Float = 0.8f
-    private var ready = false
+
+    init {
+        // Binding to Android's TTS service can stall on some emulator/API combinations.
+        // Create and configure the engine away from the Activity's main thread.
+        worker.execute {
+            runCatching { TextToSpeech(appContext, this) }
+                .onSuccess { engine = it }
+        }
+    }
 
     fun speak(text: String, volume: Float = preferences.getFloat("greeting_volume", 0.8f)) {
-        pendingText = text
-        pendingVolume = volume.coerceIn(0f, 1f)
-        if (ready) speakPending()
+        synchronized(stateLock) {
+            pendingText = text
+            pendingVolume = volume.coerceIn(0f, 1f)
+        }
+        if (ready) worker.execute { speakPending() }
     }
 
     override fun onInit(status: Int) {
-        val tts = engine ?: return
-        if (status != TextToSpeech.SUCCESS) return
-        val locale = Locale("ru", "RU")
-        val languageStatus = tts.setLanguage(locale)
-        if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
-            languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) return
+        // TextToSpeech may deliver this callback on the main looper. Keep it tiny.
+        worker.execute {
+            val tts = engine ?: return@execute
+            if (status != TextToSpeech.SUCCESS) return@execute
 
-        val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
-        val preferredVoice = russianVoices.firstOrNull {
-            it.name.contains("female", ignoreCase = true) ||
-                it.name.contains("woman", ignoreCase = true)
-        } ?: russianVoices.firstOrNull { !it.isNetworkConnectionRequired }
-            ?: russianVoices.firstOrNull()
-        if (preferredVoice != null) tts.voice = preferredVoice
-        tts.setSpeechRate(0.94f)
-        ready = true
-        speakPending()
+            val locale = Locale("ru", "RU")
+            val languageStatus = runCatching { tts.setLanguage(locale) }
+                .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+            ) return@execute
+
+            val russianVoices = runCatching { tts.voices.orEmpty() }
+                .getOrDefault(emptySet())
+                .filter { it.locale.language == "ru" }
+            val preferredVoice = russianVoices.firstOrNull {
+                it.name.contains("female", ignoreCase = true) ||
+                    it.name.contains("woman", ignoreCase = true)
+            } ?: russianVoices.firstOrNull { !it.isNetworkConnectionRequired }
+                ?: russianVoices.firstOrNull()
+            if (preferredVoice != null) runCatching { tts.voice = preferredVoice }
+            runCatching { tts.setSpeechRate(0.94f) }
+            ready = true
+            speakPending()
+        }
     }
 
     private fun speakPending() {
-        val text = pendingText ?: return
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, pendingVolume)
+        val pending = synchronized(stateLock) {
+            val text = pendingText ?: return
+            val volume = pendingVolume
+            pendingText = null
+            text to volume
         }
-        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "my-family-launch-greeting")
-        pendingText = null
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, pending.second)
+        }
+        runCatching {
+            engine?.speak(pending.first, TextToSpeech.QUEUE_FLUSH, params, "my-family-launch-greeting")
+        }
     }
 
     fun shutdown() {
-        engine?.stop()
-        engine?.shutdown()
-        engine = null
         ready = false
+        runCatching {
+            worker.execute {
+                engine?.stop()
+                engine?.shutdown()
+                engine = null
+                worker.shutdown()
+            }
+        }.onFailure {
+            engine = null
+        }
     }
 
     companion object {
