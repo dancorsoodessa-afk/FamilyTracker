@@ -45,8 +45,6 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run Android emulator and Maestro
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        env:
-          API_LEVEL: ${{ matrix.api-level }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
@@ -61,9 +59,7 @@ jobs:
             adb install app/build/outputs/apk/debug/app-debug.apk
             # Android 13+ asks for notification permission before showing the app screen.
             # Grant it explicitly in this auth-only smoke test so the system dialog cannot mask the UI.
-            if [ "$API_LEVEL" -ge 33 ]; then
-              adb shell pm grant ru.moyasemya.familytracker android.permission.POST_NOTIFICATIONS || true
-            fi
+            [ "${{ matrix.api-level }}" -lt 33 ] || adb shell pm grant ru.moyasemya.familytracker android.permission.POST_NOTIFICATIONS || true
             curl -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
             adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
             adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
