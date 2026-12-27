@@ -31,7 +31,7 @@ class LocationForegroundService : Service() {
             lastUploadedAt = now
             scope.launch {
                 runCatching { FamilyBackend(this@LocationForegroundService).uploadLocation(location) }
-                    .onFailure { Log.e("FamilyLocation", "Не удалось отправить координаты на сервер", it) }
+                    .onFailure { Log.w("FamilyLocation", "Не удалось отправить геопозицию (${it.javaClass.simpleName})") }
             }
         }
     }
