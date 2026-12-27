@@ -454,6 +454,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
+    var offlineMapBusy by remember { mutableStateOf(false) }
+    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
@@ -473,7 +475,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(granted, lifecycleOwner) {
         if (!granted) {
             ownLocation = null
@@ -666,6 +667,29 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
             )
+        }
+        Button(
+            enabled = !offlineMapBusy,
+            onClick = {
+                scope.launch {
+                    offlineMapBusy = true
+                    offlineMapStatus = "Подготовка карты Одессы…"
+                    runCatching {
+                        OfflineMapManager.downloadOdesa(context) { progress ->
+                            scope.launch { offlineMapStatus = progress }
+                        }
+                    }.onSuccess {
+                        offlineMapStatus = "Карта Одессы сохранена на этом телефоне."
+                    }.onFailure {
+                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
+                    }
+                    offlineMapBusy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима") }
+        if (offlineMapStatus != null) {
+            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(
             onClick = {
@@ -931,7 +955,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 
 @Composable
 private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(20.dp)) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryExempt = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
@@ -942,6 +979,30 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
+        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            if (batteryExempt) "Ограничение батареи для приложения отключено."
+            else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (!batteryExempt) {
+            OutlinedButton(
+                onClick = {
+                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                    runCatching { context.startActivity(request) }
+                        .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Разрешить работу без ограничений батареи") }
+        }
+        Text(
+            "На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
@@ -1000,6 +1061,16 @@ private fun MapLibreMap(
             )
         }
     }
+    LaunchedEffect(is3D, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val current = map.cameraPosition
+        map.cameraPosition = CameraPosition.Builder()
+            .target(current.target ?: LatLng(46.4825, 30.7233))
+            .zoom(if (is3D) maxOf(current.zoom, 16.5) else 12.0)
+            .bearing(if (is3D) -15.0 else 0.0)
+            .tilt(if (is3D) 60.0 else 0.0)
+            .build()
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
@@ -1007,9 +1078,23 @@ private fun MapLibreMap(
             mapView.value = this
             onCreate(null)
             getMapAsync { map ->
-                map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                    if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
+                        val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
+                            sourceLayer = "building"
+                            minZoom = 14f
+                            setFilter(Expression.has("render_height"))
+                            setProperties(
+                                PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
+                                PropertyFactory.fillExtrusionBase(Expression.literal(0)),
+                                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
+                                PropertyFactory.fillExtrusionOpacity(0.88f)
+                            )
+                        }
+                        style.addLayer(buildings)
+                    }
                     nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).build()
+                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(if (is3D) 16.5 else 12.0).tilt(if (is3D) 60.0 else 0.0).build()
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
