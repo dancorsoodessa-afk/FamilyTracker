@@ -10,6 +10,7 @@ import java.net.URL
 import java.util.UUID
 import android.util.Base64
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -221,7 +222,7 @@ class FamilyBackend(context: Context) {
                     refreshSessionIfNeeded()
                     val token = accessToken() ?: error("Нет входа в аккаунт")
                     val deleteBody = RequestBody.create(
-                        MediaType.parse("application/json"),
+                        "application/json".toMediaType(),
                         JSONObject().put("prefixes", JSONArray(batch)).toString()
                     )
                     val deleteRequest = Request.Builder()
@@ -299,7 +300,7 @@ class FamilyBackend(context: Context) {
                             .header("Upload-Offset", offset.toString())
                             .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
                             .header("Authorization", "Bearer $token")
-                            .patch(RequestBody.create(MediaType.parse("application/offset+octet-stream"), chunk))
+                            .patch(RequestBody.create("application/offset+octet-stream".toMediaType(), chunk))
                             .build()
                         client.newCall(patch).execute().use { response ->
                             if (response.code != 204) error("Ошибка передачи файла: HTTP ${response.code}")
