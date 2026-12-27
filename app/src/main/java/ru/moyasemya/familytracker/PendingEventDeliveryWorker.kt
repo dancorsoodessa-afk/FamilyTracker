@@ -23,8 +23,16 @@ class PendingEventDeliveryWorker(
         }
         val pending = dao.pendingEvents()
         for (event in pending) {
+            if (!backend.isSharingEnabled()) {
+                dao.cancelPendingEvents()
+                return@withContext Result.success()
+            }
             try {
-                backend.sendPendingGeofenceEvent(event)
+                val delivered = backend.sendPendingGeofenceEvent(event)
+                if (!delivered) {
+                    dao.cancelPendingEvents()
+                    return@withContext Result.success()
+                }
                 dao.updateEvent(event.copy(deliveryState = "SENT", lastError = null))
             } catch (error: Exception) {
                 dao.updateEvent(event.copy(
