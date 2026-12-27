@@ -51,6 +51,9 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
+            curl -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
+            adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
+            adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
             curl -fsSL "https://get.maestro.mobile.dev" | bash
             export PATH="$PATH:$HOME/.maestro/bin"
             maestro test .maestro/flows/auth-screen.yaml
