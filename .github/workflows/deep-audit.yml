@@ -63,7 +63,6 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: APK binary endpoint and secret scan (APKLeaks)
-        if: always()
         run: |
           python3 -m pip install --user apkleaks
           export PATH="$HOME/.local/bin:$PATH"
@@ -72,7 +71,9 @@ jobs:
         if: always()
         with:
           name: familytracker-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            apkleaks-report.json
           if-no-files-found: ignore
 
   static-security:
