@@ -67,12 +67,12 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 
-private val Cream = Color(0xFFF7F5EF)
-private val Forest = Color(0xFF315E50)
-private val Mint = Color(0xFFE2EEE7)
-private val Ink = Color(0xFF26352F)
-private val Muted = Color(0xFF7D8982)
-private val Coral = Color(0xFFD98270)
+private val Cream = FamilyDesign.LightBackground
+private val Forest = FamilyDesign.LightPrimary
+private val Mint = FamilyDesign.LightSurfaceVariant
+private val Ink = FamilyDesign.LightOnBackground
+private val Muted = FamilyDesign.LightOnSurfaceVariant
+private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
@@ -187,30 +187,60 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = if (darkTheme) darkColorScheme(
-                    primary = Color(0xFF9CCDB8),
-                    onPrimary = Color(0xFF17372D),
-                    background = Color(0xFF101714),
-                    surface = Color(0xFF19231E),
-                    onBackground = Color(0xFFE2EEE7),
-                    onSurface = Color(0xFFE2EEE7),
-                    secondary = Color(0xFFFFB59F),
-                    surfaceVariant = Color(0xFF293A32),
-                    onSurfaceVariant = Color(0xFFB4C7BC)
+                    primary = FamilyDesign.DarkPrimary,
+                    onPrimary = FamilyDesign.DarkOnPrimary,
+                    primaryContainer = FamilyDesign.DarkPrimaryContainer,
+                    onPrimaryContainer = FamilyDesign.DarkOnPrimaryContainer,
+                    secondary = FamilyDesign.DarkSecondary,
+                    onSecondary = FamilyDesign.DarkOnSecondary,
+                    secondaryContainer = FamilyDesign.DarkSecondaryContainer,
+                    onSecondaryContainer = FamilyDesign.DarkOnSecondaryContainer,
+                    tertiary = FamilyDesign.DarkTertiary,
+                    onTertiary = FamilyDesign.DarkOnTertiary,
+                    tertiaryContainer = FamilyDesign.DarkTertiaryContainer,
+                    onTertiaryContainer = FamilyDesign.DarkOnTertiaryContainer,
+                    error = FamilyDesign.DarkError,
+                    onError = FamilyDesign.DarkOnError,
+                    errorContainer = FamilyDesign.DarkErrorContainer,
+                    onErrorContainer = FamilyDesign.DarkOnErrorContainer,
+                    background = FamilyDesign.DarkBackground,
+                    onBackground = FamilyDesign.DarkOnBackground,
+                    surface = FamilyDesign.DarkSurface,
+                    onSurface = FamilyDesign.DarkOnSurface,
+                    surfaceVariant = FamilyDesign.DarkSurfaceVariant,
+                    onSurfaceVariant = FamilyDesign.DarkOnSurfaceVariant,
+                    outline = FamilyDesign.DarkOutline,
+                    outlineVariant = FamilyDesign.DarkOutlineVariant
                 ) else lightColorScheme(
-                    primary = Forest,
-                    onPrimary = Color.White,
-                    background = Cream,
-                    surface = Color.White,
-                    onBackground = Ink,
-                    onSurface = Ink,
-                    secondary = Coral,
-                    surfaceVariant = Mint,
-                    onSurfaceVariant = Muted
+                    primary = FamilyDesign.LightPrimary,
+                    onPrimary = FamilyDesign.LightOnPrimary,
+                    primaryContainer = FamilyDesign.LightPrimaryContainer,
+                    onPrimaryContainer = FamilyDesign.LightOnPrimaryContainer,
+                    secondary = FamilyDesign.LightSecondary,
+                    onSecondary = FamilyDesign.LightOnSecondary,
+                    secondaryContainer = FamilyDesign.LightSecondaryContainer,
+                    onSecondaryContainer = FamilyDesign.LightOnSecondaryContainer,
+                    tertiary = FamilyDesign.LightTertiary,
+                    onTertiary = FamilyDesign.LightOnTertiary,
+                    tertiaryContainer = FamilyDesign.LightTertiaryContainer,
+                    onTertiaryContainer = FamilyDesign.LightOnTertiaryContainer,
+                    error = FamilyDesign.LightError,
+                    onError = FamilyDesign.LightOnError,
+                    errorContainer = FamilyDesign.LightErrorContainer,
+                    onErrorContainer = FamilyDesign.LightOnErrorContainer,
+                    background = FamilyDesign.LightBackground,
+                    onBackground = FamilyDesign.LightOnBackground,
+                    surface = FamilyDesign.LightSurface,
+                    onSurface = FamilyDesign.LightOnSurface,
+                    surfaceVariant = FamilyDesign.LightSurfaceVariant,
+                    onSurfaceVariant = FamilyDesign.LightOnSurfaceVariant,
+                    outline = FamilyDesign.LightOutline,
+                    outlineVariant = FamilyDesign.LightOutlineVariant
                 ),
                 shapes = Shapes(
-                    small = RoundedCornerShape(12.dp),
-                    medium = RoundedCornerShape(18.dp),
-                    large = RoundedCornerShape(26.dp)
+                    small = RoundedCornerShape(FamilyDesign.ControlRadiusDp.dp),
+                    medium = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp),
+                    large = RoundedCornerShape(FamilyDesign.SheetRadiusDp.dp)
                 )
             ) {
                 CompositionLocalProvider(
@@ -487,9 +517,9 @@ private fun FamilyHome(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чаты") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ещё") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Профиль") })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text("Маршрут") })
             }
         }
@@ -547,7 +577,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
-    var zoneRadius by remember { mutableFloatStateOf(150f) }
+    var zoneRadius by remember { mutableFloatStateOf(FamilyDesign.DefaultSafeZoneRadiusMeters) }
     var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
     var editingZone by remember { mutableStateOf<SafeZoneEntity?>(null) }
     var zoneToDelete by remember { mutableStateOf<SafeZoneEntity?>(null) }
@@ -1124,28 +1154,42 @@ private fun FamilyScreen(
                             val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
                             val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == profileId }
-                            Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-                                Text(member.optString("display_name", "Участник"), style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold)
-                                val locationStatus = when {
-                                    !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
-                                    location == null -> "Местоположение пока не получено"
-                                    location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
-                                    isLocationStale(location.optString("recorded_at")) ->
-                                        "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                    else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                }
-                                Text(locationStatus, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall)
-                                location?.let {
-                                    if (!it.isNull("battery_percent")) {
-                                        Text("Заряд: ${it.optInt("battery_percent")}% ",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelSmall)
+                            val locationStatus = when {
+                                !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
+                                location == null -> "Местоположение пока не получено"
+                                location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
+                                isLocationStale(location.optString("recorded_at")) ->
+                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                            }
+                            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(member.optString("display_name", "Участник"), style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold)
+                                        Text(locationStatus, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall)
+                                        location?.let {
+                                            if (!it.isNull("battery_percent")) {
+                                                Text("Заряд: ${it.optInt("battery_percent")}%",
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                    Icon(
+                                        if (member.optBoolean("sharing_enabled", false)) Icons.Default.LocationOn else Icons.Default.LocationOff,
+                                        contentDescription = null,
+                                        tint = if (member.optBoolean("sharing_enabled", false)) FamilyDesign.Success
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
-                            if (index < familyMembers.length() - 1) Divider()
                         }
                     }
                 }
@@ -1167,6 +1211,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val id = conversationId
         if (uri != null && id != null) {
@@ -1263,27 +1308,45 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages, key = { it.id }) { message ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                        if (message.attachmentPath != null && message.attachmentName != null) {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        val file = backend.downloadChatAttachment(message.attachmentPath, message.attachmentName)
-                                        val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                                        val open = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, message.attachmentMime ?: "*/*")
-                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        context.startActivity(Intent.createChooser(open, "Открыть вложение"))
-                                    }.onFailure { onError(it.message ?: "Не удалось открыть вложение") }
+                val isMine = message.senderName == ownDisplayName
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                ) {
+                    Card(
+                        Modifier.widthIn(max = 320.dp).padding(vertical = 4.dp),
+                        shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                message.senderName,
+                                color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            if (message.attachmentPath != null && message.attachmentName != null) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            val file = backend.downloadChatAttachment(message.attachmentPath, message.attachmentName)
+                                            val contentUri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                            val open = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, message.attachmentMime ?: "*/*")
+                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            context.startActivity(Intent.createChooser(open, "Открыть вложение"))
+                                        }.onFailure { onError(it.message ?: "Не удалось открыть вложение") }
+                                    }
+                                }) {
+                                    Icon(Icons.Default.AttachFile, contentDescription = null)
+                                    Text(message.attachmentName)
                                 }
-                            }) {
-                                Icon(Icons.Default.AttachFile, contentDescription = null)
-                                Text(message.attachmentName)
+                            } else {
+                                Text(message.body, color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                             }
-                        } else {
-                            Text(message.body)
                         }
                     }
                 }
@@ -1372,8 +1435,24 @@ private fun MoreScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().padding(FamilyDesign.PageMarginDp.dp).verticalScroll(rememberScrollState())) {
+        Text("Профиль", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(14.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(backend.deviceProfileName().orEmpty().ifBlank { "Участник семьи" },
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Профиль этого телефона", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Text("Настройки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
