@@ -40,6 +40,10 @@ require("arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.A
         "Foreground location request must ask only for foreground permissions.")
 require("backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)" in main,
         "Background location permission must be requested separately for geofencing.")
+require("fun deviceProfileId(): String?" in Path("app/src/main/java/ru/moyasemya/familytracker/FamilyBackend.kt").read_text(),
+        "Map must have access to the current device profile ID.")
+require('row.optString("profile_id") == ownProfileId' in main,
+        "Family map must filter the current device by stable profile ID to avoid a duplicate self marker.")
 
 require('android:allowBackup="false"' in manifest,
         "Android backup must remain disabled for location and family data.")
