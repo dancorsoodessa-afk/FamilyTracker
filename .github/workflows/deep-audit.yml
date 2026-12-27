@@ -52,13 +52,22 @@ jobs:
           path: |
             detekt-report.html
             detekt-report.sarif
+            apkleaks-report.json
           if-no-files-found: ignore
       - name: Android lint
         run: gradle :app:lintDebug --no-daemon --stacktrace
+      - name: Android battery and privacy regression gate
+        run: python3 scripts/android-performance-gate.py
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: APK binary endpoint and secret scan (APKLeaks)
+        if: always()
+        run: |
+          python3 -m pip install --user apkleaks
+          export PATH="$HOME/.local/bin:$PATH"
+          apkleaks -f app/build/outputs/apk/debug/app-debug.apk --json -o apkleaks-report.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
