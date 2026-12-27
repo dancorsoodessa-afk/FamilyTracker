@@ -534,7 +534,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
                         }
                     }
-                    fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                    fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
                         .addOnSuccessListener { location ->
                             if (location != null) {
                                 ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
@@ -543,7 +543,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 } catch (_: SecurityException) {
                     ownLocation = null
                 }
-                delay(15_000)
+                delay(60000)
             }
         }
     }
@@ -582,7 +582,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             }
                     }
                 }
-                delay(10_000)
+                delay(60000)
             }
         }
     }
@@ -1024,7 +1024,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(3_000)
+                delay(45000)
             }
         }
     }
