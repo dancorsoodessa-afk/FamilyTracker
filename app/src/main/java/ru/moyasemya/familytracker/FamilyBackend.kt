@@ -33,6 +33,17 @@ class FamilyBackend(context: Context) {
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
+    fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
+
+    fun reconcileSharingConsent(remoteEnabled: Boolean): Boolean {
+        val hasLocalDecision = prefs.contains("sharing_enabled")
+        val localDecision = if (hasLocalDecision) prefs.getBoolean("sharing_enabled", false) else null
+        val effective = SharingConsentPolicy.resolve(localDecision, remoteEnabled)
+        if (!hasLocalDecision || !remoteEnabled) {
+            prefs.edit().putBoolean("sharing_enabled", effective).apply()
+        }
+        return effective
+    }
     fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
     fun deviceProfileName(): String? = if (prefs.getString("device_profile_auth_user_id", null) == userId()) prefs.getString("device_profile_name", null) else null
     fun hasDeviceProfile(): Boolean =
@@ -154,8 +165,15 @@ class FamilyBackend(context: Context) {
     }
 
     suspend fun setSharing(enabled: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!enabled) {
+            // Revoke local consent immediately, even if the network request fails.
+            prefs.edit().putBoolean("sharing_enabled", false)
+                .remove("last_latitude").remove("last_longitude").apply()
+            runCatching { GeofenceRegistration(context).register(emptyList()) }
+            runCatching { LocalFamilyDatabase.get(context).familyDao().cancelPendingEvents() }
+        }
         rpc("device_set_sharing", deviceArgs().put("p_enabled", enabled))
-        if (!enabled) prefs.edit().remove("last_latitude").remove("last_longitude").apply()
+        prefs.edit().putBoolean("sharing_enabled", enabled).apply()
     }
 
     suspend fun createInviteCode(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -434,6 +452,7 @@ class FamilyBackend(context: Context) {
     }
 
     fun uploadLocation(location: Location) {
+        if (!isSharingEnabled()) return
         if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
         prefs.edit().putString("last_latitude", location.latitude.toString())
             .putString("last_longitude", location.longitude.toString()).apply()
