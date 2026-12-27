@@ -218,8 +218,25 @@ class FamilyBackend(context: Context) {
                         ?.let { prefix + it }
                 }
                 paths.chunked(1000).forEach { batch ->
-                    request("DELETE", "/storage/v1/object/family-chat-attachments",
-                        JSONObject().put("prefixes", JSONArray(batch)))
+                    refreshSessionIfNeeded()
+                    val token = accessToken() ?: error("Нет входа в аккаунт")
+                    val deleteBody = RequestBody.create(
+                        MediaType.parse("application/json"),
+                        JSONObject().put("prefixes", JSONArray(batch)).toString()
+                    )
+                    val deleteRequest = Request.Builder()
+                        .url(SupabaseConfig.URL + "/storage/v1/object/family-chat-attachments")
+                        .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                        .header("Authorization", "Bearer $token")
+                        .delete(deleteBody)
+                        .build()
+                    OkHttpClient.Builder()
+                        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                        .build()
+                        .newCall(deleteRequest).execute().use { response ->
+                            if (!response.isSuccessful) error("Не удалось удалить вложения: HTTP ${response.code}")
+                        }
                 }
                 if (listing.length() == 0) break
                 offset = 0
