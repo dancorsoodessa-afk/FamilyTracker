@@ -548,6 +548,7 @@ private fun FamilyHome(
                         pendingEnableSharing = true
                     } else {
                         // Stop local tracking immediately on opt-out; do not wait for the server.
+                        pendingEnableSharing = false
                         sharing = false
                         stopTracking()
                         scope.launch {
