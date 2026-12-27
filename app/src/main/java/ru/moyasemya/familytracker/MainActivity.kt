@@ -471,8 +471,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
@@ -999,7 +997,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 val cleared = backend.clearChatCache()
                 cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
                     else "Временный кэш вложений пуст."
-            }) { Text("Очистить кэш") }
+            }) { Text("Очистить кэш на этом телефоне") }
             if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
