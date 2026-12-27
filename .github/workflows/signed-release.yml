@@ -130,11 +130,13 @@ jobs:
               exit 1
             fi
             echo "Previous signed APK SHA-256, signing certificate and versionCode verified (run $PREVIOUS_RUN_ID)."
+            echo "PREVIOUS_SIGNED_APK=$PREVIOUS_APK" >> "$GITHUB_ENV"
           else
             echo "::error::No previous signed artifact found on build/customer-accounts; signing-key continuity cannot be verified."
             exit 1
           fi
 
+          echo "CURRENT_SIGNED_APK=$GITHUB_WORKSPACE/$APK" >> "$GITHUB_ENV"
           printf '%s\n' "$APK_CERT_SHA256" > app/build/outputs/apk/release/signing-cert.sha256
           {
             sha256sum "$APK"
@@ -175,6 +177,49 @@ jobs:
           SIGNING_CERT_SHA256="$(cat app/build/outputs/apk/release/signing-cert.sha256)"
           printf '{"versionName":"%s","versionCode":%s,"signingCertSha256":"%s"}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" "$SIGNING_CERT_SHA256" > app/build/outputs/apk/release/version.json
 
+      - name: Verify in-place signed update on Android API 29
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install "$PREVIOUS_SIGNED_APK"
+            adb install -r "$CURRENT_SIGNED_APK"
+            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            adb logcat -c
+            adb shell monkey -p ru.moyasemya.familytracker 1
+            sleep 8
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
+
+      - name: Verify in-place signed update on Android API 35
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install "$PREVIOUS_SIGNED_APK"
+            adb install -r "$CURRENT_SIGNED_APK"
+            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            adb logcat -c
+            adb shell monkey -p ru.moyasemya.familytracker 1
+            sleep 8
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
       - name: Publish signed update to GitHub Releases
         if: inputs.publish_release
         env:
