@@ -57,6 +57,10 @@ class LocationForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!FamilyBackend(this).isSharingEnabled()) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         startForeground(4102, notification())
         val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60000L)
             .setMinUpdateIntervalMillis(60_000L)
