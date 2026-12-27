@@ -39,7 +39,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: main
           persist-credentials: false
       - name: Wait for all quality gates before publishing
         if: github.event_name == 'workflow_run' || inputs.publish_release
@@ -48,6 +48,11 @@ jobs:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
+          CHECKED_OUT_SHA="$(git rev-parse HEAD)"
+          if [[ "$CHECKED_OUT_SHA" != "$TARGET_SHA" ]]; then
+            echo "::error::Default branch moved after the audited commit; refusing to build a different revision."
+            exit 1
+          fi
           workflows=(android.yml android-ui-smoke.yml deep-audit.yml codeql.yml)
           for attempt in $(seq 1 60); do
             pending=0
