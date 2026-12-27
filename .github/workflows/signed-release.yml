@@ -260,20 +260,23 @@ jobs:
 
       - name: Verify in-place signed update on Android API 29
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        timeout-minutes: 10
         env:
           EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
         with:
           api-level: 29
           target: google_apis
           arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
             set -euo pipefail
-            adb install "$PREVIOUS_SIGNED_APK"
-            adb install -r "$CURRENT_SIGNED_APK"
-            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
-            adb logcat -c
-            adb shell monkey -p ru.moyasemya.familytracker 1
+            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            timeout 10s adb logcat -c
+            timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
             sleep 8
             if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
               adb logcat -d -s AndroidRuntime:E
@@ -282,20 +285,23 @@ jobs:
 
       - name: Verify in-place signed update on Android API 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        timeout-minutes: 10
         env:
           EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
             set -euo pipefail
-            adb install "$PREVIOUS_SIGNED_APK"
-            adb install -r "$CURRENT_SIGNED_APK"
-            adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
-            adb logcat -c
-            adb shell monkey -p ru.moyasemya.familytracker 1
+            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
+            timeout 10s adb logcat -c
+            timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
             sleep 8
             if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
               adb logcat -d -s AndroidRuntime:E
