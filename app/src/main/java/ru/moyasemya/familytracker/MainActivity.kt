@@ -2,6 +2,11 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
@@ -54,6 +59,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -531,13 +537,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 try {
                     fused.lastLocation.addOnSuccessListener { cached ->
                         if (cached != null) {
-                            ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
+                            ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", cached.latitude, cached.longitude, null)
                         }
                     }
                     fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
                         .addOnSuccessListener { location ->
                             if (location != null) {
-                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                                ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", location.latitude, location.longitude, null)
                             }
                         }
                 } catch (_: SecurityException) {
@@ -1277,6 +1283,65 @@ private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 
 }
 
 @Composable
+private fun createLocationMarkerBitmap(context: Context, displayName: String): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val scaledDensity = context.resources.displayMetrics.scaledDensity
+    val horizontalPadding = 10f * density
+    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 13f * scaledDensity
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val maxLabelWidth = 176f * density
+    val rawLabel = displayName.trim().ifBlank { "Участник" }
+    var label = rawLabel
+    while (label.isNotEmpty() && labelPaint.measureText(label) > maxLabelWidth - horizontalPadding * 2f) {
+        label = label.dropLast(1)
+    }
+    if (label != rawLabel) label = label.trimEnd() + "…"
+    val textWidth = labelPaint.measureText(label)
+    val width = (textWidth + horizontalPadding * 2f).coerceAtLeast(58f * density)
+        .coerceAtMost(maxLabelWidth).toInt()
+    val labelHeight = 27f * density
+    val pointerHeight = 6f * density
+    val dotRadius = 6f * density
+    val bottomPadding = 2f * density
+    val height = (labelHeight + pointerHeight + dotRadius * 2f + bottomPadding).toInt()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(49, 94, 80)
+        style = Paint.Style.FILL
+    }
+    val left = 0f
+    val top = 0f
+    val right = width.toFloat()
+    val bottom = labelHeight
+    canvas.drawRoundRect(left, top, right, bottom, 8f * density, 8f * density, backgroundPaint)
+    val pointer = Path().apply {
+        moveTo(width / 2f - 5f * density, bottom - 1f * density)
+        lineTo(width / 2f + 5f * density, bottom - 1f * density)
+        lineTo(width / 2f, bottom + pointerHeight)
+        close()
+    }
+    canvas.drawPath(pointer, backgroundPaint)
+    val baseline = (labelHeight - (labelPaint.ascent() + labelPaint.descent())) / 2f
+    canvas.drawText(label, (width - textWidth) / 2f, baseline, labelPaint)
+    val dotCenterY = labelHeight + pointerHeight + dotRadius
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(217, 130, 112)
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(width / 2f, dotCenterY, dotRadius, dotPaint)
+    val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density
+    }
+    canvas.drawCircle(width / 2f, dotCenterY, dotRadius, outlinePaint)
+    return bitmap
+}
+
 private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
@@ -1294,6 +1359,10 @@ private fun MapLibreMap(
             map.addMarker(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
+                    // MapLibre's default title is only shown after tapping the marker.
+                    // A bitmap icon keeps the member name permanently visible above the location dot.
+                    .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
+                    .anchor(0.5f, 1.0f)
                     .title(pin.displayName)
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
             )
