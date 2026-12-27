@@ -610,6 +610,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             when {
                 familyId == null -> mapStatus = "Сначала создайте семейную группу на вкладке «Семья»."
                 !granted -> { enableLocation(); mapStatus = "Разрешите доступ к геопозиции." }
+                !sharing -> mapStatus = "Включите передачу геопозиции на вкладке «Семья», чтобы активировать безопасные зоны."
                 !backgroundGranted -> { requestBackgroundLocation(); mapStatus = "Для безопасных зон нужно разрешить геолокацию «Всегда»." }
                 else -> {
                     editingZone = null
@@ -886,6 +887,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
                 if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (!sharing && safeZones.isNotEmpty()) {
+                    Text(
+                        "Безопасные зоны сохранены, но уведомления приостановлены до включения передачи геопозиции.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 familyNotifications.forEach { notification ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
