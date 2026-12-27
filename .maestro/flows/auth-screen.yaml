@@ -1,7 +1,7 @@
 appId: ru.moyasemya.familytracker
 ---
-- launchApp:
-    clearState: true
+# The workflow installs a fresh APK and opens the deep link before Maestro.
+# Do not clear app data here: Android 15 can force-stop the app during pm clear.
 - assertVisible: "Моя семья"
 - assertVisible: "Логин"
 - assertVisible: "Пароль"
