@@ -56,25 +56,33 @@ jobs:
           echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Build signed release APK
-        run: gradle assembleRelease --stacktrace
+      - name: Build signed release APK and Google Play bundle
+        run: gradle assembleRelease bundleRelease --stacktrace
 
-      - name: Verify APK signature
+      - name: Verify APK and App Bundle signatures
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          AAB="$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -print -quit)"
           test -n "$APK"
+          test -n "$AAB"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          sha256sum "$APK" | tee app/build/outputs/apk/release/SHA256SUMS.txt
+          jarsigner -verify "$AAB"
+          keytool -printcert -jarfile "$AAB"
+          {
+            sha256sum "$APK"
+            sha256sum "$AAB"
+          } | tee app/build/outputs/apk/release/SHA256SUMS.txt
 
-      - name: Upload signed release APK
+      - name: Upload signed APK and Google Play App Bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: FamilyTracker-release-signed
           path: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
