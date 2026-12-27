@@ -1010,8 +1010,6 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
     val scope = rememberCoroutineScope()
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
