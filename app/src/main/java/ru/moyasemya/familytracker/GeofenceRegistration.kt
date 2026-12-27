@@ -17,7 +17,8 @@ class GeofenceRegistration(private val context: Context) {
 
     suspend fun restore(familyId: String) {
         val zones = LocalFamilyDatabase.get(context).familyDao().zones(familyId)
-        if (zones.isNotEmpty()) register(zones)
+        // Always remove stale registrations too, including when the local zone list is empty.
+        register(zones)
     }
 
     suspend fun register(zones: List<SafeZoneEntity>) {
@@ -48,6 +49,8 @@ class GeofenceRegistration(private val context: Context) {
 
     private fun receiverPendingIntent(): PendingIntent {
         val intent = Intent(context, GeofenceEventReceiver::class.java)
+        // GeofencingClient must attach transition extras; MUTABLE is required here.
+        // The explicit intent targets our non-exported receiver, limiting its scope.
         return PendingIntent.getBroadcast(
             context, 7319, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
