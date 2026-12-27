@@ -52,10 +52,24 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim
           script: |
+            set -euo pipefail
+            adb logcat -c
+            # Preserve diagnostics even when installation, deep-link validation or Maestro fails.
+            trap 'status=$?; adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; exit "$status"' EXIT
             adb install app/build/outputs/apk/debug/app-debug.apk
             curl -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
             adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
             adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
             export MAESTRO_VERSION=2.14.0
             curl -fsSL "https://get.maestro.mobile.dev" | bash
-            "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml
+            "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
+      - name: Upload Android UI logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: familytracker-ui-logs-api-${{ matrix.api-level }}
+          path: |
+            ui-smoke-logcat.txt
+            ui-smoke-activities.txt
+            maestro.log
+          if-no-files-found: warn
