@@ -18,8 +18,10 @@ android {
         applicationId = "ru.moyasemya.familytracker"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 5
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.5.0"
+        buildConfigField("String", "APP_VERSION_NAME", "\\"\u0024{versionName}\\"")
+        buildConfigField("int", "APP_VERSION_CODE", versionCode.toString())
     }
 
     val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -51,7 +53,7 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 
