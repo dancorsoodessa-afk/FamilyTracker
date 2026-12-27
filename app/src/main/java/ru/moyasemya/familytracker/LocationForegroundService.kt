@@ -31,7 +31,7 @@ class LocationForegroundService : Service() {
 
             // Send after meaningful movement, or once a minute as a freshness heartbeat.
             // Failed uploads are deliberately not marked successful: the next GPS fix retries.
-            if (movedMeters < 20f && now - lastUploadedAt < 60_000L) return
+            if (movedMeters < 75f && now - lastUploadedAt < 180_000L) return
             if (!uploadInProgress.compareAndSet(false, true)) return
 
             val snapshot = android.location.Location(location)
@@ -58,10 +58,10 @@ class LocationForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(4102, notification())
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
-            .setMinUpdateIntervalMillis(10_000L)
-            .setMinUpdateDistanceMeters(0f)
-            .setMaxUpdateDelayMillis(20_000L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L)
+            .setMinUpdateIntervalMillis(60_000L)
+            .setMinUpdateDistanceMeters(50f)
+            .setMaxUpdateDelayMillis(120_000L)
             .setWaitForAccurateLocation(false)
             .build()
         try {
