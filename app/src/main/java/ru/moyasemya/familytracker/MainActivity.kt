@@ -1344,6 +1344,11 @@ private fun MoreScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var greetingEnabled by remember { mutableStateOf(familyPreferences.getBoolean("greeting_enabled", true)) }
+    var greetingVolume by remember { mutableFloatStateOf(familyPreferences.getFloat("greeting_volume", 0.8f)) }
+    val greetingPreview = remember { FamilyGreeting(context) }
+    DisposableEffect(greetingPreview) { onDispose { greetingPreview.shutdown() } }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var directProfileCode by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
@@ -1368,6 +1373,36 @@ private fun MoreScreen(
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
+        Spacer(Modifier.height(18.dp))
+        Text("Голосовое приветствие", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Проигрывать при открытии приложения", fontWeight = FontWeight.SemiBold)
+                Text("По местному времени устройства. Навигация не озвучивается.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = greetingEnabled,
+                onCheckedChange = {
+                    greetingEnabled = it
+                    familyPreferences.edit().putBoolean("greeting_enabled", it).apply()
+                }
+            )
+        }
+        Text("Громкость: ${(greetingVolume * 100).toInt()}%")
+        Slider(
+            value = greetingVolume,
+            onValueChange = {
+                greetingVolume = it
+                familyPreferences.edit().putFloat("greeting_volume", it).apply()
+            },
+            valueRange = 0f..1f
+        )
+        OutlinedButton(
+            onClick = { greetingPreview.speak(FamilyGreeting.textForCurrentTime(), greetingVolume) },
+            enabled = greetingEnabled,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Прослушать приветствие") }
         Spacer(Modifier.height(18.dp))
         Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
