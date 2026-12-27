@@ -27,11 +27,32 @@ class FamilyBackend(context: Context) {
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
+    fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
     fun deviceProfileName(): String? = if (prefs.getString("device_profile_auth_user_id", null) == userId()) prefs.getString("device_profile_name", null) else null
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
             !prefs.getString("device_profile_key", null).isNullOrBlank()
+
+    fun pendingDeviceProfileName(): String =
+        prefs.getString("pending_device_profile_name", null).orEmpty()
+
+    suspend fun updateDeviceProfileName(name: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
+            rpc("device_update_profile_name", deviceArgs().put("p_display_name", name.trim()))
+            prefs.edit().putString("device_profile_name", name.trim()).apply()
+        }
+
+    fun consumePendingInviteCode(): String {
+        val code = prefs.getString("pending_invite_code", "").orEmpty()
+        prefs.edit().remove("pending_invite_code").apply()
+        return code
+    }
+
+    fun savePendingInviteCode(code: String) {
+        if (code.isNotBlank()) prefs.edit().putString("pending_invite_code", code.trim()).apply()
+    }
 
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
@@ -56,7 +77,8 @@ class FamilyBackend(context: Context) {
             if (profileId.isBlank()) error("Сервер не вернул профиль устройства")
             prefs.edit().putString("device_profile_id", profileId)
                 .putString("device_profile_name", name.trim())
-                .putString("device_profile_auth_user_id", userId()).apply()
+                .putString("device_profile_auth_user_id", userId())
+                .remove("pending_device_profile_name").apply()
         }
 
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
@@ -75,20 +97,18 @@ class FamilyBackend(context: Context) {
             .apply()
     }
 
-    suspend fun signUp(email: String, password: String, displayName: String): String =
+    suspend fun authenticate(username: String, password: String, register: Boolean, displayName: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val body = JSONObject().put("email", email).put("password", password)
-                .put("data", JSONObject().put("display_name", displayName))
-            val result = request("POST", "/auth/v1/signup", body, authenticated = false)
-            acceptAuth(result, displayName)
-            result.optString("access_token")
-        }
-
-    suspend fun signIn(email: String, password: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val body = JSONObject().put("email", email).put("password", password)
-            val result = request("POST", "/auth/v1/token?grant_type=password", body, authenticated = false)
-            acceptAuth(result, null)
+            require(username.matches(Regex("[a-z0-9._-]{3,32}"))) {
+                "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание"
+            }
+            require(password.length >= 8) { "Пароль должен содержать не менее 8 символов" }
+            val body = JSONObject().put("action", if (register) "register" else "login")
+                .put("username", username).put("password", password)
+                .put("display_name", displayName)
+            val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
+            acceptAuth(result, if (register) displayName else null)
+            if (register) prefs.edit().putString("pending_device_profile_name", displayName.trim()).apply()
         }
 
     private fun acceptAuth(result: JSONObject, displayName: String?) {
@@ -96,7 +116,7 @@ class FamilyBackend(context: Context) {
         val user = result.optJSONObject("user")
         val id = user?.optString("id").orEmpty()
         if (token.isBlank() || id.isBlank()) {
-            error("Аккаунт создан. Подтвердите почту, затем войдите.")
+            error("Сервер не выдал данные для входа. Повторите попытку.")
         }
         prefs.edit()
             .putString("access_token", token)
@@ -248,8 +268,9 @@ class FamilyBackend(context: Context) {
             connectTimeout = 15000
             readTimeout = 20000
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer " +
-                if (authenticated) (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY) else SupabaseConfig.PUBLISHABLE_KEY)
+            if (authenticated) {
+                setRequestProperty("Authorization", "Bearer " + (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY))
+            }
             setRequestProperty("Content-Type", "application/json")
             if (prefer != null) setRequestProperty("Prefer", prefer)
             if (body != null) doOutput = true
@@ -265,6 +286,7 @@ class FamilyBackend(context: Context) {
                 val message = runCatching {
                     JSONObject(response).optString("message")
                         .ifBlank { JSONObject(response).optString("msg") }
+                        .ifBlank { JSONObject(response).optString("error") }
                 }.getOrNull()
                 throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
             }

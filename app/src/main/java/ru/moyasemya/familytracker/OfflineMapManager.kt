@@ -89,7 +89,12 @@ object OfflineMapManager {
                                 }
 
                                 override fun onError(error: OfflineRegionError) {
-                                    onProgress("Временная ошибка загрузки карты: $error")
+                                    region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                    if (continuation.isActive) {
+                                        continuation.resumeWithException(
+                                            IllegalStateException("Не удалось загрузить карту: $error")
+                                        )
+                                    }
                                 }
 
                                 override fun mapboxTileCountLimitExceeded(limit: Long) {

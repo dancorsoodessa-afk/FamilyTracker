@@ -1,13 +1,19 @@
-name: Signed Android Release
+name: Signed Android Release - Customer Accounts
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
+    inputs:
+      version_name:
+        description: "Номер версии, например 0.6.0"
+        required: true
+        type: string
+      version_code:
+        description: "Целое число версии, больше предыдущего"
+        required: true
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: signed-release-${{ github.ref }}
@@ -53,25 +59,69 @@ jobs:
           echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Build signed release APK
-        run: gradle assembleRelease --stacktrace
+      - name: Validate release version
+        env:
+          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
 
-      - name: Verify APK signature
+      - name: Build signed release APK and Google Play bundle
+        env:
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+          APP_VERSION_CODE: ${{ inputs.version_code }}
+        run: gradle assembleRelease bundleRelease --stacktrace
+
+      - name: Verify APK and App Bundle signatures
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          AAB="$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -print -quit)"
           test -n "$APK"
+          test -n "$AAB"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          sha256sum "$APK" | tee app/build/outputs/apk/release/SHA256SUMS.txt
+          jarsigner -verify "$AAB"
+          keytool -printcert -jarfile "$AAB"
+          {
+            sha256sum "$APK"
+            sha256sum "$AAB"
+          } | tee app/build/outputs/apk/release/SHA256SUMS.txt
 
-      - name: Upload signed release APK
+      - name: Prepare public update package
+        env:
+          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          cp "$APK" app/build/outputs/apk/release/FamilyTracker.apk
+          printf '{"versionName":"%s","versionCode":%s}\n' "$RELEASE_VERSION_NAME" "$RELEASE_VERSION_CODE" > app/build/outputs/apk/release/version.json
+
+      - name: Publish signed update to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
+          gh release create "v$RELEASE_VERSION_NAME" \
+            app/build/outputs/apk/release/FamilyTracker.apk \
+            app/build/outputs/apk/release/version.json \
+            app/build/outputs/apk/release/SHA256SUMS.txt \
+            --title "Моя семья v$RELEASE_VERSION_NAME" \
+            --notes "versionCode=$RELEASE_VERSION_CODE"
+
+      - name: Upload signed APK and Google Play App Bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: FamilyTracker-release-signed
           path: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
             app/build/outputs/apk/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30

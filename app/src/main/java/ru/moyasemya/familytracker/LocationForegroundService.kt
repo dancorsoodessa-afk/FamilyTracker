@@ -18,9 +18,17 @@ import kotlinx.coroutines.launch
 class LocationForegroundService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var fused: FusedLocationProviderClient
+    private var lastUploadedLocation: android.location.Location? = null
+    private var lastUploadedAt: Long = 0L
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val location = result.lastLocation ?: return
+            val now = System.currentTimeMillis()
+            val movedMeters = lastUploadedLocation?.distanceTo(location) ?: Float.MAX_VALUE
+            // Ignore GPS jitter and avoid sending unchanged coordinates to the server.
+            if (movedMeters < 75f && now - lastUploadedAt < 180_000L) return
+            lastUploadedLocation = android.location.Location(location)
+            lastUploadedAt = now
             scope.launch {
                 runCatching { FamilyBackend(this@LocationForegroundService).uploadLocation(location) }
                     .onFailure { Log.e("FamilyLocation", "Не удалось отправить координаты на сервер", it) }
@@ -36,8 +44,10 @@ class LocationForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(4102, notification())
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 30000L)
-            .setMinUpdateIntervalMillis(15000L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 90000L)
+            .setMinUpdateIntervalMillis(45000L)
+            .setMinUpdateDistanceMeters(75f)
+            .setMaxUpdateDelayMillis(180000L)
             .setWaitForAccurateLocation(false)
             .build()
         try {

@@ -1,10 +1,11 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, feature/map-3d-toggle, offline-first-geofencing-ui ]
+    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts ]
   pull_request:
-    branches: [ main, device-profiles ]
+    branches: [ main, device-profiles, build/customer-accounts ]
   workflow_dispatch:
+
 
 concurrency:
   group: android-ci-${{ github.event.pull_request.number || github.ref }}
