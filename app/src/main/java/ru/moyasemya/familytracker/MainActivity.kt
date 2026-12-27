@@ -463,6 +463,7 @@ private fun FamilyHome(
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
