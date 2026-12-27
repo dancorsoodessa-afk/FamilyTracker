@@ -1,0 +1,286 @@
+package ru.moyasemya.familytracker
+
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.PolylineOptions
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapView
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+import java.util.Locale
+
+private enum class FamilyRouteMode(val title: String, val profile: String) {
+    CAR("Автомобиль", "car"),
+    FOOT("Пешком", "foot"),
+    BIKE("Велосипед", "bike")
+}
+
+private data class FamilyRouteStep(val instruction: String, val distanceMeters: Double)
+private data class FamilyRouteResult(
+    val points: List<LatLng>,
+    val distanceMeters: Double,
+    val durationSeconds: Double,
+    val steps: List<FamilyRouteStep>
+)
+
+private object FamilyRouteService {
+    private fun getJson(url: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("User-Agent", "FamilyTracker/0.6.0 (Android)")
+            setRequestProperty("Accept-Language", "ru")
+        }
+        try {
+            if (connection.responseCode !in 200..299) error("Сервис маршрутов ответил: HTTP ${connection.responseCode}")
+            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun calculate(from: String, to: String, mode: FamilyRouteMode): FamilyRouteResult =
+        withContext(Dispatchers.IO) {
+            val origin = geocode(from)
+            val destination = geocode(to)
+            val coordinates = "${origin.first},${origin.second};${destination.first},${destination.second}"
+            val url = "https://routing.openstreetmap.de/routed-${mode.profile}/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true"
+            val root = getJson(url)
+            if (root.optString("code") != "Ok") error("Маршрут не найден. Проверьте адреса или выберите другой способ передвижения.")
+            val route = root.optJSONArray("routes")?.optJSONObject(0) ?: error("Сервис не вернул маршрут")
+            val geometry = route.optJSONObject("geometry")?.optJSONArray("coordinates") ?: error("Нет линии маршрута")
+            val points = (0 until geometry.length()).mapNotNull { index ->
+                geometry.optJSONArray(index)?.let { pair ->
+                    if (pair.length() < 2) null else LatLng(pair.optDouble(1), pair.optDouble(0))
+                }
+            }
+            val steps = mutableListOf<FamilyRouteStep>()
+            val legs = route.optJSONArray("legs")
+            if (legs != null) for (legIndex in 0 until legs.length()) {
+                val leg = legs.optJSONObject(legIndex) ?: continue
+                val rows = leg.optJSONArray("steps") ?: continue
+                for (stepIndex in 0 until rows.length()) {
+                    val step = rows.optJSONObject(stepIndex) ?: continue
+                    val maneuver = step.optJSONObject("maneuver")
+                    val type = maneuver?.optString("type").orEmpty()
+                    val modifier = maneuver?.optString("modifier").orEmpty()
+                    val street = step.optString("name").ifBlank { "дорога без названия" }
+                    val action = when (type) {
+                        "depart" -> "Начните движение"
+                        "arrive" -> "Вы прибыли в пункт назначения"
+                        "turn" -> "Поверните ${modifier.ifBlank { "по маршруту" }}"
+                        "roundabout", "rotary" -> "На круговом движении продолжайте по маршруту"
+                        "merge" -> "Перестройтесь"
+                        "on ramp" -> "Выезжайте на съезд"
+                        "off ramp" -> "Съезжайте с дороги"
+                        "fork" -> "Выберите ответвление ${modifier}"
+                        "end of road" -> "В конце дороги поверните ${modifier}"
+                        else -> "Продолжайте движение"
+                    }
+                    steps += FamilyRouteStep("$action: $street", step.optDouble("distance"))
+                }
+            }
+            if (points.size < 2) error("Маршрут получен без координат линии")
+            FamilyRouteResult(points, route.optDouble("distance"), route.optDouble("duration"), steps)
+        }
+
+    private fun geocode(query: String): Pair<Double, Double> {
+        require(query.trim().length >= 3) { "Введите полный адрес или название места" }
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val root = getJson("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
+        val place = root.optJSONArray("results")?.optJSONObject(0)
+            ?: root.optJSONArray("places")?.optJSONObject(0)
+            ?: root.optJSONObject("unused")
+        val first = if (place == null) {
+            val fallback = getJson("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1")
+            fallback.optJSONArray("items")?.optJSONObject(0)
+                ?: fallback.optJSONArray("results")?.optJSONObject(0)
+                ?: fallback.optJSONObject("unused")
+        } else place
+        val lat = first?.optString("lat")?.toDoubleOrNull()
+            ?: error("Не удалось найти место: $query")
+        val lon = first.optString("lon").toDoubleOrNull()
+            ?: error("Не удалось определить долготу: $query")
+        return lon to lat
+    }
+}
+
+@Composable
+fun RoutePlannerScreen(modifier: Modifier = Modifier) {
+    var origin by remember { mutableStateOf("") }
+    var destination by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
+    var result by remember { mutableStateOf<FamilyRouteResult?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Мой маршрут", style = MaterialTheme.typography.headlineMedium)
+        OutlinedTextField(
+            value = origin,
+            onValueChange = { origin = it },
+            label = { Text("Откуда") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = destination,
+            onValueChange = { destination = it },
+            label = { Text("Куда") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FamilyRouteMode.entries.forEach { option ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = mode == option, onClick = { mode = option })
+                    Text(option.title, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Button(
+            enabled = !loading && origin.isNotBlank() && destination.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                loading = true
+                error = null
+                result = null
+                scope.launch {
+                    runCatching { FamilyRouteService.calculate(origin, destination, mode) }
+                        .onSuccess { result = it }
+                        .onFailure { error = it.message ?: "Не удалось построить маршрут" }
+                    loading = false
+                }
+            }
+        ) { Text(if (loading) "Строим маршрут…" else "Построить маршрут") }
+        if (loading) CircularProgressIndicator()
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        result?.let { route ->
+            Text(
+                "${formatRouteDistance(route.distanceMeters)} · ${formatRouteDuration(route.durationSeconds)}",
+                style = MaterialTheme.typography.titleMedium
+            )
+            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp))
+            Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(route.steps) { step ->
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text(step.instruction)
+                            Text(formatRouteDistance(step.distanceMeters), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "Маршрут строится по данным OpenStreetMap. Нужен интернет; доступность публичного сервиса и точность дорог не гарантируются. Голосовых подсказок нет.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RouteMap(points: List<LatLng>, modifier: Modifier) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+    var nativeMap by remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    LaunchedEffect(points, nativeMap) {
+        val map = nativeMap ?: return@LaunchedEffect
+        map.clear()
+        map.addPolyline(PolylineOptions().addAll(points).color(AndroidColor.rgb(49, 94, 80)).width(6f))
+        val middle = points[points.size / 2]
+        map.cameraPosition = CameraPosition.Builder().target(middle).zoom(12.0).build()
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            MapLibre.getInstance(ctx)
+            MapView(ctx).apply {
+                mapView = this
+                onCreate(null)
+                getMapAsync { map ->
+                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") {
+                        nativeMap = map
+                    }
+                }
+            }
+        }
+    )
+    DisposableEffect(lifecycleOwner) {
+        val view = mapView
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> view?.onStart()
+                Lifecycle.Event.ON_RESUME -> view?.onResume()
+                Lifecycle.Event.ON_PAUSE -> view?.onPause()
+                Lifecycle.Event.ON_STOP -> view?.onStop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view?.onPause()
+            view?.onStop()
+            view?.onDestroy()
+            mapView = null
+            nativeMap = null
+        }
+    }
+}
+
+private fun formatRouteDistance(meters: Double): String =
+    if (meters >= 1000.0) String.format(Locale.getDefault(), "%.1f км", meters / 1000.0)
+    else "${meters.toInt()} м"
+
+private fun formatRouteDuration(seconds: Double): String {
+    val minutes = (seconds / 60.0).toInt()
+    return if (minutes >= 60) "${minutes / 60} ч ${minutes % 60} мин" else "${minutes} мин"
+}
