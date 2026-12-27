@@ -1305,8 +1305,7 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     val labelHeight = 27f * density
     val pointerHeight = 6f * density
     val dotRadius = 6f * density
-    val bottomPadding = 2f * density
-    val height = (labelHeight + pointerHeight + dotRadius * 2f + bottomPadding).toInt()
+    // Marker annotations are centered on their bitmap. Keep the dot at the bitmap center\n    // by adding transparent space below it, so the geographic coordinate stays on the dot.\n    val height = (dotCenterY * 2f).toInt()
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1349,6 +1348,7 @@ private fun MapLibreMap(
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -1362,7 +1362,6 @@ private fun MapLibreMap(
                     // MapLibre's default title is only shown after tapping the marker.
                     // A bitmap icon keeps the member name permanently visible above the location dot.
                     .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
-                    .anchor(0.5f, 1.0f)
                     .title(pin.displayName)
                     .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
             )
