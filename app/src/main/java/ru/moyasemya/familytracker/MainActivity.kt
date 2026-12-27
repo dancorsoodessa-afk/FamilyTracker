@@ -57,8 +57,14 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
 
 private val Cream = FamilyDesign.LightBackground
 private val Forest = FamilyDesign.LightPrimary
@@ -1224,17 +1230,20 @@ private fun MapLibreMap(
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    val nativeStyle = remember { mutableStateOf<org.maplibre.android.maps.Style?>(null) }
+    LaunchedEffect(locations, nativeStyle.value) {
+        val style = nativeStyle.value ?: return@LaunchedEffect
+        val features = locations.map { pin ->
+            Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                addStringProperty("display_name", pin.displayName)
+            }
+        }.toTypedArray()
+        style.getSourceAs<GeoJsonSource>("family-members-source")
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
     LaunchedEffect(locations, zones, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
-        locations.forEach { pin ->
-            map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(pin.latitude, pin.longitude))
-                    .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
-            )
-        }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
             map.addPolygon(
@@ -1278,6 +1287,31 @@ private fun MapLibreMap(
                         }
                         style.addLayer(buildings)
                     }
+                    val memberSourceId = "family-members-source"
+                    if (style.getSource(memberSourceId) == null) {
+                        style.addSource(GeoJsonSource(memberSourceId, FeatureCollection.fromFeatures(emptyArray<Feature>())))
+                        style.addLayer(
+                            CircleLayer("family-members-circles", memberSourceId).withProperties(
+                                PropertyFactory.circleRadius(7f),
+                                PropertyFactory.circleColor("#0F5238"),
+                                PropertyFactory.circleStrokeColor("#FFFFFF"),
+                                PropertyFactory.circleStrokeWidth(2f)
+                            )
+                        )
+                        style.addLayer(
+                            SymbolLayer("family-members-labels", memberSourceId).withProperties(
+                                PropertyFactory.textField(Expression.get("display_name")),
+                                PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
+                                PropertyFactory.textSize(12f),
+                                PropertyFactory.textColor("#171D19"),
+                                PropertyFactory.textHaloColor("#F5FBF4"),
+                                PropertyFactory.textHaloWidth(2f),
+                                PropertyFactory.textOffset(arrayOf(0f, 1.4f)),
+                                PropertyFactory.textAnchor("top")
+                            )
+                        )
+                    }
+                    nativeStyle.value = style
                     nativeMap.value = map
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(if (is3D) 16.5 else 12.0).tilt(if (is3D) 60.0 else 0.0).build()
                     map.addOnMapClickListener { point ->
@@ -1317,6 +1351,7 @@ private fun MapLibreMap(
             lifecycleOwner.lifecycle.removeObserver(observer)
             view?.onPause(); view?.onStop(); view?.onDestroy()
             nativeMap.value = null
+            nativeStyle.value = null
             mapView.value = null
         }
     }
