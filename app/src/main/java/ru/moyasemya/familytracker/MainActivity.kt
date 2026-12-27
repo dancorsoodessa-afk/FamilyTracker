@@ -576,9 +576,19 @@ private fun FamilyHome(
             ) { error = it }
             3 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
             else -> MoreScreen(
-                Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
+                Modifier.padding(padding), backend, familyId, sharing, trackingGranted, backgroundLocationGranted,
+                requestLocation, requestBackgroundLocation, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                { zoneSelectionRequested = true; tab = 0 }, onSignOut
+                { zoneSelectionRequested = true; tab = 0 },
+                onSos = {
+                    scope.launch {
+                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onFailure {
+                                android.widget.Toast.makeText(context, it.message ?: "Не удалось отправить SOS", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                },
+                onSignOut = onSignOut
             )
         }
     }
@@ -1475,10 +1485,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 
 @Composable
 private fun MoreScreen(
-    modifier: Modifier, backend: FamilyBackend, familyId: String?, darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
+    modifier: Modifier, backend: FamilyBackend, familyId: String?, sharing: Boolean,
+    trackingGranted: Boolean, backgroundLocationGranted: Boolean,
+    requestLocation: () -> Unit, requestBackgroundLocation: () -> Unit,
+    darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
-    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSignOut: () -> Unit
+    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSos: () -> Unit, onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1491,6 +1503,7 @@ private fun MoreScreen(
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var directProfileCode by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
+    var confirmSos by remember { mutableStateOf(false) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1500,6 +1513,17 @@ private fun MoreScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (confirmSos) {
+        AlertDialog(
+            onDismissRequest = { confirmSos = false },
+            title = { Text("Отправить сигнал SOS?") },
+            text = { Text("Участники семьи получат экстренное уведомление с последней доступной геопозицией.") },
+            confirmButton = {
+                TextButton(onClick = { confirmSos = false; onSos() }) { Text("Отправить SOS") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Отмена") } }
+        )
     }
     Column(modifier.fillMaxSize().padding(FamilyDesign.PageMarginDp.dp).verticalScroll(rememberScrollState())) {
         Text("Профиль", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1515,6 +1539,71 @@ private fun MoreScreen(
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Профиль этого телефона", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Text("Безопасность", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null,
+                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Доступ к геолокации", fontWeight = FontWeight.SemiBold)
+                        Text(if (trackingGranted) "Разрешён при использовании приложения" else "Не разрешён",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ShareLocation, contentDescription = null,
+                        tint = if (sharing) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Передача координат семье", fontWeight = FontWeight.SemiBold)
+                        Text(if (sharing) "Включена" else "Выключена",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Fence, contentDescription = null,
+                        tint = if (backgroundLocationGranted && sharing) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Автоматические безопасные зоны", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when {
+                                !sharing -> "Приостановлены: включите передачу координат"
+                                backgroundLocationGranted -> "Разрешение «Всегда» получено"
+                                else -> "Нужно разрешение «Всегда»"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (!trackingGranted) {
+                    OutlinedButton(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) {
+                        Text("Разрешить геолокацию")
+                    }
+                }
+                if (sharing && !backgroundLocationGranted) {
+                    OutlinedButton(onClick = requestBackgroundLocation, modifier = Modifier.fillMaxWidth()) {
+                        Text("Настроить безопасные зоны")
+                    }
+                }
+                OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.AddLocationAlt, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Управлять безопасными зонами")
+                }
+                Button(
+                    onClick = { confirmSos = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Default.Sos, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Отправить сигнал SOS")
                 }
             }
         }
