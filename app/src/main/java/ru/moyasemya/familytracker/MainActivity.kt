@@ -828,6 +828,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var draft by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -892,16 +893,21 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             title = { Text("Очистить диалог?") },
             text = { Text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !uploading && !clearing, onClick = {
                     showClearDialog = false
                     scope.launch {
                         val id = conversationId ?: return@launch
-                        runCatching {
+                        clearing = true
+                        try {
                             backend.clearConversation(id)
                             messages = emptyList()
-                        }.onFailure { onError(it.message ?: "Не удалось очистить диалог") }
+                        } catch (e: Exception) {
+                            onError(e.message ?: "Не удалось очистить диалог")
+                        } finally {
+                            clearing = false
+                        }
                     }
-                }) { Text("Очистить у всех") }
+                }) { Text(if (clearing) "Очищаем…" else "Очистить у всех") }
             },
             dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Отмена") } }
         )
@@ -909,7 +915,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Чаты", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            IconButton(enabled = conversationId != null, onClick = { showClearDialog = true }) {
+            IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { showClearDialog = true }) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить диалог")
             }
         }
@@ -957,17 +963,17 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             Text(cacheMessage!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = conversationId != null && !uploading, onClick = { attachmentPicker.launch("*/*") }) {
+            IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { attachmentPicker.launch("*/*") }) {
                 Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить файл")
             }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(if (uploading) "Отправка файла…" else "Сообщение") },
-                enabled = conversationId != null && !uploading
+                placeholder = { Text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение") },
+                enabled = conversationId != null && !uploading && !clearing
             )
-            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading, onClick = {
+            IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
                 draft = ""
                 scope.launch {
