@@ -13,7 +13,8 @@ create table if not exists public.device_safe_zones (
   notify_on_enter boolean not null default true,
   notify_on_exit boolean not null default true,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
 );
 create index if not exists idx_device_safe_zones_family_updated
   on public.device_safe_zones(family_id, updated_at desc);
@@ -40,7 +41,7 @@ begin
     'latitude',z.latitude,'longitude',z.longitude,
     'radius_meters',z.radius_meters,'enabled',z.enabled,
     'notify_on_enter',z.notify_on_enter,'notify_on_exit',z.notify_on_exit,
-    'created_at',z.created_at,'updated_at',z.updated_at
+    'created_at',z.created_at,'updated_at',z.updated_at,'deleted_at',z.deleted_at
   ) order by z.name),'[]'::jsonb)
   into v_result from public.device_safe_zones z where z.family_id=v_family;
   return v_result;
@@ -81,7 +82,7 @@ begin
     name=excluded.name,latitude=excluded.latitude,longitude=excluded.longitude,
     radius_meters=excluded.radius_meters,enabled=excluded.enabled,
     notify_on_enter=excluded.notify_on_enter,notify_on_exit=excluded.notify_on_exit,
-    updated_at=now()
+    updated_at=now(),deleted_at=null
   where public.device_safe_zones.family_id=excluded.family_id
   returning id into v_id;
   if v_id is null then raise exception 'Зона не найдена в вашей семье'; end if;
@@ -101,7 +102,8 @@ begin
   select family_id into v_family from public.device_family_members
     where profile_id=v_profile order by joined_at limit 1;
   if v_family is null then raise exception 'Сначала подключите семью'; end if;
-  delete from public.device_safe_zones where id=p_zone_id and family_id=v_family;
+  update public.device_safe_zones set deleted_at=now(),updated_at=now()
+    where id=p_zone_id and family_id=v_family and deleted_at is null;
   get diagnostics v_count=row_count;
   return v_count=1;
 end;
