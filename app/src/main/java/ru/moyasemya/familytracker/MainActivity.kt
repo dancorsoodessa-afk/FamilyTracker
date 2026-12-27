@@ -518,10 +518,10 @@ private fun FamilyHome(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Профиль") })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text("Маршрут") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text("Маршрут") })
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
             }
         }
     ) { padding ->
@@ -536,11 +536,17 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
-            }, error = error)
-            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
-            2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
-                sharing, { enabled ->
+                    scope.launch {
+                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onFailure { error = it.message }
+                    }
+                },
+                error = error
+            )
+            1 -> FamilyScreen(
+                Modifier.padding(padding), backend, familyId, familyName, { familyName = it },
+                inviteCode, { inviteCode = it }, joinCode, { joinCode = it }, sharing,
+                { enabled ->
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
                         requestLocation()
@@ -554,16 +560,26 @@ private fun FamilyHome(
                         scope.launch {
                             runCatching { backend.setSharing(false) }
                                 .onSuccess { error = null }
-                                .onFailure { error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение." }
+                                .onFailure {
+                                    error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение."
+                                }
                         }
                     }
-                }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            3 -> MoreScreen(
+                },
+                onFamilyChanged = { familyId = backend.familyId() },
+                error = error,
+                onError = { error = it }
+            )
+            2 -> ChatScreen(
+                Modifier.padding(padding), backend, familyId, activeConversationId,
+                { activeConversationId = it }, error
+            ) { error = it }
+            3 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
+            else -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
-                requestNotifications, { activeConversationId = it }, { tab = 1 },
+                requestNotifications, { activeConversationId = it }, { tab = 2 },
                 { zoneSelectionRequested = true; tab = 0 }, onSignOut
             )
-            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
         }
     }
 }
