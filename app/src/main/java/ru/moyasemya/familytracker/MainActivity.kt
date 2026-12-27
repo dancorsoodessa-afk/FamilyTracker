@@ -531,7 +531,7 @@ private fun FamilyHome(
                 requestNotifications, { activeConversationId = it }, { tab = 1 },
                 { zoneSelectionRequested = true; tab = 0 }, onSignOut
             )
-            else -> RoutePlannerScreen(Modifier.padding(padding))
+            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
         }
     }
 }
