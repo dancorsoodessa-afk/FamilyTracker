@@ -345,6 +345,8 @@ private fun FamilyApp(
     launchGreetingText: String?,
     pushConversationId: String?,
     onPushConversationHandled: () -> Unit,
+    languageCode: String,
+    onLanguageChange: (String) -> Unit,
     playSosWarning: () -> Unit,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
@@ -371,7 +373,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -572,6 +574,8 @@ private fun FamilyHome(
     playSosWarning: () -> Unit,
     pushConversationId: String?,
     onPushConversationHandled: () -> Unit,
+    languageCode: String,
+    onLanguageChange: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -787,7 +791,7 @@ private fun FamilyHome(
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                { zoneSelectionRequested = true; tab = 0 }, onSignOut
+                { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut
             )
             else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
         }
@@ -2127,7 +2131,8 @@ private fun MoreScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
-    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSignOut: () -> Unit
+    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit,
+    languageCode: String, onLanguageChange: (String) -> Unit, onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
