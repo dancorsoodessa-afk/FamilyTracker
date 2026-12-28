@@ -13,11 +13,15 @@ import java.util.concurrent.ConcurrentHashMap
  * Free on-device translation for chat messages.
  * Original message text remains unchanged on the server; translations are a local display layer.
  */
-internal class MessageTranslationService : AutoCloseable {
+internal interface MessageTranslationProvider : AutoCloseable {
+    suspend fun translate(text: String, targetLanguageTag: String): String?
+}
+
+internal class MessageTranslationService : MessageTranslationProvider {
     private val languageIdentifier = LanguageIdentification.getClient()
     private val translators = ConcurrentHashMap<String, Translator>()
 
-    suspend fun translate(text: String, targetLanguageTag: String): String? {
+    override suspend fun translate(text: String, targetLanguageTag: String): String? {
         val normalized = text.trim()
         if (normalized.isEmpty()) return null
         val sourceTag = languageIdentifier.identifyLanguage(normalized).await()
