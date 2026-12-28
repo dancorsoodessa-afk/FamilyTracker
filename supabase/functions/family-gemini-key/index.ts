@@ -65,18 +65,31 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { data: membership, error: membershipError } = await admin
-      .from("family_members")
-      .select("family_id,role")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (membershipError || !membership?.family_id) {
-      return json({ error: "Учетная запись не связана с семьёй." }, 403);
-    }
-
     const body = await req.json().catch(() => null);
     const action = typeof body?.action === "string" ? body.action : "status";
-    const familyId = membership.family_id as string;
+    const profileId = typeof body?.profile_id === "string" ? body.profile_id : "";
+    const deviceKey = typeof body?.device_key === "string" ? body.device_key : "";
+    if (!profileId || deviceKey.length < 32) {
+      return json({ error: "Профиль этого устройства не подтверждён." }, 400);
+    }
+    const { data: deviceMembers, error: deviceMembersError } = await authClient.rpc(
+      "device_list_members",
+      { p_profile_id: profileId, p_device_key: deviceKey },
+    );
+    if (deviceMembersError || !Array.isArray(deviceMembers) ||
+        !deviceMembers.some((member: { profile_id?: string }) => member.profile_id === profileId)) {
+      return json({ error: "Устройство не состоит в этой семейной группе." }, 403);
+    }
+    const { data: deviceMembership, error: deviceMembershipError } = await admin
+      .from("device_family_members")
+      .select("family_id,role")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+    if (deviceMembershipError || !deviceMembership?.family_id) {
+      return json({ error: "Не удалось определить роль устройства в семье." }, 403);
+    }
+    const familyId = deviceMembership.family_id as string;
+    const canManage = deviceMembership.role === "owner";
 
     if (action === "status") {
       const { data: existing, error } = await admin.rpc("get_family_gemini_key", {
@@ -87,7 +100,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Не удалось проверить настройки Gemini." }, 503);
       }
       if (typeof existing === "string" && existing.length > 0) {
-        return json({ configured: true, canManage: membership.role === "owner", source: "vault" });
+        return json({ configured: true, canManage, source: "vault" });
       }
       const legacyKey = Deno.env.get("GEMINI_API_KEY");
       const { count: familyCount, error: countError } = await admin
@@ -111,7 +124,7 @@ Deno.serve(async (req: Request) => {
       return json({ configured: false, canManage: membership.role === "owner" });
     }
 
-    if (membership.role !== "owner") {
+    if (!canManage) {
       return json({ error: "Только администратор семьи может менять ключ Gemini." }, 403);
     }
 
