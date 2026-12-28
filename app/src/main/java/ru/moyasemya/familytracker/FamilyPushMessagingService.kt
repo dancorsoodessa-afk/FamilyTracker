@@ -9,10 +9,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 
 class FamilyPushMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -31,9 +33,15 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         val isSos = type == "sos"
         val messageId = data["message_id"]
         if (!isSos && !messageId.isNullOrBlank()) {
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                runCatching { FamilyBackend(applicationContext).markMessageDelivered(messageId) }
-            }
+            val receiptWork = OneTimeWorkRequestBuilder<MessageDeliveryAckWorker>()
+                .setInputData(workDataOf(MessageDeliveryAckWorker.KEY_MESSAGE_ID to messageId))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                "message-delivery-ack-$messageId",
+                ExistingWorkPolicy.KEEP,
+                receiptWork
+            )
         }
         val title = data["title"]?.take(100) ?: if (isSos) "Сигнал SOS" else "Новое сообщение"
         val body = data["body"]?.take(350) ?: "Откройте приложение «Моя семья»"
