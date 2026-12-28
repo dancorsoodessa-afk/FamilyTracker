@@ -64,11 +64,11 @@ fun FamilyProfileScreen(
                     )
                 }
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(displayName.ifBlank { "Участник семьи" },
+                    Text(displayName.ifBlank { tr("Участник семьи") },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold)
                     Text(
-                        "Участник семьи",
+                        tr("Участник семьи"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -87,7 +87,7 @@ fun FamilyProfileScreen(
                 Column(Modifier.weight(1f)) {
                     Text(tr("Делиться местоположением"), fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Ваше местоположение видно только участникам семьи.",
+                        tr("Ваше местоположение видно только участникам семьи."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -105,7 +105,7 @@ fun FamilyProfileScreen(
                 Text(tr("Настройки приложения"), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Тема, язык интерфейса, карта, звук и уведомления",
+                    tr("Тема, язык интерфейса, карта, звук и уведомления"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
