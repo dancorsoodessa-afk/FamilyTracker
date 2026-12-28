@@ -172,7 +172,7 @@ private object FamilyRouteService {
 }
 
 @Composable
-fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false) {
+fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false, onBack: () -> Unit = {}) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
@@ -184,7 +184,10 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
     val context = LocalContext.current
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Мой маршрут", style = MaterialTheme.typography.headlineMedium)
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("Назад к карте")
+        }
+        Text("Маршрут А–Б", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = origin,
             onValueChange = { origin = it },
