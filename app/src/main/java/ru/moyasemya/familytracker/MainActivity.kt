@@ -214,7 +214,7 @@ private fun FamilyApp(
     var showDailyGreeting by remember {
         mutableStateOf(greetingPreferences.getString("daily_greeting_date", null) != today)
     }
-    var showGeminiNotice by remember { mutableStateOf(false) }
+    var showGeminiScreen by remember { mutableStateOf(false) }
 
     LaunchedEffect(showDailyGreeting, signedIn, hasProfile) {
         if (signedIn && hasProfile && showDailyGreeting) {
@@ -228,21 +228,13 @@ private fun FamilyApp(
         AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
+    } else if (showGeminiScreen) {
+        FamilyGeminiScreen(onBack = { showGeminiScreen = false })
     } else if (showDailyGreeting) {
         FamilyGreetingScreen(
             onContinue = { showDailyGreeting = false },
-            onAskGemini = { showGeminiNotice = true }
+            onAskGemini = { showGeminiScreen = true }
         )
-        if (showGeminiNotice) {
-            AlertDialog(
-                onDismissRequest = { showGeminiNotice = false },
-                title = { Text("Gemini пока недоступен") },
-                text = { Text("В макете Stitch указан серверный API с ограниченным доступом. Подключение ИИ будет включено после настройки защищённого серверного доступа.") },
-                confirmButton = {
-                    TextButton(onClick = { showGeminiNotice = false }) { Text("Понятно") }
-                }
-            )
-        }
     } else {
         FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
