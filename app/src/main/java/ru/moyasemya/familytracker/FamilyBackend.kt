@@ -218,6 +218,26 @@ class FamilyBackend(context: Context) {
                 ?: error("Перевод не получен")
         }
 
+    suspend fun translateMessagesBatch(texts: List<String>, targetLanguage: String): List<String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(texts.isNotEmpty() && texts.size <= 10) { "Пакет должен содержать от 1 до 10 сообщений" }
+            require(texts.all { it.isNotBlank() && it.length <= 2000 }) { "Одно из сообщений слишком длинное для пакетного перевода" }
+            require(targetLanguage in FamilyLanguage.supportedCodes) { "Выбран неподдерживаемый язык" }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject()
+                    .put("texts", JSONArray(texts))
+                    .put("target_language", targetLanguage)
+                    .put("mode", "messages")
+            )
+            val translations = result.optJSONArray("translations") ?: error("Пакетный перевод не получен")
+            if (translations.length() != texts.size) error("Получено неполное число переводов")
+            (0 until translations.length()).map { index ->
+                translations.optString(index).takeIf { it.isNotBlank() } ?: texts[index]
+            }
+        }
+
     suspend fun translateUiBatch(texts: List<String>, targetLanguage: String): List<String> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(texts.isNotEmpty() && texts.size <= 20) { "Пакет перевода должен содержать от 1 до 20 строк" }
