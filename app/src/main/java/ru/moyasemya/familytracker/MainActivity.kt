@@ -1711,14 +1711,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     }
                     val newOutgoingIds = loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
-                        .mapNotNull { it.clientMessageId }
+                        .map { it.clientMessageId ?: it.id }
                         .filterNot { it in observedOutgoingMessageIds }
                     if (initialMessagesLoaded && newOutgoingIds.isNotEmpty()) {
                         onMessageSent(id)
                     }
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
-                        .mapNotNull { it.clientMessageId }
+                        .map { it.clientMessageId ?: it.id }
                     initialMessagesLoaded = true
                     messages = loadedMessages
                 }.onFailure { onError(it.message ?: "Не удалось отправить файл") }
