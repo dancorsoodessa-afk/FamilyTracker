@@ -908,151 +908,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
-    if (selectedMember != null) {
-        val member = selectedMember!!
-        val summary = routeResult?.optJSONObject("summary")
-        val maneuvers = routeResult?.optJSONArray("maneuvers") ?: JSONArray()
-        AlertDialog(
-            onDismissRequest = { selectedMember = null; routeResult = null; routeCoordinates = emptyList() },
-            title = { Text(member.displayName) },
-            text = {
-                val memberSafeZone = safeZones.firstOrNull { zone ->
-                    val distance = FloatArray(1)
-                    android.location.Location.distanceBetween(
-                        member.latitude, member.longitude, zone.latitude, zone.longitude, distance
-                    )
-                    distance[0] <= zone.radiusMeters
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("Участник выбран на карте. Можно открыть личный чат или построить маршрут."))
-                    Text(
-                        tr("Заряд: ") + (member.battery?.let { "$it%" } ?: tr("нет данных")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        memberSafeZone?.let { tr("В безопасной зоне: ") + it.name } ?: tr("Сейчас вне сохранённых безопасных зон."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (memberSafeZone != null) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = routeMode == "auto", onClick = { routeMode = "auto" }, label = { Text(tr("Авто")) })
-                        FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text(tr("Пешком")) })
-                        FilterChip(selected = routeMode == "bicycle", onClick = { routeMode = "bicycle" }, label = { Text(tr("Велосипед")) })
-                    }
-                    OutlinedTextField(
-                        value = messageDraft,
-                        onValueChange = { messageDraft = it.take(5000) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(tr("Сообщение этому участнику")) },
-                        enabled = !routeBusy,
-                        minLines = 1,
-                        maxLines = 3
-                    )
-                    if (routeBusy) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(tr("Строим маршрут…"), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (routeResult != null) {
-                        val distanceKm = summary?.optDouble("length", Double.NaN)
-                        val durationSeconds = summary?.optDouble("time", Double.NaN)
-                        if (distanceKm != null && distanceKm.isFinite()) {
-                            Text(tr("Расстояние: %.1f км").format(distanceKm))
-                        }
-                        if (durationSeconds != null && durationSeconds.isFinite()) {
-                            Text(tr("В пути: %d мин").format((durationSeconds / 60.0).toInt().coerceAtLeast(1)))
-                        }
-                        LazyColumn(Modifier.heightIn(max = 220.dp)) {
-                            items(maneuvers.length()) { index ->
-                                val maneuver = maneuvers.optJSONObject(index)
-                                val instruction = maneuver?.optString("instruction").orEmpty()
-                                if (instruction.isNotBlank()) {
-                                    Text("${index + 1}. ${tr(instruction)}", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(
-                    enabled = !member.profileId.isNullOrBlank(),
-                    onClick = {
-                        val profileId = member.profileId ?: return@TextButton
-                        selectedMember = null
-                        routeResult = null
-                        routeCoordinates = emptyList()
-                        onSelectRecipient(profileId)
-                    }
-                ) { Text(tr("Открыть чат")) }
-                Button(
-                    enabled = !routeBusy && !messageDraft.isBlank() && !member.profileId.isNullOrBlank() && ownLocation != null,
-                    onClick = {
-                        val profileId = member.profileId ?: return@Button
-                        val origin = ownLocation ?: return@Button
-                        val outgoing = messageDraft.trim()
-                        routeBusy = true
-                        scope.launch {
-                            runCatching {
-                                val conversation = backend.createDirectConversation(profileId)
-                                backend.sendMessage(conversation, outgoing)
-                            }.onSuccess {
-                                messageDraft = ""
-                                selectedMember = null
-                                routeResult = null
-                                flightFrom = LatLng(origin.latitude, origin.longitude)
-                                flightTo = LatLng(member.latitude, member.longitude)
-                                doveProgress.snapTo(0f)
-                                doveProgress.animateTo(1f, animationSpec = tween(2200))
-                                delay(250)
-                                flightFrom = null
-                                flightTo = null
-                                doveProgress.snapTo(0f)
-                            }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
-                            routeBusy = false
-                        }
-                    }
-                ) { Text(tr("Отправить голубем")) }
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        enabled = !routeBusy,
-                        onClick = {
-                            val origin = ownLocation
-                            if (origin == null) {
-                                mapStatus = "Не удалось определить ваше местоположение. Разрешите доступ к геолокации."
-                            } else {
-                                routeBusy = true
-                                scope.launch {
-                                    runCatching {
-                                        backend.buildFamilyRoute(
-                                            origin.latitude, origin.longitude,
-                                            member.latitude, member.longitude, routeMode
-                                        )
-                                    }.onSuccess {
-                                        routeResult = it
-                                        routeCoordinates = FamilyRouteGeometry.decodeGeometry(it.optJSONArray("geometry")?.let { shapes -> (0 until shapes.length()).map(shapes::optString) }.orEmpty()).map { LatLng(it.first, it.second) }
-                                    }
-                                        .onFailure { mapStatus = it.message ?: "Не удалось построить маршрут" }
-                                    routeBusy = false
-                                }
-                            }
-                        }
-                    ) { Text(tr(if (routeResult == null) "Маршрут" else "Обновить")) }
-                    if (routeResult != null) {
-                        TextButton(onClick = {
-                            routeTarget = member
-                            showRoutePreview = true
-                            selectedMember = null
-                        }) { Text(tr("Маршрут")) }
-                    }
-                }
-            }
-        )
-    }
     if (zoneToDelete != null) {
         val target = zoneToDelete
         AlertDialog(
@@ -1411,6 +1266,122 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val selected = selectedMember
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            tr("Кому: ") + (selected?.displayName ?: tr("Выберите участника на карте")),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (selected != null) {
+                            Text(
+                                tr("Заряд: ") + (selected.battery?.let { "$it%" } ?: tr("нет данных")),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (selected != null) {
+                        IconButton(onClick = {
+                            selectedMember = null
+                            routeTarget = null
+                            routeResult = null
+                            routeCoordinates = emptyList()
+                        }) { Icon(Icons.Default.Close, contentDescription = tr("Снять выбор получателя")) }
+                    }
+                }
+                OutlinedTextField(
+                    value = messageDraft,
+                    onValueChange = { messageDraft = it.take(5000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = selected != null && !routeBusy,
+                    placeholder = { Text(tr("Напишите сообщение семье…")) },
+                    minLines = 1,
+                    maxLines = 3
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = selected?.profileId != null && !routeBusy,
+                        onClick = {
+                            val profileId = selected?.profileId ?: return@TextButton
+                            selectedMember = null
+                            routeResult = null
+                            routeCoordinates = emptyList()
+                            onSelectRecipient(profileId)
+                        }
+                    ) { Text(tr("Открыть чат")) }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = selected != null && ownLocation != null && !routeBusy,
+                        onClick = {
+                            val target = selected ?: return@OutlinedButton
+                            val origin = ownLocation ?: return@OutlinedButton
+                            routeBusy = true
+                            scope.launch {
+                                runCatching {
+                                    backend.buildFamilyRoute(
+                                        origin.latitude, origin.longitude,
+                                        target.latitude, target.longitude, routeMode
+                                    )
+                                }.onSuccess { result ->
+                                    routeResult = result
+                                    routeCoordinates = FamilyRouteGeometry.decodeGeometry(
+                                        result.optJSONArray("geometry")?.let { shapes ->
+                                            (0 until shapes.length()).map { index -> shapes.optString(index) }
+                                        }.orEmpty()
+                                    ).map { LatLng(it.first, it.second) }
+                                    routeTarget = target
+                                    selectedMember = null
+                                    showRoutePreview = true
+                                }.onFailure { mapStatus = it.message ?: "Не удалось построить маршрут" }
+                                routeBusy = false
+                            }
+                        }
+                    ) { Text(tr("Маршрут")) }
+                }
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = selected?.profileId != null && messageDraft.isNotBlank() && ownLocation != null && !routeBusy,
+                    onClick = {
+                        val target = selected ?: return@Button
+                        val profileId = target.profileId ?: return@Button
+                        val origin = ownLocation ?: return@Button
+                        val outgoing = messageDraft.trim()
+                        routeBusy = true
+                        scope.launch {
+                            runCatching {
+                                val conversation = backend.createDirectConversation(profileId)
+                                backend.sendMessage(conversation, outgoing)
+                            }.onSuccess {
+                                messageDraft = ""
+                                flightFrom = LatLng(origin.latitude, origin.longitude)
+                                flightTo = LatLng(target.latitude, target.longitude)
+                                doveProgress.snapTo(0f)
+                                doveProgress.animateTo(1f, animationSpec = tween(2200))
+                                delay(250)
+                                flightFrom = null
+                                flightTo = null
+                                doveProgress.snapTo(0f)
+                            }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
+                            routeBusy = false
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.Send, contentDescription = null)
+                    Text(tr("Отправить голубем"), modifier = Modifier.padding(start = 8.dp))
+                }
+                if (routeBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
         Button(
