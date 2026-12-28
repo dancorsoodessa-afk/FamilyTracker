@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 object SosVoiceAlert {
-    fun speak(context: Context, phrase: String) {
+    fun speak(context: Context, phrase: String, languageTag: String = "ru") {
         val holder = AtomicReference<TextToSpeech?>()
         val mainHandler = Handler(Looper.getMainLooper())
         val engine = runCatching {
@@ -23,7 +23,8 @@ object SosVoiceAlert {
                         return@post
                     }
 
-                    val language = runCatching { tts.setLanguage(Locale("ru", "RU")) }
+                    val requestedLocale = Locale.forLanguageTag(languageTag)
+                    val language = runCatching { tts.setLanguage(requestedLocale) }
                         .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                     if (language == TextToSpeech.LANG_MISSING_DATA ||
                         language == TextToSpeech.LANG_NOT_SUPPORTED
@@ -34,7 +35,7 @@ object SosVoiceAlert {
 
                     val russianVoices = runCatching { tts.voices.orEmpty() }
                         .getOrDefault(emptySet())
-                        .filter { it.locale.language == "ru" }
+                        .filter { it.locale.language == requestedLocale.language }
                     val femaleVoice = russianVoices.firstOrNull {
                         it.name.contains("female", ignoreCase = true) ||
                             it.name.contains("woman", ignoreCase = true)
