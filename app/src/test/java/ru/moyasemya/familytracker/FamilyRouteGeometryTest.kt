@@ -25,6 +25,18 @@ class FamilyRouteGeometryTest {
     }
 
     @Test
+    fun computesNearestPointAndRemainingDistance() {
+        val path = listOf(46.0 to 30.0, 46.01 to 30.01, 46.02 to 30.02)
+        assertEquals(1, FamilyRouteGeometry.nearestPointIndex(path, 46.0101 to 30.0101))
+        val remaining = FamilyRouteGeometry.remainingDistanceKm(path, 46.01 to 30.01)
+        assertEquals(
+            FamilyRouteGeometry.distanceMeters(path[1], path[2]) / 1000.0,
+            remaining,
+            0.0001
+        )
+    }
+
+    @Test
     fun interpolatesAlongTheRouteAndClampsProgress() {
         val path = listOf(46.0 to 30.0, 47.0 to 32.0, 48.0 to 34.0)
         assertEquals(46.0 to 30.0, FamilyRouteGeometry.interpolate(path, -1f))
