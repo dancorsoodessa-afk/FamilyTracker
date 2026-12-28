@@ -667,7 +667,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     LaunchedEffect(visualFlight?.id, lifecycleOwner) {
         val flightId = visualFlight?.id ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            for (attempt in 0 until 60) {
+            for (attempt in 0 until 24) {
                 val flight = visualFlight ?: break
                 if (flight.id != flightId || flight.status == "read") break
                 runCatching {
@@ -676,6 +676,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         .firstOrNull { it.optString("id") == flight.messageId }
                     val nextStatus = when {
                         row == null -> flight.status
+                        row.optString("delivered_at").isNotBlank() && flight.status == "sent" -> "delivered"
                         row.optString("read_at").isNotBlank() -> "read"
                         row.optString("delivered_at").isNotBlank() -> "delivered"
                         else -> "sent"
@@ -683,7 +684,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     if (nextStatus != flight.status) visualFlight = flight.copy(status = nextStatus)
                 }
                 if (visualFlight?.status == "read") break
-                delay(3000)
+                delay(11_000)
             }
         }
     }
@@ -1230,7 +1231,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         }
                     }
                     backend.markMessagesDelivered(id)
-                    delay(5000)
+                    delay(2500)
                     backend.markMessagesRead(id)
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(45000)
