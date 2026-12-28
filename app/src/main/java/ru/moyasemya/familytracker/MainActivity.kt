@@ -1505,7 +1505,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(it) != null
         } ?: "ru"
     }
-    val translationService = remember { MessageTranslationService() }
+    val translationService: MessageTranslationProvider = remember { MessageTranslationService() }
     var translatedMessages by remember { mutableStateOf(emptyMap<String, String>()) }
     var originalMessageIds by remember { mutableStateOf(emptySet<String>()) }
     DisposableEffect(translationService) {
