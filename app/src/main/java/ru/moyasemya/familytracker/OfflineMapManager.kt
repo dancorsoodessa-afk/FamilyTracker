@@ -67,7 +67,7 @@ object OfflineMapManager {
         ).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 20000
-            setRequestProperty("User-Agent", "FamilyTracker-Android/0.6 (offline map; contact: support@familytracker.app)")
+            setRequestProperty("User-Agent", "FamilyTracker-Android/0.6 (offline map)")
             setRequestProperty("Accept-Language", "ru")
         }
         try {
