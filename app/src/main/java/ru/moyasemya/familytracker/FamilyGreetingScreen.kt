@@ -6,7 +6,6 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -48,7 +46,10 @@ private fun nextDailyPoemNumber(preferences: android.content.SharedPreferences):
     val cachedUnused = (1..178).firstOrNull { it !in history &&
         !preferences.getString("daily_poem_cache_$it", null).isNullOrBlank()
     }
-    return cachedUnused ?: (1..178).firstOrNull { it !in history } ?: 1
+    val nextUnused = cachedUnused ?: (1..178).firstOrNull { it !in history }
+    if (nextUnused != null) return nextUnused
+    preferences.edit().remove("daily_poem_history").apply()
+    return 1
 }
 
 private fun updatedPoemHistory(
@@ -102,7 +103,8 @@ fun FamilyGreetingScreen(
     var poemText by remember { mutableStateOf<String?>(null) }
     var poemLoading by remember { mutableStateOf(true) }
     var poemError by remember { mutableStateOf<String?>(null) }
-    var hasSpokenDaily by remember { mutableStateOf(false) }
+    var hasSpokenGreeting by remember { mutableStateOf(false) }
+    var hasSpokenPoem by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf<TextToSpeech?>(null) }
     var ready by remember { mutableStateOf(false) }
     var voiceLabel by remember { mutableStateOf("Русский голос устройства") }
@@ -168,11 +170,16 @@ fun FamilyGreetingScreen(
         }
     }
 
-    LaunchedEffect(ready, poemText) {
-        if (ready && autoVoiceEnabled && !hasSpokenDaily && !poemText.isNullOrBlank()) {
-            hasSpokenDaily = true
-            engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
-            engine?.speak(poemText, TextToSpeech.QUEUE_ADD, null, "family-daily-khayyam")
+    LaunchedEffect(ready, autoVoiceEnabled, poemText) {
+        if (ready && autoVoiceEnabled) {
+            if (!hasSpokenGreeting) {
+                hasSpokenGreeting = true
+                engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
+            }
+            if (!hasSpokenPoem && !poemText.isNullOrBlank()) {
+                hasSpokenPoem = true
+                engine?.speak(poemText, TextToSpeech.QUEUE_ADD, null, "family-daily-khayyam")
+            }
         }
     }
 
