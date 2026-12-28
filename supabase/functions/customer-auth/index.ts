@@ -71,9 +71,6 @@ Deno.serve(async (req: Request) => {
     });
 
     if (action === "register") {
-      if (displayName.length < 1 || displayName.length > 80) {
-        return reply({ error: "Введите имя от 1 до 80 символов" }, 400);
-      }
       const { data: existing, error: lookupError } = await admin
         .from("customer_usernames")
         .select("auth_user_id")
@@ -96,7 +93,7 @@ Deno.serve(async (req: Request) => {
         email,
         password,
         email_confirm: true,
-        user_metadata: { display_name: displayName },
+        user_metadata: {},
       });
       if (createError || !created.user) {
         return reply({ error: createError?.message ?? "Не удалось создать учётную запись" }, 400);
