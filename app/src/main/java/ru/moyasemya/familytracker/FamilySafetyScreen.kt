@@ -188,6 +188,8 @@ fun FamilySafetyScreen(
                 StatusRow(tr("Уведомления Android"), notificationsGranted)
                 Text(tr("Сообщения семьи"), style = MaterialTheme.typography.bodySmall)
                 Text(tr("Сигналы SOS"), style = MaterialTheme.typography.bodySmall)
+                Text(tr("Новое сообщение"), style = MaterialTheme.typography.bodySmall)
+                Text(tr("Сигнал SOS"), style = MaterialTheme.typography.bodySmall)
                 StatusRow(tr("Геолокация телефона"), locationEnabled)
                 StatusRow(tr("Передача местоположения"), locationSharingEnabled)
                 StatusRow(tr("Сервер фоновых уведомлений"), pushServerConfigured)
