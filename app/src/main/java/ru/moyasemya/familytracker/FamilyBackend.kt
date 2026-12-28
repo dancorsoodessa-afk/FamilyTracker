@@ -8,6 +8,12 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import android.util.Base64
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
 
 /**
  * Supabase REST/Auth adapter. The publishable key is public by design.
@@ -27,6 +33,17 @@ class FamilyBackend(context: Context) {
     fun accessToken(): String? = prefs.getString("access_token", null)
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
+    fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
+
+    fun reconcileSharingConsent(remoteEnabled: Boolean): Boolean {
+        val hasLocalDecision = prefs.contains("sharing_enabled")
+        val localDecision = if (hasLocalDecision) prefs.getBoolean("sharing_enabled", false) else null
+        val effective = SharingConsentPolicy.resolve(localDecision, remoteEnabled)
+        if (!hasLocalDecision || !remoteEnabled) {
+            prefs.edit().putBoolean("sharing_enabled", effective).apply()
+        }
+        return effective
+    }
     fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
     fun deviceProfileName(): String? = if (prefs.getString("device_profile_auth_user_id", null) == userId()) prefs.getString("device_profile_name", null) else null
     fun hasDeviceProfile(): Boolean =
@@ -90,6 +107,7 @@ class FamilyBackend(context: Context) {
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
         prefs.edit()
+            .putBoolean("sharing_enabled", false)
             .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
@@ -148,8 +166,15 @@ class FamilyBackend(context: Context) {
     }
 
     suspend fun setSharing(enabled: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!enabled) {
+            // Revoke local consent immediately, even if the network request fails.
+            prefs.edit().putBoolean("sharing_enabled", false)
+                .remove("last_latitude").remove("last_longitude").apply()
+            runCatching { GeofenceRegistration(context).register(emptyList()) }
+            runCatching { LocalFamilyDatabase.get(context).familyDao().cancelPendingEvents() }
+        }
         rpc("device_set_sharing", deviceArgs().put("p_enabled", enabled))
-        if (!enabled) prefs.edit().remove("last_latitude").remove("last_longitude").apply()
+        prefs.edit().putBoolean("sharing_enabled", enabled).apply()
     }
 
     suspend fun createInviteCode(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -183,6 +208,31 @@ class FamilyBackend(context: Context) {
         rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun loadSafeZones(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_safe_zones", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun upsertSafeZone(zone: SafeZoneEntity) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(zone.name.trim().length in 1..60) { "Название зоны: от 1 до 60 символов" }
+        require(InputValidation.areCoordinatesValid(zone.latitude, zone.longitude)) { "Некорректная точка на карте" }
+        require(zone.radiusMeters.isFinite() && zone.radiusMeters in 25f..1000f) {
+            "Радиус должен быть от 25 до 1000 метров"
+        }
+        rpc("device_upsert_safe_zone", deviceArgs()
+            .put("p_zone_id", zone.id)
+            .put("p_name", zone.name.trim())
+            .put("p_latitude", zone.latitude)
+            .put("p_longitude", zone.longitude)
+            .put("p_radius_meters", zone.radiusMeters.toDouble())
+            .put("p_enabled", zone.enabled)
+            .put("p_notify_on_enter", zone.notifyOnEnter)
+            .put("p_notify_on_exit", zone.notifyOnExit))
+    }
+
+    suspend fun deleteSafeZone(zoneId: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_delete_safe_zone", deviceArgs().put("p_zone_id", zoneId)).optBoolean("value", true)
+    }
+
     suspend fun sendMessage(conversationId: String, body: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
@@ -192,22 +242,217 @@ class FamilyBackend(context: Context) {
 
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            rpc("device_get_messages",
+            val rows = rpc("device_get_messages",
                 deviceArgs().put("p_conversation_id", conversationId)).optJSONArrayOrSelf() ?: JSONArray()
+            val ordered = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .sortedBy { it.optString("created_at") }
+            JSONArray().apply { ordered.forEach { put(it) } }
         }
+
+    suspend fun markMessagesDelivered(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_delivered", deviceArgs().put("p_conversation_id", conversationId))
+        }
+
+    suspend fun markMessagesRead(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read", deviceArgs().put("p_conversation_id", conversationId))
+        }
+
+    suspend fun clearConversation(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val family = familyId() ?: error("Семья не подключена")
+            val prefix = "$family/$conversationId/"
+            var offset = 0
+            while (true) {
+                val listing = request("POST", "/storage/v1/object/list/family-chat-attachments",
+                    JSONObject().put("prefix", prefix).put("limit", 1000).put("offset", offset))
+                    .optJSONArrayOrSelf() ?: JSONArray()
+                val paths = (0 until listing.length()).mapNotNull { index ->
+                    listing.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
+                        ?.let { prefix + it }
+                }
+                paths.chunked(1000).forEach { batch ->
+                    refreshSessionIfNeeded()
+                    val token = accessToken() ?: error("Нет входа в аккаунт")
+                    val deleteBody = RequestBody.create(
+                        "application/json".toMediaType(),
+                        JSONObject().put("prefixes", JSONArray(batch)).toString()
+                    )
+                    val deleteRequest = Request.Builder()
+                        .url(SupabaseConfig.URL + "/storage/v1/object/family-chat-attachments")
+                        .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                        .header("Authorization", "Bearer $token")
+                        .delete(deleteBody)
+                        .build()
+                    OkHttpClient.Builder()
+                        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                        .build()
+                        .newCall(deleteRequest).execute().use { response ->
+                            if (!response.isSuccessful) error("Не удалось удалить вложения: HTTP ${response.code}")
+                        }
+                }
+                if (listing.length() == 0) break
+                offset = 0
+            }
+            rpc("device_clear_conversation", deviceArgs().put("p_conversation_id", conversationId))
+        }
+
+    suspend fun uploadChatAttachment(conversationId: String, uri: android.net.Uri): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val mime = resolver.getType(uri) ?: "application/octet-stream"
+            val name = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                ?.take(255) ?: "file"
+            val uploadDirectory = java.io.File(context.cacheDir, "chat_uploads").apply { mkdirs() }
+            val temporaryFile = java.io.File(uploadDirectory, "${UUID.randomUUID()}.upload")
+            try {
+                val input = resolver.openInputStream(uri) ?: error("Не удалось прочитать выбранный файл")
+                input.use { source -> temporaryFile.outputStream().use { target -> source.copyTo(target) } }
+                val size = temporaryFile.length()
+                require(size in 1..52428800L) { "Размер файла должен быть не более 50 МБ" }
+                val family = familyId() ?: error("Сначала подключите семью")
+                val objectPath = "$family/$conversationId/${UUID.randomUUID()}"
+                refreshSessionIfNeeded()
+                val token = accessToken() ?: error("Нет входа в аккаунт")
+                val endpoint = "https://cocldutmmbuqzlnffkjv.storage.supabase.co/storage/v1/upload/resumable"
+                fun encoded(value: String) = Base64.encodeToString(value.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                val metadata = listOf(
+                    "bucketName ${encoded("family-chat-attachments")}",
+                    "objectName ${encoded(objectPath)}",
+                    "contentType ${encoded(mime)}",
+                    "cacheControl ${encoded("3600")}"
+                ).joinToString(",")
+                val client = OkHttpClient.Builder().connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS).writeTimeout(180, java.util.concurrent.TimeUnit.SECONDS).build()
+                val createRequest = Request.Builder().url(endpoint)
+                    .header("Tus-Resumable", "1.0.0")
+                    .header("Upload-Length", size.toString())
+                    .header("Upload-Metadata", metadata)
+                    .header("x-upsert", "false")
+                    .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                    .header("Authorization", "Bearer $token")
+                    .post(RequestBody.create(null, ByteArray(0)))
+                    .build()
+                val uploadUrl = client.newCall(createRequest).execute().use { response ->
+                    if (response.code != 201) error("Не удалось начать загрузку файла: HTTP ${response.code}")
+                    val location = response.header("Location") ?: error("Сервер не вернул адрес загрузки")
+                    java.net.URI(endpoint).resolve(location).toString()
+                }
+                val chunkSize = 6 * 1024 * 1024
+                var offset = 0L
+                java.io.RandomAccessFile(temporaryFile, "r").use { source ->
+                    while (offset < size) {
+                        val length = minOf(chunkSize.toLong(), size - offset).toInt()
+                        val chunk = ByteArray(length)
+                        source.seek(offset)
+                        source.readFully(chunk)
+                        val patch = Request.Builder().url(uploadUrl)
+                            .header("Tus-Resumable", "1.0.0")
+                            .header("Upload-Offset", offset.toString())
+                            .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                            .header("Authorization", "Bearer $token")
+                            .patch(RequestBody.create("application/offset+octet-stream".toMediaType(), chunk))
+                            .build()
+                        client.newCall(patch).execute().use { response ->
+                            if (response.code != 204) error("Ошибка передачи файла: HTTP ${response.code}")
+                            offset = response.header("Upload-Offset")?.toLongOrNull() ?: (offset + length)
+                        }
+                    }
+                }
+                rpc("device_send_attachment", deviceArgs()
+                    .put("p_conversation_id", conversationId)
+                    .put("p_path", objectPath)
+                    .put("p_file_name", name)
+                    .put("p_mime", mime)
+                    .put("p_size", size))
+            } finally {
+                temporaryFile.delete()
+            }
+        }
+
+    suspend fun signedChatAttachmentUrl(path: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val result = request("POST", "/storage/v1/object/sign/family-chat-attachments/$path",
+                JSONObject().put("expiresIn", 3600))
+            val signed = result.optString("signedURL").ifBlank { result.optString("signedUrl") }
+            require(signed.isNotBlank()) { "Сервер не выдал ссылку на файл" }
+            if (signed.startsWith("http")) signed else if (signed.startsWith("/storage/v1/")) SupabaseConfig.URL + signed else SupabaseConfig.URL + "/storage/v1" + signed
+        }
+
+    suspend fun downloadChatAttachment(path: String, originalName: String): java.io.File =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val url = signedChatAttachmentUrl(path)
+            val directory = java.io.File(context.cacheDir, "chat_attachments").apply { mkdirs() }
+            val safeName = originalName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-zА-Яа-яЁё0-9._-]"), "_").take(100).ifBlank { "attachment" }
+            val file = java.io.File(directory, "${UUID.randomUUID()}_$safeName")
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 60000
+                setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer " + (accessToken() ?: error("Нет входа в аккаунт")))
+            }
+            try {
+                val code = connection.responseCode
+                if (code !in 200..299) error("Не удалось скачать вложение: HTTP $code")
+                connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+                require(file.length() in 1..52428800L) { "Файл превышает допустимый размер" }
+                file
+            } catch (e: Exception) {
+                file.delete()
+                throw e
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    fun clearChatCache(): Long {
+        val directories = listOf("chat_attachments", "chat_uploads")
+            .map { java.io.File(context.cacheDir, it) }
+        val bytes = directories.sumOf { directory ->
+            directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+        directories.forEach { directory ->
+            directory.deleteRecursively()
+            if (directory.walkTopDown().any { it.isFile }) {
+                error("Не удалось полностью очистить кэш чата")
+            }
+            directory.mkdirs()
+        }
+        return bytes
+    }
 
     suspend fun loadSosAlerts(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
-    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent) =
+    suspend fun dismissSosForMe(alertId: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_dismiss_sos", deviceArgs().put("p_alert_id", alertId))
+    }
+
+    suspend fun loadFamilyNotifications(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_family_notifications", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun dismissFamilyNotification(notificationId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val conversation = familyConversationId()
-            val label = event.zoneName?.takeIf { it.isNotBlank() } ?: "Безопасная зона"
-            val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
-            val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
-            val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
-            sendMessage(conversation, message)
+            rpc("device_dismiss_family_notification", deviceArgs().put("p_notification_id", notificationId))
+        }
+
+    suspend fun sendPendingGeofenceEvent(event: PendingFamilyEvent): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!isSharingEnabled()) return@withContext false
+            rpc("device_add_family_notification", deviceArgs()
+                .put("p_event_id", event.eventId)
+                .put("p_event_type", event.type)
+                .put("p_zone_name", event.zoneName ?: "")
+                .put("p_latitude", event.latitude ?: JSONObject.NULL)
+                .put("p_longitude", event.longitude ?: JSONObject.NULL)
+                .put("p_occurred_at", java.time.Instant.ofEpochMilli(event.occurredAt).toString()))
+            true
         }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -220,6 +465,7 @@ class FamilyBackend(context: Context) {
     }
 
     fun uploadLocation(location: Location) {
+        if (!isSharingEnabled()) return
         if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
         prefs.edit().putString("last_latitude", location.latitude.toString())
             .putString("last_longitude", location.longitude.toString()).apply()
@@ -231,7 +477,10 @@ class FamilyBackend(context: Context) {
             .put("p_accuracy", location.accuracy.toDouble())
             .put("p_battery", battery)
             .put("p_recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
-        rpc("device_upload_location", payload)
+        val result = rpc("device_upload_location", payload)
+        check(result.optString("value").equals("true", ignoreCase = true)) {
+            "Сервер не принял геопозицию. Проверьте, включена ли передача координат для этого телефона."
+        }
     }
 
     private fun applicationBatteryLevel(): Int {
@@ -288,7 +537,12 @@ class FamilyBackend(context: Context) {
                         .ifBlank { JSONObject(response).optString("msg") }
                         .ifBlank { JSONObject(response).optString("error") }
                 }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
+                val safeMessage = message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code"
+                val userMessage = if (safeMessage.contains("object not found", ignoreCase = true) ||
+                    safeMessage.contains("object_not_found", ignoreCase = true)) {
+                    "Запрошенный объект больше недоступен."
+                } else safeMessage
+                throw IllegalStateException(userMessage)
             }
             return if (response.isBlank()) JSONObject() else when {
                 response.trimStart().startsWith("[") -> JSONObject().put("data", JSONArray(response))

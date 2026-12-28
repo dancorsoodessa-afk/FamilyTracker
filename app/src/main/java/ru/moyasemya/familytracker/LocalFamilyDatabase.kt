@@ -12,6 +12,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "safe_zones", indices = [Index("familyId"), Index("enabled")])
 data class SafeZoneEntity(
@@ -24,7 +26,8 @@ data class SafeZoneEntity(
     val enabled: Boolean = true,
     val notifyOnEnter: Boolean = true,
     val notifyOnExit: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null
 )
 
 @Entity(tableName = "pending_events", indices = [Index("deliveryState"), Index("occurredAt")])
@@ -48,14 +51,23 @@ interface LocalFamilyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putZone(zone: SafeZoneEntity)
 
-    @Query("SELECT * FROM safe_zones WHERE familyId = :familyId AND enabled = 1 ORDER BY name")
+    @Query("SELECT * FROM safe_zones WHERE familyId = :familyId AND enabled = 1 AND deletedAt IS NULL ORDER BY name")
     suspend fun zones(familyId: String): List<SafeZoneEntity>
+
+    @Query("SELECT * FROM safe_zones WHERE familyId = :familyId ORDER BY name")
+    suspend fun allZones(familyId: String): List<SafeZoneEntity>
+
+    @Query("DELETE FROM safe_zones WHERE familyId = :familyId")
+    suspend fun deleteZones(familyId: String): Int
 
     @Query("SELECT * FROM safe_zones WHERE id = :id LIMIT 1")
     suspend fun zone(id: String): SafeZoneEntity?
 
+    @Query("UPDATE safe_zones SET deletedAt = :deletedAt WHERE id = :id")
+    suspend fun markZoneDeleted(id: String, deletedAt: Long): Int
+
     @Query("DELETE FROM safe_zones WHERE id = :id")
-    suspend fun deleteZone(id: String)
+    suspend fun hardDeleteZone(id: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueue(event: PendingFamilyEvent)
@@ -69,16 +81,25 @@ interface LocalFamilyDao {
     @Query("SELECT COUNT(*) FROM pending_events WHERE deliveryState = 'PENDING'")
     suspend fun pendingCount(): Int
 
+    @Query("UPDATE pending_events SET deliveryState = 'CANCELLED', lastError = 'Location sharing disabled' WHERE deliveryState = 'PENDING'")
+    suspend fun cancelPendingEvents(): Int
+
     @Query("DELETE FROM pending_events WHERE deliveryState = 'SENT' AND occurredAt < :before")
     suspend fun pruneSent(before: Long)
 }
 
-@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class], version = 1, exportSchema = false)
+@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class], version = 2, exportSchema = false)
 abstract class LocalFamilyDatabase : RoomDatabase() {
     abstract fun familyDao(): LocalFamilyDao
 
     companion object {
         @Volatile private var instance: LocalFamilyDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE safe_zones ADD COLUMN deletedAt INTEGER")
+            }
+        }
 
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
@@ -86,7 +107,7 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                     context.applicationContext,
                     LocalFamilyDatabase::class.java,
                     "my-family-local.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

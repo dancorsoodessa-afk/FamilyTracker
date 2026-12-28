@@ -28,6 +28,7 @@ class GeofenceEventReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val dao = LocalFamilyDatabase.get(context).familyDao()
+                if (!FamilyBackend(context).isSharingEnabled()) return@launch
                 event.triggeringGeofences.orEmpty().forEach { fence ->
                     val zone = dao.zone(fence.requestId) ?: return@forEach
                     if (!zone.enabled) return@forEach
