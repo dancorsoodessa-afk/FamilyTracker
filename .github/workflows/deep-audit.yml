@@ -243,7 +243,7 @@ jobs:
               for match in matches:
                   value = candidate_value(match)
                   file_path = match.get('file_path') if isinstance(match, dict) else None
-              benign = is_benign(pattern, value, file_path)
+                  benign = is_benign(pattern, value, file_path)
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
