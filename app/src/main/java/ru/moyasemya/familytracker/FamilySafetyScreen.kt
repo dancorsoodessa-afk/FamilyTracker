@@ -3,6 +3,11 @@ package ru.moyasemya.familytracker
 import android.content.Context
 import android.location.LocationManager
 import androidx.compose.foundation.layout.Arrangement
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -59,6 +65,10 @@ fun FamilySafetyScreen(
     var pushDeviceRegistered by remember { mutableStateOf<Boolean?>(null) }
     var loading by remember { mutableStateOf(true) }
     var showSosConfirmation by remember { mutableStateOf(false) }
+    var memberNames by remember { mutableStateOf(emptyList<String>()) }
+    var holdingSos by remember { mutableStateOf(false) }
+    var sosSent by remember { mutableStateOf(false) }
+    val sosHoldProgress by animateFloatAsState(if (holdingSos) 1f else 0f, animationSpec = tween(3000), label = "sosHoldProgress")
     val locationEnabled = remember {
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         runCatching {
@@ -71,6 +81,12 @@ fun FamilySafetyScreen(
         loading = true
         zones = if (familyId.isNullOrBlank()) emptyList()
             else runCatching { LocalFamilyDatabase.get(context).familyDao().zones(familyId) }.getOrDefault(emptyList())
+        memberNames = runCatching {
+            val members = backend.loadFamily()
+            (0 until members.length()).mapNotNull { index ->
+                members.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
+            }.distinct()
+        }.getOrDefault(emptyList())
         geminiConfigured = runCatching { backend.familyGeminiKeyStatus().optBoolean("configured") }.getOrNull()
         runCatching { backend.familyPushStatus() }.onSuccess {
             pushServerConfigured = it.optBoolean("serverConfigured")
@@ -194,14 +210,48 @@ fun FamilySafetyScreen(
 
     if (showSosConfirmation) {
         AlertDialog(
-            onDismissRequest = { showSosConfirmation = false },
-            title = { Text(tr("Отправить сигнал SOS?")) },
-            text = { Text(tr("Семья получит тревожное уведомление. Отправляйте сигнал, если вам нужна помощь.")) },
+            onDismissRequest = {
+                if (!holdingSos) showSosConfirmation = false
+            },
+            title = { Text(tr("Сигнал SOS семье")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Кто получит сигнал"))
+                    if (memberNames.isEmpty()) {
+                        Text(tr("Все участники вашей семейной группы"), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        memberNames.take(6).forEach { name ->
+                            Text("• $name", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(tr("Удерживайте кнопку 3 секунды. Сигнал будет отправлен только после полного удержания."))
+                    LinearProgressIndicator(progress = sosHoldProgress, modifier = Modifier.fillMaxWidth())
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    showSosConfirmation = false
-                    onSendSos()
-                }) { Text(tr("Подтвердить SOS")) }
+                Button(
+                    onClick = {},
+                    enabled = !sosSent,
+                    modifier = Modifier.fillMaxWidth().pointerInput(sosSent) {
+                        detectTapGestures(onPress = {
+                            if (sosSent) return@detectTapGestures
+                            holdingSos = true
+                            val completed = withTimeoutOrNull(3000L) {
+                                tryAwaitRelease()
+                                false
+                            } ?: true
+                            holdingSos = false
+                            if (completed) {
+                                sosSent = true
+                                showSosConfirmation = false
+                                onSendSos()
+                            }
+                        })
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert)
+                ) {
+                    Text(if (holdingSos) tr("Удерживайте…") else tr("Удерживать для SOS"))
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showSosConfirmation = false }) { Text(tr("Отмена")) }
