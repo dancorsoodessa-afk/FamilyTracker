@@ -1640,6 +1640,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         clearing = true
                         try {
                             backend.clearConversation(id)
+                            localDao.clearPendingChatMessages(id)
+                            pendingChatMessages = emptyList()
                             messages = emptyList()
                         } catch (e: Exception) {
                             onError(e.message ?: "Не удалось очистить диалог")
