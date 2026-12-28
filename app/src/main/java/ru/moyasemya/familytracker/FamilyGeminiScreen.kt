@@ -56,6 +56,8 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var connectionState by remember { mutableStateOf("Подключение не проверено") }
+    var checkingConnection by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("family_preferences", 0) }
     val voiceEnabled = remember { preferences.getBoolean("gemini_voice", true) }
@@ -116,6 +118,35 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
             }
             Icon(Icons.Default.Lock, contentDescription = "Защищённое подключение",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                connectionState,
+                color = if (connectionState == "Gemini подключён") MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+            TextButton(
+                enabled = !checkingConnection,
+                onClick = {
+                    checkingConnection = true
+                    connectionState = "Проверяем соединение…"
+                    scope.launch {
+                        runCatching { backend.askGemini("Ответь одним словом: ГОТОВО", languageCode) }
+                            .onSuccess { connectionState = "Gemini подключён" }
+                            .onFailure { failure ->
+                                connectionState = failure.message?.take(100) ?: "Подключение не удалось"
+                            }
+                        checkingConnection = false
+                    }
+                }
+            ) {
+                Text(if (checkingConnection) "Проверка…" else "Проверить подключение")
+            }
         }
 
         Card(
