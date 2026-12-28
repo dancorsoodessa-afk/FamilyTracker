@@ -70,6 +70,10 @@ fun FamilyGreetingScreen(
 ) {
     val context = LocalContext.current
     val greeting = remember { currentFamilyGreeting() }
+    val autoVoiceEnabled = remember {
+        context.getSharedPreferences("family_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("family_greeting_voice", true)
+    }
     var engine by remember { mutableStateOf<TextToSpeech?>(null) }
     var ready by remember { mutableStateOf(false) }
     var voiceLabel by remember { mutableStateOf("Русский голос устройства") }
@@ -104,7 +108,7 @@ fun FamilyGreetingScreen(
     }
 
     LaunchedEffect(ready, greeting.message) {
-        if (ready) engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
+        if (ready && autoVoiceEnabled) engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
     }
 
     Column(
