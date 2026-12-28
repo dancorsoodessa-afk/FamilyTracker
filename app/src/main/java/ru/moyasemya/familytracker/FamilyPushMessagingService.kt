@@ -29,7 +29,11 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         if (type != "message" && type != "sos") return
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannels(manager)
+        val preferences = getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+        val languageCode = FamilyLanguage.codeFor(
+            preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+        )
+        ensureChannels(manager, languageCode)
         val isSos = type == "sos"
         val messageId = data["message_id"]
         if (!isSos && !messageId.isNullOrBlank()) {
@@ -43,7 +47,9 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
                 receiptWork
             )
         }
-        val title = data["title"]?.take(100) ?: if (isSos) "Сигнал SOS" else "Новое сообщение"
+        val defaultTitle = if (isSos) "Сигнал SOS" else "Новое сообщение"
+        val cachedTitle = FamilyLocalizer.cached(this, defaultTitle, languageCode)
+        val title = data["title"]?.take(100)?.takeIf { it != defaultTitle } ?: cachedTitle ?: defaultTitle
         val body = data["body"]?.take(350) ?: "Откройте приложение «Моя семья»"
 
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -80,13 +86,13 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         )
     }
 
-    private fun ensureChannels(manager: NotificationManager) {
+    private fun ensureChannels(manager: NotificationManager, languageCode: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         manager.createNotificationChannel(
-            NotificationChannel(MESSAGE_CHANNEL, "Сообщения семьи", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(MESSAGE_CHANNEL, FamilyLocalizer.cached(this, "Сообщения семьи", languageCode) ?: "Сообщения семьи", NotificationManager.IMPORTANCE_HIGH)
         )
         manager.createNotificationChannel(
-            NotificationChannel(SOS_CHANNEL, "Сигналы SOS", NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(SOS_CHANNEL, FamilyLocalizer.cached(this, "Сигналы SOS", languageCode) ?: "Сигналы SOS", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
                 setBypassDnd(false)
             }
