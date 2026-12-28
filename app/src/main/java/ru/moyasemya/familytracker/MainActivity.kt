@@ -1166,6 +1166,61 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             confirmButton = { TextButton(onClick = { showNotifications = false }) { Text(tr("Закрыть")) } }
         )
     }
+    if (showNavigation && routeResult != null && routeTarget != null) {
+        FamilyNavigationScreen(
+            modifier = modifier,
+            route = routeResult!!,
+            destination = routeTarget!!,
+            initialLocation = ownLocation?.let { LatLng(it.latitude, it.longitude) },
+            routeCoordinates = routeCoordinates,
+            onExit = {
+                showNavigation = false
+                routeResult = null
+                routeCoordinates = emptyList()
+                routeTarget = null
+            }
+        )
+    } else if (showRoutePreview && routeResult != null && routeTarget != null) {
+        FamilyRoutePreviewScreen(
+            modifier = modifier,
+            route = routeResult!!,
+            origin = ownLocation?.let { LatLng(it.latitude, it.longitude) },
+            destination = routeTarget!!,
+            routeCoordinates = routeCoordinates,
+            routeMode = routeMode,
+            onBack = {
+                showRoutePreview = false
+                selectedMember = routeTarget
+            },
+            onModeSelected = { mode ->
+                routeMode = mode
+                val origin = ownLocation
+                val target = routeTarget
+                if (origin != null && target != null) {
+                    routeBusy = true
+                    scope.launch {
+                        runCatching {
+                            backend.buildFamilyRoute(
+                                origin.latitude, origin.longitude,
+                                target.latitude, target.longitude, mode
+                            )
+                        }.onSuccess {
+                            routeResult = it
+                            routeCoordinates = FamilyRouteGeometry.decodeGeometry(
+                                it.optJSONArray("geometry")?.let { shapes -> (0 until shapes.length()).map(shapes::optString) }.orEmpty()
+                            ).map { LatLng(it.first, it.second) }
+                        }.onFailure { mapStatus = it.message ?: "Не удалось перестроить маршрут" }
+                        routeBusy = false
+                    }
+                }
+            },
+            onStart = {
+                showRoutePreview = false
+                showNavigation = true
+            },
+            loading = routeBusy
+        )
+    } else {
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1329,7 +1384,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             Text(tr("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error != null) Text(tr(error), color = MaterialTheme.colorScheme.error)
+    }
     }
 }
 
