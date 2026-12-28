@@ -62,7 +62,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   manager.notify((conversation ?: kind).hashCode(),notification)
   if (sos && !getSharedPreferences("family_runtime", Context.MODE_PRIVATE)
       .getBoolean("app_foreground", false)) {
-   SosVoiceAlert.speak(applicationContext, AppLocalization.text("Внимание! Внимание!"))
+   SosVoiceAlert.speak(applicationContext, AppLocalization.text("Внимание! Внимание!"), language)
   }
  }
  companion object {
