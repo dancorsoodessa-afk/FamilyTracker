@@ -57,8 +57,10 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val voiceEnabled = remember {
-        context.getSharedPreferences("family_preferences", 0).getBoolean("gemini_voice", true)
+    val preferences = remember { context.getSharedPreferences("family_preferences", 0) }
+    val voiceEnabled = remember { preferences.getBoolean("gemini_voice", true) }
+    val languageCode = remember {
+        FamilyLanguage.codeFor(preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)")
     }
     var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var speechReady by remember { mutableStateOf(false) }
@@ -68,7 +70,12 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                engine.language = Locale.getDefault()
+                val selectedLocale = Locale.forLanguageTag(languageCode)
+                val languageResult = engine.setLanguage(selectedLocale)
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.language = Locale("ru")
+                }
                 speechReady = true
             }
         }
@@ -194,7 +201,7 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
                         busy = true
                         error = null
                         scope.launch {
-                            runCatching { backend.askGemini(question) }
+                            runCatching { backend.askGemini(question, languageCode) }
                                 .onSuccess { answer ->
                                     val last = conversation.lastIndex
                                     if (last >= 0) conversation[last] = GeminiLine(question, answer = answer)
