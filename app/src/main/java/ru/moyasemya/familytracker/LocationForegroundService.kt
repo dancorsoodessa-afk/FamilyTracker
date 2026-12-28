@@ -90,7 +90,7 @@ class LocationForegroundService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel("family_location", "Геопозиция семьи", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel("family_location", AppLocalization.text("Геопозиция семьи"), NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
