@@ -302,8 +302,11 @@ class MainActivity : ComponentActivity() {
                         recreate()
                     },
                     playSosWarning = {
-                        if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
-                        greetingPlayer?.speak(AppLocalization.text("Внимание! Внимание!"), 1.0f)
+                        SosVoiceAlert.speak(
+                            this@MainActivity,
+                            AppLocalization.text("Внимание! Внимание!"),
+                            appLanguage
+                        )
                     },
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
