@@ -54,8 +54,6 @@ Deno.serve(async (req: Request) => {
         costing: mode,
         units: "kilometers",
         language: "ru-RU",
-        format: "osrm",
-        shape_format: "geojson",
         directions_type: "instructions",
         alternates: 0,
       }),
@@ -71,7 +69,7 @@ Deno.serve(async (req: Request) => {
     return json({
       summary: trip.summary,
       geometry: legs.map((leg: any) => leg.shape),
-      maneuvers: legs.flatMap((leg: any) => leg.steps ?? []),
+      maneuvers: legs.flatMap((leg: any) => leg.maneuvers ?? []),
       units: trip.units ?? "kilometers",
       language: trip.language ?? "ru-RU",
       source: "OpenStreetMap / Valhalla",
