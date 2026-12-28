@@ -49,6 +49,7 @@ fun FamilySafetyScreen(
     onOpenMap: () -> Unit,
     onOpenGemini: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRequestNotifications: () -> Unit,
     onSendSos: () -> Unit
 ) {
     val context = LocalContext.current
@@ -156,8 +157,13 @@ fun FamilySafetyScreen(
                 StatusRow(tr("Уведомления Android"), notificationsGranted)
                 StatusRow(tr("Геолокация телефона"), locationEnabled)
                 StatusRow(tr("Передача местоположения"), locationSharingEnabled)
-                StatusRow(tr("Сервер фоновых уведомлений"), pushServerConfigured == true)
-                StatusRow(tr("Это устройство зарегистрировано"), pushDeviceRegistered == true)
+                StatusRow(tr("Сервер фоновых уведомлений"), pushServerConfigured)
+                StatusRow(tr("Это устройство зарегистрировано"), pushDeviceRegistered)
+                if (!notificationsGranted) {
+                    OutlinedButton(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr("Разрешить уведомления"))
+                    }
+                }
                 OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Открыть настройки"))
                 }
@@ -205,9 +211,14 @@ fun FamilySafetyScreen(
 }
 
 @Composable
-private fun StatusRow(label: String, enabled: Boolean) {
+private fun StatusRow(label: String, enabled: Boolean?) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label)
-        Text(tr(if (enabled) "Включено" else "Выключено"), color = if (enabled) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.error)
+        val status = when (enabled) {
+            true -> tr("Включено")
+            false -> tr("Выключено")
+            null -> tr("Не проверено")
+        }
+        Text(status, color = if (enabled == true) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
