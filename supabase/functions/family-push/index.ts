@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
       }
       const [{ data: tokenRow, error: tokenError }] = await Promise.all([
         admin.from("device_push_tokens").select("id").eq("profile_id", profileId)
-          .eq("auth_user_id", authData.user.id).maybeSingle(),
+          .eq("auth_user_id", authData.user.id).limit(1).maybeSingle(),
       ]);
       if (tokenError) return reply({ error: "Не удалось проверить регистрацию устройства" }, 503);
       const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
