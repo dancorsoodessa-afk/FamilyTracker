@@ -1211,6 +1211,14 @@ private suspend fun syncSafeZones(
     return dao.zones(familyId)
 }
 
+private fun hasValidatedInternetConnection(context: Context): Boolean {
+    val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+    val network = connectivity.activeNetwork ?: return false
+    val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
 private fun parseServerTime(value: String?): Long? =
     value?.takeIf { it.isNotBlank() && it != "null" }?.let {
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
@@ -1580,6 +1588,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId) {
+        val id = conversationId ?: return@LaunchedEffect
+        pendingChatMessages = localDao.pendingChatMessages(id)
+        if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
+    }
     LaunchedEffect(conversationId, lifecycleOwner) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1805,7 +1818,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 val id = conversationId
                 if (id == null) {
                     onError("Чат не выбран")
-                    return@Button
+                    return@IconButton
                 }
                 val pendingId = java.util.UUID.randomUUID().toString()
                 messages = messages + ChatLine(
