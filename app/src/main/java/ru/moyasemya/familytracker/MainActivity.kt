@@ -413,13 +413,13 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(if (isRegistration) "Создайте общий логин или адрес электронной почты и пароль" else "Введите общий логин или общий адрес электронной почты", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (isRegistration) "Создайте общий логин и пароль для семьи" else "Введите общий логин", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         if (isRegistration) {
             OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Логин или e-mail") },
+        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Общий логин") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(password, { password = it }, label = { Text("Пароль") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
