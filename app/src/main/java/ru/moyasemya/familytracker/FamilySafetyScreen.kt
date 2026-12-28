@@ -84,8 +84,12 @@ fun FamilySafetyScreen(
             else runCatching { LocalFamilyDatabase.get(context).familyDao().zones(familyId) }.getOrDefault(emptyList())
         memberNames = runCatching {
             val members = backend.loadFamily()
+            val ownProfileId = backend.deviceProfileId()
             (0 until members.length()).mapNotNull { index ->
-                members.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
+                members.optJSONObject(index)
+                    ?.takeIf { ownProfileId.isNullOrBlank() || it.optString("profile_id") != ownProfileId }
+                    ?.optString("display_name")
+                    ?.takeIf { it.isNotBlank() }
             }.distinct()
         }.getOrDefault(emptyList())
         latestSosMessage = runCatching {
