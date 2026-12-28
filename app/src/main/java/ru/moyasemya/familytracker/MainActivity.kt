@@ -627,6 +627,7 @@ private fun FamilyHome(
                 onOpenSettings = { tab = 4; showSettings = true },
                 onRequestNotifications = requestNotifications,
                 onSendSos = {
+                    speakFamilySosAlert(context)
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onFailure { error = it.message }
