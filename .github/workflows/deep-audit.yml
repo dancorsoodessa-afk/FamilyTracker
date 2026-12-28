@@ -224,9 +224,16 @@ jobs:
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
               if pattern_name == "LinkFinder":
-                  # Kotlin compiler-generated Compose/lambda source symbols are emitted
-                  # by JADX with a leading slash; they are not URI endpoints or secrets.
+                  # JADX exposes dependency class names as slash-separated paths.
+                  # These are not network endpoints; only allow known library namespaces.
                   if kotlin_synthetic_path_re.fullmatch(value):
+                      return True
+                  if value in {
+                      "application/x-www-form-urlencoded",
+                      "content://com.google.android.gsf.gservices/prefix",
+                  }:
+                      return True
+                  if re.fullmatch(r"(?:androidx|kotlin|kotlinx)/[A-Za-z0-9_$./-]+", value):
                       return True
                   parsed = urlsplit(value)
                   if any(key.lower() in credential_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
