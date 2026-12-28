@@ -116,6 +116,7 @@ object FamilyLocalizer {
     }
 
     private fun translator(languageCode: String): Translator? {
+        if (languageCode !in FamilyLanguage.onDeviceTranslationCodes) return null
         val target = TranslateLanguage.fromLanguageTag(languageCode) ?: return null
         if (target == TranslateLanguage.RUSSIAN) return null
         return translators.computeIfAbsent(languageCode) {
