@@ -1843,6 +1843,10 @@ private fun MapLibreMap(
     val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    // Keep base map annotations separate so refreshing family data never erases flying doves.
+    val baseMarkers = remember { mutableListOf<org.maplibre.android.annotations.Marker>() }
+    val basePolylines = remember { mutableListOf<org.maplibre.android.annotations.Polyline>() }
+    val basePolygons = remember { mutableListOf<org.maplibre.android.annotations.Polygon>() }
     LaunchedEffect(doveFlights, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         if (doveFlights.isEmpty()) return@LaunchedEffect
@@ -1870,7 +1874,12 @@ private fun MapLibreMap(
     }
     LaunchedEffect(locations, zones, routes, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
-        map.clear()
+        baseMarkers.forEach(map::removeMarker)
+        baseMarkers.clear()
+        basePolylines.forEach(map::removePolyline)
+        basePolylines.clear()
+        basePolygons.forEach(map::removePolygon)
+        basePolygons.clear()
         val routeColors = listOf(
             android.graphics.Color.rgb(15, 82, 56),
             android.graphics.Color.rgb(190, 92, 55),
@@ -1878,7 +1887,7 @@ private fun MapLibreMap(
             android.graphics.Color.rgb(126, 91, 153)
         )
         routes.forEachIndexed { index, route ->
-            map.addPolyline(
+            basePolylines += map.addPolyline(
                 PolylineOptions()
                     .addAll(route.points)
                     .color(routeColors[index % routeColors.size])
@@ -1886,7 +1895,7 @@ private fun MapLibreMap(
             )
         }
         locations.forEach { pin ->
-            map.addMarker(
+            baseMarkers += map.addMarker(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
                     // MapLibre's default title is only shown after tapping the marker.
@@ -1904,7 +1913,7 @@ private fun MapLibreMap(
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
-            map.addPolygon(
+            basePolygons += map.addPolygon(
                 PolygonOptions()
                     .addAll(safeZoneCircle(center, zone.radiusMeters))
                     // A visible filled radius area with a clear boundary; no pin at its center.
