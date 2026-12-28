@@ -37,6 +37,7 @@ internal object LocalDataCipher {
     }
 
     fun encrypt(value: String): String {
+        // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection -- Android Keystore generates a fresh random IV for every encryption; the IV is stored with the ciphertext.
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
@@ -50,7 +51,9 @@ internal object LocalDataCipher {
         require(payload.size > 12) { "Повреждённая локальная запись сообщения" }
         val iv = payload.copyOfRange(0, 12)
         val encrypted = payload.copyOfRange(12, payload.size)
+        // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection -- This is decryption with the unique IV stored alongside the ciphertext, never IV reuse for encryption.
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection -- GCMParameterSpec restores the original per-message IV for authenticated decryption.
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         return String(cipher.doFinal(encrypted), Charsets.UTF_8)
     }
