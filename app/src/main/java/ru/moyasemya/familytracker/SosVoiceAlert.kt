@@ -1,6 +1,7 @@
 package ru.moyasemya.familytracker
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -56,6 +57,14 @@ object SosVoiceAlert {
                     } ?: availableVoices.firstOrNull { !it.isNetworkConnectionRequired }
                         ?: availableVoices.firstOrNull()
                     if (femaleVoice != null) runCatching { tts.voice = femaleVoice }
+                    runCatching {
+                        tts.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                    }
                     runCatching { tts.setPitch(1.08f) }
                     runCatching { tts.setSpeechRate(0.90f) }
 
