@@ -63,6 +63,7 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -77,6 +78,7 @@ private val Coral = FamilyDesign.LightTertiary
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
+private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
 class MainActivity : ComponentActivity() {
     private var launchGreetingText by mutableStateOf<String?>(null)
@@ -592,7 +594,7 @@ private fun FamilyHome(
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
                 { zoneSelectionRequested = true; tab = 0 }, onSignOut
             )
-            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, onBack = { tab = 0 })
+            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
         }
     }
 }
@@ -604,6 +606,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
+    var familyRoutes by remember { mutableStateOf(emptyList<FamilyRoutePin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
@@ -729,6 +732,23 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         ?: row.optString("updated_at").takeIf { it.isNotBlank() }
                                 )
                             }
+                    }
+                    val routeRows = backend.loadFamilyRoutes()
+                    familyRoutes = (0 until routeRows.length()).mapNotNull { index ->
+                        val row = routeRows.optJSONObject(index) ?: return@mapNotNull null
+                        val coordinates = row.optJSONArray("route_points") ?: return@mapNotNull null
+                        val points = (0 until coordinates.length()).mapNotNull { pointIndex ->
+                            val point = coordinates.optJSONObject(pointIndex) ?: return@mapNotNull null
+                            val latitude = point.optDouble("latitude", Double.NaN)
+                            val longitude = point.optDouble("longitude", Double.NaN)
+                            if (latitude in -90.0..90.0 && longitude in -180.0..180.0) LatLng(latitude, longitude) else null
+                        }
+                        if (points.size < 2) null else FamilyRoutePin(
+                            row.optString("display_name").ifBlank { "Участник" },
+                            row.optString("origin_label"),
+                            row.optString("destination_label"),
+                            points
+                        )
                     }
                 }
                 delay(60000)
@@ -885,6 +905,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Modifier.fillMaxSize(),
                         familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                         safeZones,
+                        routes = familyRoutes,
                         onMapTap = { point ->
                             if (selectingZonePoint) {
                                 selectedZonePoint = point
@@ -938,6 +959,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             )
                             Text("Это последнее известное местоположение, а не текущие координаты.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (familyRoutes.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Маршруты семьи", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            familyRoutes.forEach { route ->
+                                Text("${route.displayName}: ${route.originLabel} → ${route.destinationLabel}",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -1703,6 +1735,7 @@ private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
+    routes: List<FamilyRoutePin> = emptyList(),
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1710,9 +1743,23 @@ private fun MapLibreMap(
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
-    LaunchedEffect(locations, zones, nativeMap.value) {
+    LaunchedEffect(locations, zones, routes, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
+        val routeColors = listOf(
+            android.graphics.Color.rgb(15, 82, 56),
+            android.graphics.Color.rgb(190, 92, 55),
+            android.graphics.Color.rgb(54, 112, 154),
+            android.graphics.Color.rgb(126, 91, 153)
+        )
+        routes.forEachIndexed { index, route ->
+            map.addPolyline(
+                PolylineOptions()
+                    .addAll(route.points)
+                    .color(routeColors[index % routeColors.size])
+                    .width(5f)
+            )
+        }
         locations.forEach { pin ->
             map.addMarker(
                 MarkerOptions()
