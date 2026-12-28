@@ -158,13 +158,14 @@ class FamilyBackend(context: Context) {
                 ?: error("Перевод не получен")
         }
 
-    suspend fun dailyKhayyamPoem(poemNumber: Int): JSONObject =
+    suspend fun dailyKhayyamPoem(poemNumber: Int, language: String = "ru"): JSONObject =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
+            require(language in FamilyLanguage.supportedCodes) { "Язык стихотворения не поддерживается" }
             request(
                 "POST",
                 "/functions/v1/family-daily-poem",
-                JSONObject().put("poem_number", poemNumber)
+                JSONObject().put("poem_number", poemNumber).put("language", language)
             )
         }
 
