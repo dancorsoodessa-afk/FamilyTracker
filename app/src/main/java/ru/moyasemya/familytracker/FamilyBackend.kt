@@ -72,6 +72,19 @@ class FamilyBackend(context: Context) {
             )
         }
 
+    suspend fun familyPushStatus(): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push",
+                JSONObject()
+                    .put("type", "health")
+                    .put("p_profile_id", device.optString("p_profile_id"))
+                    .put("p_device_key", device.optString("p_device_key"))
+            )
+        }
+
     fun consumePendingInviteCode(): String {
         val code = prefs.getString("pending_invite_code", "").orEmpty()
         prefs.edit().remove("pending_invite_code").apply()
