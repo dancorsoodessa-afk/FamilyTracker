@@ -461,7 +461,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(
-            when { isMigration -> "Перенесите прежнюю семейную учётную запись на личную почту семьи"; isRegistration -> "Создайте почту и пароль для своей семьи"; else -> "Войдите в семейное пространство по почте" },
+            when { isMigration -> "Перенесите прежнюю семейную учётную запись на почту семьи"; isRegistration -> "Создайте общую почту и пароль для всех участников семьи"; else -> "Войдите в семейное пространство по общей почте и паролю" },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(24.dp))
@@ -469,9 +469,6 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
             OutlinedTextField(legacyUsername, { legacyUsername = it.trim().lowercase() }, label = { Text("Прежний логин семьи") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text("Ваше имя на этом телефоне") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
-        } else if (isRegistration) {
-            OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text("Ваше имя") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         OutlinedTextField(email, { email = it.trimStart() }, label = { Text("Почта семьи") },
@@ -483,7 +480,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Button(enabled = !busy && validEmail && password.length >= 8 &&
-            (!isRegistration && !isMigration || InputValidation.isDisplayNameValid(displayName)) &&
+            (!isMigration || InputValidation.isDisplayNameValid(displayName)) &&
             (!isMigration || legacyUsername.matches(Regex("[a-z0-9._-]{3,32}"))),
             onClick = {
                 scope.launch {
