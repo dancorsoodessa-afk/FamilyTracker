@@ -768,7 +768,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             title = { Text("Отправить сигнал SOS?") },
             text = { Text("Участники семьи увидят сигнал о том, что вам нужна помощь.") },
             confirmButton = {
-                TextButton(onClick = { confirmSos = false; onSos() }) { Text("Отправить SOS") }
+                TextButton(onClick = {
+                    confirmSos = false
+                    if (context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                            .getBoolean("sos_voice_alert", true)
+                    ) {
+                        speakFamilySosAlert(context)
+                    }
+                    onSos()
+                }) { Text("Отправить SOS") }
             },
             dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Отмена") }
             }
