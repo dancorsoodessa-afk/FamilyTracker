@@ -133,6 +133,18 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    override fun onStart() {
+        super.onStart()
+        getSharedPreferences("family_runtime", MODE_PRIVATE).edit()
+            .putBoolean("app_foreground", true).apply()
+    }
+
+    override fun onStop() {
+        getSharedPreferences("family_runtime", MODE_PRIVATE).edit()
+            .putBoolean("app_foreground", false).apply()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         trackingGranted =
