@@ -450,7 +450,7 @@ private fun GreetingBanner(text: String?) {
                 Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.bodyMedium)
                 IconButton(onClick = { visible = false }) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть приветствие")
+                    Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Закрыть приветствие"))
                 }
             }
         }
@@ -467,13 +467,13 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Как вас называть в семье?", style = MaterialTheme.typography.headlineSmall,
+        Text(AppLocalization.text("Как вас называть в семье?"), style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = displayName,
             onValueChange = { displayName = it.take(80) },
-            label = { Text("Ваше имя") },
+            label = { Text(AppLocalization.text("Ваше имя")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -509,22 +509,22 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     val validEmail = email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"))
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(AppLocalization.text("Моя семья"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(
             when { isMigration -> "Перенесите прежнюю семейную учётную запись на почту семьи"; isRegistration -> "Создайте общую почту и пароль для всех участников семьи"; else -> "Войдите в семейное пространство по общей почте и паролю" },
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(24.dp))
         if (isMigration) {
-            OutlinedTextField(legacyUsername, { legacyUsername = it.trim().lowercase() }, label = { Text("Прежний логин семьи") },
+            OutlinedTextField(legacyUsername, { legacyUsername = it.trim().lowercase() }, label = { Text(AppLocalization.text("Прежний логин семьи")) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text("Ваше имя на этом телефоне") },
+            OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text(AppLocalization.text("Ваше имя на этом телефоне")) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        OutlinedTextField(email, { email = it.trimStart() }, label = { Text("Почта семьи") },
+        OutlinedTextField(email, { email = it.trimStart() }, label = { Text(AppLocalization.text("Почта семьи")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(password, { password = it }, label = { Text("Пароль семьи") },
+        OutlinedTextField(password, { password = it }, label = { Text(AppLocalization.text("Пароль семьи")) },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             visualTransformation = PasswordVisualTransformation())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -552,7 +552,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         TextButton(onClick = { isMigration = !isMigration; isRegistration = false; error = null }, modifier = Modifier.fillMaxWidth()) {
             Text(if (isMigration) "Вернуться ко входу" else "Перенести прежнюю семью на почту")
         }
-        Text("У каждой семьи своя почта и пароль. Все участники одной семьи используют эти данные, а на каждом телефоне указывают собственное имя. Подтверждение почты не требуется.",
+        Text(AppLocalization.text("У каждой семьи своя почта и пароль. Все участники одной семьи используют эти данные, а на каждом телефоне указывают собственное имя. Подтверждение почты не требуется."),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -677,11 +677,11 @@ private fun FamilyHome(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text("Безопасность") })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(AppLocalization.text("Карта")) })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(AppLocalization.text("Семья")) })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(AppLocalization.text("Чат")) })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text(AppLocalization.text("Безопасность")) })
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(AppLocalization.text("Профиль")) })
             }
         }
     ) { padding ->
@@ -970,8 +970,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val target = zoneToDelete
         AlertDialog(
             onDismissRequest = { zoneToDelete = null },
-            title = { Text("Удалить безопасную зону?") },
-            text = { Text("Зона «${target?.name.orEmpty()}» будет удалена с этого телефона.") },
+            title = { Text(AppLocalization.text("Удалить безопасную зону?")) },
+            text = { Text(AppLocalization.text("Зона «${target?.name.orEmpty()}» будет удалена с этого телефона.")) },
             confirmButton = {
                 TextButton(onClick = {
                     val zone = target ?: return@TextButton
@@ -989,9 +989,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             zoneToDelete = null
                         }
                     }
-                }) { Text("Удалить") }
+                }) { Text(AppLocalization.text("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { zoneToDelete = null }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { zoneToDelete = null }) { Text(AppLocalization.text("Отмена")) } }
         )
     }
     if (showZoneDialog) {
@@ -1003,10 +1003,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     OutlinedTextField(
                         value = zoneName,
                         onValueChange = { zoneName = it },
-                        label = { Text("Название: дом, школа, работа…") },
+                        label = { Text(AppLocalization.text("Название: дом, школа, работа…")) },
                         singleLine = true
                     )
-                    Text("Радиус: ${zoneRadius.toInt()} м")
+                    Text(AppLocalization.text("Радиус: ${zoneRadius.toInt()} м"))
                     Slider(
                         value = zoneRadius,
                         onValueChange = { zoneRadius = it },
@@ -1014,13 +1014,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         steps = 35
                     )
                     selectedZonePoint?.let {
-                        Text(
-                            "Точка: %.5f, %.5f".format(it.latitude, it.longitude),
+                        Text(AppLocalization.text("Точка: %.5f, %.5f").format(it.latitude, it.longitude),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    Text(
-                        "Участники, для которых действует зона",
+                    Text(AppLocalization.text("Участники, для которых действует зона"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1052,13 +1050,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             }
                         }
                         if (allTargetMembers.isEmpty()) {
-                            Text("Список участников пока не загружен. По умолчанию зона действует для всей семьи.",
+                            Text(AppLocalization.text("Список участников пока не загружен. По умолчанию зона действует для всей семьи."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text(
-                        "Уведомлять при входе и выходе из зоны.",
+                    Text(AppLocalization.text("Уведомлять при входе и выходе из зоны."),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -1102,7 +1099,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 ) {
-                    Text("Сохранить")
+                    Text(AppLocalization.text("Сохранить"))
                 }
             },
             dismissButton = {
@@ -1111,7 +1108,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     selectingZonePoint = false
                     editingZone = null
                 }) {
-                    Text("Отмена")
+                    Text(AppLocalization.text("Отмена"))
                 }
             }
         )
@@ -1119,12 +1116,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
-            title = { Text("Отправить сигнал SOS?") },
-            text = { Text("Участники семьи увидят сигнал о том, что вам нужна помощь.") },
+            title = { Text(AppLocalization.text("Отправить сигнал SOS?")) },
+            text = { Text(AppLocalization.text("Участники семьи увидят сигнал о том, что вам нужна помощь.")) },
             confirmButton = {
-                TextButton(onClick = { confirmSos = false; onSos() }) { Text("Отправить SOS") }
+                TextButton(onClick = { confirmSos = false; onSos() }) { Text(AppLocalization.text("Отправить SOS")) }
             },
-            dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Отмена") }
+            dismissButton = { TextButton(onClick = { confirmSos = false }) { Text(AppLocalization.text("Отмена")) }
             }
         )
     }
@@ -1139,7 +1136,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     Column(Modifier.weight(1f)) {
                         Text(familyName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         val onlineCount = familyLocations.size + if (ownLocation != null) 1 else 0
-                        Text("На связи: $onlineCount", style = MaterialTheme.typography.bodySmall,
+                        Text(AppLocalization.text("На связи: $onlineCount"), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
@@ -1152,31 +1149,31 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         onClick = { confirmSos = true },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) { Text("SOS SOS", color = Color.White) }
+                    ) { Text(AppLocalization.text("SOS SOS"), color = Color.White) }
                 }
             }
             if (securityOnly) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Безопасность", modifier = Modifier.weight(1f),
+                    Text(AppLocalization.text("Безопасность"), modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     TextButton(onClick = onCreateZone) {
                         Icon(Icons.Default.AddLocationAlt, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("Создать зону")
+                        Text(AppLocalization.text("Создать зону"))
                     }
                     Button(
                         onClick = { confirmSos = true },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) { Text("SOS", color = Color.White) }
+                    ) { Text(AppLocalization.text("SOS"), color = Color.White) }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onOpenRoute) {
                         Icon(Icons.Default.Route, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Маршрут А–Б")
+                        Text(AppLocalization.text("Маршрут А–Б"))
                     }
                 }
                 Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
@@ -1213,23 +1210,23 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("Геолокация отключена", fontWeight = FontWeight.Bold,
+                            Text(AppLocalization.text("Геолокация отключена"), fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text("Включите геолокацию телефона, чтобы участники семьи видели актуальное местоположение.",
+                            Text(AppLocalization.text("Включите геолокацию телефона, чтобы участники семьи видели актуальное местоположение."),
                                 color = MaterialTheme.colorScheme.onErrorContainer)
                             TextButton(onClick = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                            }) { Text("Открыть настройки геолокации") }
+                            }) { Text(AppLocalization.text("Открыть настройки геолокации")) }
                         }
                     }
                 }
                 (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("Низкий заряд: ${lowBattery.displayName}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text("Осталось ${lowBattery.battery}% заряда", color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
@@ -1237,14 +1234,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 familyLocations.filter { isLocationStale(it.recordedAt) }.forEach { stale ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text("Устаревшая геопозиция: ${stale.displayName}", fontWeight = FontWeight.SemiBold)
+                            Text(AppLocalization.text("Устаревшая геопозиция: ${stale.displayName}"), fontWeight = FontWeight.SemiBold)
                             Text(
                                 stale.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" }
                                     ?: "Время обновления неизвестно",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text("Это последнее известное местоположение, а не текущие координаты.", style = MaterialTheme.typography.bodySmall,
+                            Text(AppLocalization.text("Это последнее известное местоположение, а не текущие координаты."), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -1252,9 +1249,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 if (familyRoutes.isNotEmpty()) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Маршруты семьи", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(AppLocalization.text("Маршруты семьи"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             familyRoutes.forEach { route ->
-                                Text("${route.displayName}: ${route.originLabel} → ${route.destinationLabel}",
+                                Text(AppLocalization.text("${route.displayName}: ${route.originLabel} → ${route.destinationLabel}"),
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -1266,7 +1263,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                Text("SOS: ${alert.displayName} — ${alert.message}", color = Color(0xFF8A2D20),
+                                Text(AppLocalization.text("SOS: ${alert.displayName} — ${alert.message}"), color = Color(0xFF8A2D20),
                                     fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                                 Text(formatChatTimestamp(alert.createdAt), color = Color(0xFF8A2D20),
                                     style = MaterialTheme.typography.labelSmall)
@@ -1277,19 +1274,19 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
                                         .onFailure { mapStatus = "Не удалось скрыть SOS на этом телефоне: ${it.message}" }
                                 }
-                            }) { Icon(Icons.Default.Close, contentDescription = "Скрыть SOS только у меня", tint = Color(0xFF8A2D20)) }
+                            }) { Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Скрыть SOS только у меня"), tint = Color(0xFF8A2D20)) }
                         }
                     }
                 }
                 if (safeZones.isNotEmpty()) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(8.dp)) {
-                            Text("Безопасные зоны (${safeZones.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(AppLocalization.text("Безопасные зоны (${safeZones.size})"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             safeZones.forEach { zone ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f).padding(vertical = 3.dp)) {
                                         Text(zone.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                        Text("Радиус ${zone.radiusMeters.toInt()} м", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        Text(AppLocalization.text("Радиус ${zone.radiusMeters.toInt()} м"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelSmall)
                                         Text(
                                             if (zone.targetProfileIds.isBlank()) "Для всей семьи"
@@ -1305,22 +1302,22 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         zoneTargetProfileIds = zone.targetProfileIds.split(",").filter { it.isNotBlank() }.toSet()
                                         selectedZonePoint = LatLng(zone.latitude, zone.longitude)
                                         showZoneDialog = true
-                                    }) { Icon(Icons.Default.Edit, contentDescription = "Изменить зону") }
+                                    }) { Icon(Icons.Default.Edit, contentDescription = AppLocalization.text("Изменить зону")) }
                                     IconButton(onClick = { zoneToDelete = zone }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Удалить зону", tint = MaterialTheme.colorScheme.error)
+                                        Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить зону"), tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                if (familyId == null) Text("Сначала создайте семейную группу на вкладке «Семья».",
+                if (familyId == null) Text(AppLocalization.text("Сначала создайте семейную группу на вкладке «Семья»."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && ownLocation == null) Text("Ищем координаты этого телефона…",
+                if (granted && ownLocation == null) Text(AppLocalization.text("Ищем координаты этого телефона…"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (!granted) Text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат.",
+                if (!granted) Text(AppLocalization.text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && !backgroundGranted) Text("Разрешение «Всегда» нужно только для автоматических безопасных зон.",
+                if (granted && !backgroundGranted) Text(AppLocalization.text("Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -1461,23 +1458,23 @@ private fun FamilyScreen(
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Семья"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
-            OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(familyName, onName, label = { Text(AppLocalization.text("Название семьи")) }, modifier = Modifier.fillMaxWidth())
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Создать семью")) }
             OutlinedButton(enabled = !busy, onClick = {
                 qrScanner.launch(
                     ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                         .setPrompt("Наведите камеру на QR-код приглашения")
                         .setBeepEnabled(false).setOrientationLocked(false)
                 )
-            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-код") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Сканировать QR-код")) }
             OutlinedTextField(
                 value = manualInviteCode,
                 onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
-                label = { Text("Код приглашения") },
+                label = { Text(AppLocalization.text("Код приглашения")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1485,18 +1482,18 @@ private fun FamilyScreen(
                 enabled = !busy && manualInviteCode.length == 12,
                 onClick = { onJoinCode(manualInviteCode); manualInviteCode = "" },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Вступить в семью") }
-            Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            ) { Text(AppLocalization.text("Вступить в семью")) }
+            Text(AppLocalization.text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         } else {
-            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(AppLocalization.text("Семья подключена"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Создать код приглашения")) }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
-                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
+                Text(AppLocalization.text("Код: $inviteCode"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text(AppLocalization.text("Ссылка для приглашения"), fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
                 OutlinedButton(onClick = {
@@ -1505,20 +1502,20 @@ private fun FamilyScreen(
                         putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink")
                     }
                     context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
-                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Поделиться ссылкой")) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
-                    Text("Вы можете выключить её в любой момент", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(AppLocalization.text("Передавать мою геопозицию"), fontWeight = FontWeight.SemiBold)
+                    Text(AppLocalization.text("Вы можете выключить её в любой момент"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
-            Text("Моё имя в семье", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(AppLocalization.text("Моё имя в семье"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = myDisplayName,
                 onValueChange = { myDisplayName = it.take(80) },
-                label = { Text("Отображаемое имя") },
+                label = { Text(AppLocalization.text("Отображаемое имя")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1543,7 +1540,7 @@ private fun FamilyScreen(
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Участники семьи (${familyMembers.length()})", modifier = Modifier.weight(1f),
+                        Text(AppLocalization.text("Участники семьи (${familyMembers.length()})"), modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Icon(if (membersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = if (membersExpanded) "Свернуть список" else "Развернуть список")
@@ -1629,7 +1626,7 @@ private fun FamilyScreen(
             val sharingEnabled = member.optBoolean("sharing_enabled", false)
             AlertDialog(
                 onDismissRequest = { if (!openingMemberChat) selectedMemberId = null },
-                title = { Text("Карточка участника") },
+                title = { Text(AppLocalization.text("Карточка участника")) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
@@ -1649,7 +1646,7 @@ private fun FamilyScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally))
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Текущее местоположение", fontWeight = FontWeight.SemiBold)
+                                Text(AppLocalization.text("Текущее местоположение"), fontWeight = FontWeight.SemiBold)
                                 Text(
                                     when {
                                         !sharingEnabled -> "Участник отключил передачу координат."
@@ -1661,7 +1658,7 @@ private fun FamilyScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 if (location != null) {
-                                    Text("Координаты: %.5f, %.5f".format(
+                                    Text(AppLocalization.text("Координаты: %.5f, %.5f").format(
                                         location.optDouble("latitude"), location.optDouble("longitude")
                                     ), style = MaterialTheme.typography.bodySmall)
                                     if (!location.isNull("battery_percent")) {
@@ -1693,10 +1690,10 @@ private fun FamilyScreen(
                             TextButton(
                                 enabled = !openingMemberChat && !removingMember,
                                 onClick = { confirmRemoveMember = true }
-                            ) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                            ) { Text(AppLocalization.text("Удалить"), color = MaterialTheme.colorScheme.error) }
                         }
-                        TextButton(onClick = { selectedMemberId = null; onOpenRoute() }) { Text("Маршрут") }
-                        TextButton(enabled = !openingMemberChat, onClick = { selectedMemberId = null }) { Text("Закрыть") }
+                        TextButton(onClick = { selectedMemberId = null; onOpenRoute() }) { Text(AppLocalization.text("Маршрут")) }
+                        TextButton(enabled = !openingMemberChat, onClick = { selectedMemberId = null }) { Text(AppLocalization.text("Закрыть")) }
                     }
                 }
             )
@@ -1704,8 +1701,8 @@ private fun FamilyScreen(
         if (confirmRemoveMember) {
             AlertDialog(
                 onDismissRequest = { if (!removingMember) confirmRemoveMember = false },
-                title = { Text("Удалить участника?") },
-                text = { Text("Участник потеряет доступ к семейной карте и семейным чатам. Чтобы вернуться, ему понадобится новое приглашение.") },
+                title = { Text(AppLocalization.text("Удалить участника?")) },
+                text = { Text(AppLocalization.text("Участник потеряет доступ к семейной карте и семейным чатам. Чтобы вернуться, ему понадобится новое приглашение.")) },
                 confirmButton = {
                     TextButton(enabled = !removingMember, onClick = {
                         removingMember = true
@@ -1727,7 +1724,7 @@ private fun FamilyScreen(
                     }) { Text(if (removingMember) "Удаляем…" else "Удалить", color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(enabled = !removingMember, onClick = { confirmRemoveMember = false }) { Text("Отмена") }
+                    TextButton(enabled = !removingMember, onClick = { confirmRemoveMember = false }) { Text(AppLocalization.text("Отмена")) }
                 }
             )
         }
@@ -1877,8 +1874,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Очистить диалог?") },
-            text = { Text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.") },
+            title = { Text(AppLocalization.text("Очистить диалог?")) },
+            text = { Text(AppLocalization.text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.")) },
             confirmButton = {
                 TextButton(enabled = !uploading && !clearing, onClick = {
                     showClearDialog = false
@@ -1898,7 +1895,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     }
                 }) { Text(if (clearing) "Очищаем…" else "Очистить у всех") }
             },
-            dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text(AppLocalization.text("Отмена")) } }
         )
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
@@ -1910,10 +1907,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 fontWeight = FontWeight.Bold
             )
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { showClearDialog = true }) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить диалог")
+                Icon(Icons.Default.DeleteSweep, contentDescription = AppLocalization.text("Очистить диалог"))
             }
         }
-        if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (familyId == null) Text(AppLocalization.text("Сначала создайте семью или вступите по коду."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (familyConversationId != null && conversationId != familyConversationId) {
             TextButton(
                 enabled = !uploading && !clearing,
@@ -1921,7 +1918,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     conversationId = familyConversationId
                     onConversationIdChange(familyConversationId!!)
                 }
-            ) { Text("Открыть общий семейный чат") }
+            ) { Text(AppLocalization.text("Открыть общий семейный чат")) }
         }
         val displayMessages = messages + pendingChatMessages
             .filterNot { pending -> messages.any { it.clientMessageId == pending.clientMessageId } }
@@ -2012,7 +2009,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Убрать прочитанное сообщение")
+                            Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Убрать прочитанное сообщение"))
                         }
                     }
                 }
@@ -2035,7 +2032,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { attachmentPicker.launch("*/*") }) {
-                Icon(Icons.Default.AttachFile, contentDescription = "Прикрепить файл")
+                Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл"))
             }
             OutlinedTextField(
                 value = draft,
@@ -2118,7 +2115,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             else "Временный кэш вложений пуст."
                     }
                     .onFailure { onError(it.message ?: "Не удалось полностью очистить кэш") }
-            }) { Text("Очистить кэш на этом телефоне") }
+            }) { Text(AppLocalization.text("Очистить кэш на этом телефоне")) }
             if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
@@ -2172,7 +2169,7 @@ private fun MoreScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     Column(modifier.fillMaxSize().padding(FamilyDesign.PageMarginDp.dp).verticalScroll(rememberScrollState())) {
-        Text("Профиль", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Профиль"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -2182,12 +2179,12 @@ private fun MoreScreen(
                 Column {
                     Text(backend.deviceProfileName().orEmpty().ifBlank { "Участник семьи" },
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Профиль этого телефона", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(AppLocalization.text("Профиль этого телефона"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        Text("Аватар участника", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Аватар участника"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2222,13 +2219,13 @@ private fun MoreScreen(
             Text(avatarStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
-        Text("Настройки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(AppLocalization.text("Настройки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Геопозиция передаётся только после явного согласия."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Тёмная тема", fontWeight = FontWeight.SemiBold)
-                Text("Сохранится на этом телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(AppLocalization.text("Тёмная тема"), fontWeight = FontWeight.SemiBold)
+                Text(AppLocalization.text("Сохранится на этом телефоне"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
@@ -2260,11 +2257,11 @@ private fun MoreScreen(
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text("Голосовое приветствие", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Голосовое приветствие"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Проигрывать при открытии приложения", fontWeight = FontWeight.SemiBold)
-                Text("По местному времени устройства. Навигация не озвучивается.",
+                Text(AppLocalization.text("Проигрывать при открытии приложения"), fontWeight = FontWeight.SemiBold)
+                Text(AppLocalization.text("По местному времени устройства. Навигация не озвучивается."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Switch(
@@ -2275,7 +2272,7 @@ private fun MoreScreen(
                 }
             )
         }
-        Text("Громкость: ${(greetingVolume * 100).toInt()}%")
+        Text(AppLocalization.text("Громкость: ${(greetingVolume * 100).toInt()}%"))
         Slider(
             value = greetingVolume,
             onValueChange = {
@@ -2288,18 +2285,17 @@ private fun MoreScreen(
             onClick = { greetingPreview.speak(FamilyGreeting.textForCurrentTime(), greetingVolume) },
             enabled = greetingEnabled,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Прослушать приветствие") }
+        ) { Text(AppLocalization.text("Прослушать приветствие")) }
         Spacer(Modifier.height(18.dp))
-        Text("Офлайн-карты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            "Скачайте Одессу или любую другую область по названию. Карта останется на телефоне и будет доступна без интернета.",
+        Text(AppLocalization.text("Офлайн-карты"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Скачайте Одессу или любую другую область по названию. Карта останется на телефоне и будет доступна без интернета."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedTextField(
             value = offlineAreaQuery,
             onValueChange = { offlineAreaQuery = it.take(100) },
-            label = { Text("Город или область") },
+            label = { Text(AppLocalization.text("Город или область")) },
             singleLine = true,
             enabled = !offlineMapBusy,
             modifier = Modifier.fillMaxWidth()
@@ -2329,25 +2325,24 @@ private fun MoreScreen(
         if (offlineMapStatus != null) {
             Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Text(
-            "Бесплатный источник ограничивает размер одной загрузки; для большой области выберите город или район.",
+        Text(AppLocalization.text("Бесплатный источник ограничивает размер одной загрузки; для большой области выберите город или район."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(18.dp))
-        Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Создание зоны с выбором места на карте."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.AddLocationAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Добавить безопасную зону")
+            Text(AppLocalization.text("Добавить безопасную зону"))
         }
         Spacer(Modifier.height(18.dp))
-        Text("Личный чат", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Личный чат"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = directProfileCode,
             onValueChange = { directProfileCode = it.trim().take(80) },
-            label = { Text("Код профиля участника") },
+            label = { Text(AppLocalization.text("Код профиля участника")) },
             singleLine = true,
             enabled = familyId != null,
             modifier = Modifier.fillMaxWidth()
@@ -2365,13 +2360,13 @@ private fun MoreScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (chatBusy) "Открываем…" else "Открыть личный чат") }
-        Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
-            OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Разрешить уведомления") }
+            OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Разрешить уведомления")) }
         }
         Spacer(Modifier.height(18.dp))
-        Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Работа в фоне"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             if (batteryExempt) "Ограничение батареи для приложения отключено."
             else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
@@ -2386,15 +2381,14 @@ private fun MoreScreen(
                         .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Разрешить работу без ограничений батареи") }
+            ) { Text(AppLocalization.text("Разрешить работу без ограничений батареи")) }
         }
-        Text(
-            "На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы.",
+        Text(AppLocalization.text("На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Выйти из аккаунта")) }
     }
 }
 
@@ -2492,7 +2486,7 @@ private fun createDoveMarkerBitmap(context: Context): Bitmap {
             android.graphics.PorterDuff.Mode.SRC_IN
         )
     }
-    canvas.drawText("🕊", size / 2f, size * 0.76f, paint)
+    canvas.drawText(AppLocalization.text("🕊"), size / 2f, size * 0.76f, paint)
     return bitmap
 }
 
