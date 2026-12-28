@@ -532,6 +532,15 @@ private fun FamilyHome(
         }
     }
     val hostActivity = context as? MainActivity
+    val interfaceLanguage = FamilyLanguage.codeFor(
+        context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+    )
+    LaunchedEffect(interfaceLanguage) {
+        listOf("Новое сообщение", "Сигнал SOS", "Сообщения семьи", "Сигналы SOS").forEach { label ->
+            runCatching { FamilyLocalizer.translate(context, label, interfaceLanguage) }
+        }
+    }
 
     LaunchedEffect(hostActivity?.pendingPushConversationId, hostActivity?.pendingPushType) {
         val conversationId = hostActivity?.pendingPushConversationId
