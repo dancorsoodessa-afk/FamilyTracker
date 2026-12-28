@@ -91,7 +91,7 @@ fun FamilySafetyScreen(
         latestSosMessage = runCatching {
             val alerts = backend.loadSosAlerts()
             alerts.optJSONObject(0)?.let {
-                it.optString("display_name", tr("Участник")) + ": " + it.optString("message")
+                it.optString("display_name").ifBlank { "Участник" } + ": " + it.optString("message")
             }.orEmpty()
         }.getOrDefault("")
         geminiConfigured = runCatching { backend.familyGeminiKeyStatus().optBoolean("configured") }.getOrNull()
