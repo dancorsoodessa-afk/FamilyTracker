@@ -763,24 +763,111 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     if (confirmSos) {
-        AlertDialog(
-            onDismissRequest = { confirmSos = false },
-            title = { Text("Отправить сигнал SOS?") },
-            text = { Text("Участники семьи увидят сигнал о том, что вам нужна помощь.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSos = false
-                    if (context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
-                            .getBoolean("sos_voice_alert", true)
-                    ) {
-                        speakFamilySosAlert(context)
+        var sosHoldProgress by remember { mutableFloatStateOf(0f) }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { confirmSos = false; sosHoldProgress = 0f },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "Экстренная помощь",
+                            color = FamilyTrackerTokens.SosAlert,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(28.dp))
+                        Text(
+                            "Сигнал SOS семье",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Удерживайте кнопку 3 секунды, чтобы отправить координаты и громкое уведомление.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
-                    onSos()
-                }) { Text("Отправить SOS") }
-            },
-            dismissButton = { TextButton(onClick = { confirmSos = false }) { Text("Отмена") }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
+                            CircularProgressIndicator(
+                                progress = { sosHoldProgress },
+                                modifier = Modifier.fillMaxSize(),
+                                color = FamilyTrackerTokens.SosAlert,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                strokeWidth = 8.dp
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = FamilyTrackerTokens.SosAlert,
+                                modifier = Modifier.size(148.dp).pointerInput(Unit) {
+                                    kotlinx.coroutines.coroutineScope {
+                                        detectTapGestures(
+                                            onPress = {
+                                                sosHoldProgress = 0f
+                                                val startedAt = System.currentTimeMillis()
+                                                val progressJob = launch {
+                                                    while (kotlinx.coroutines.isActive &&
+                                                        System.currentTimeMillis() - startedAt < 3000L
+                                                    ) {
+                                                        sosHoldProgress = ((System.currentTimeMillis() - startedAt) / 3000f)
+                                                            .coerceIn(0f, 1f)
+                                                        delay(16)
+                                                    }
+                                                }
+                                                val releasedEarly = withTimeoutOrNull(3000L) { tryAwaitRelease() } != null
+                                                progressJob.cancelAndJoin()
+                                                if (!releasedEarly) {
+                                                    sosHoldProgress = 1f
+                                                    confirmSos = false
+                                                    if (context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                                                            .getBoolean("sos_voice_alert", true)
+                                                    ) {
+                                                        speakFamilySosAlert(context)
+                                                    }
+                                                    onSos()
+                                                } else {
+                                                    sosHoldProgress = 0f
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("SOS", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.headlineLarge)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            "Кто получит сигнал",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Все участники вашей семьи",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { confirmSos = false; sosHoldProgress = 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CircleShape
+                    ) { Text("Отмена") }
+                }
             }
-        )
+        }
     }
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
