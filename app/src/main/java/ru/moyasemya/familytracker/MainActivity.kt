@@ -77,7 +77,7 @@ private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
@@ -1364,6 +1364,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val ownProfileId = remember { backend.deviceProfileId() }
+    val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val id = conversationId
         if (uri != null && id != null) {
@@ -1373,7 +1374,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     backend.uploadChatAttachment(id, uri)
                     backend.markMessagesDelivered(id)
                     backend.markMessagesRead(id)
-                    val rows = backend.getMessages(id)
+                    var rows = backend.getMessages(id)
+                    backend.markMessagesDelivered(id)
+                    backend.markMessagesRead(id)
+                    rows = backend.getMessages(id)
                     messages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
@@ -1483,15 +1487,32 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                             Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                             if (isMine) {
-                                val receiptColor = when {
-                                    message.readAt != null -> Color(0xFF2EAD67)
-                                    message.deliveredAt != null -> Color(0xFF2585D8)
+                                val receiptState = when {
+                                    message.isSending -> "sending"
+                                    message.readAt != null -> "read"
+                                    message.deliveredAt != null -> "delivered"
+                                    else -> "sent"
+                                }
+                                val receiptColor = when (receiptState) {
+                                    "read" -> Color(0xFF1E7D4B)
+                                    "delivered" -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("🕊️", color = receiptColor, style = MaterialTheme.typography.labelSmall)
-                                    Text(if (message.readAt != null) " ✓✓" else if (message.deliveredAt != null) " ✓" else " ·",
-                                        color = receiptColor, style = MaterialTheme.typography.labelSmall)
+                                androidx.compose.animation.AnimatedContent(
+                                    targetState = receiptState,
+                                    label = "message-receipt-state"
+                                ) { state ->
+                                    Text(
+                                        when (state) {
+                                            "sending" -> "◷"
+                                            "read", "delivered" -> "✓✓"
+                                            else -> "✓"
+                                        },
+                                        color = if (state == "read") Color(0xFF1E7D4B)
+                                            else if (state == "delivered") MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
                                 }
                             }
                             if (message.attachmentPath != null && message.attachmentName != null) {
@@ -1546,6 +1567,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
                 draft = ""
+                val pendingId = "pending-${System.currentTimeMillis()}"
+                messages = messages + ChatLine(
+                    id = pendingId,
+                    senderName = ownDisplayName,
+                    body = text,
+                    attachmentPath = null,
+                    attachmentName = null,
+                    attachmentMime = null,
+                    createdAt = java.time.Instant.now().toString(),
+                    senderProfileId = ownProfileId,
+                    isSending = true
+                )
                 scope.launch {
                     runCatching {
                         val id = conversationId ?: error("Чат не выбран")
@@ -1569,6 +1602,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             }
                         }
                     }.onFailure { onError(it.message ?: "Не отправлено") }
+                    messages = messages.filterNot { it.id == pendingId }
                 }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
