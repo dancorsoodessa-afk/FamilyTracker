@@ -61,6 +61,17 @@ class FamilyBackend(context: Context) {
             prefs.edit().putString("device_profile_name", name.trim()).apply()
         }
 
+    fun deviceProfileAvatar(): String = prefs.getString("device_profile_avatar", "person").orEmpty()
+
+    suspend fun updateDeviceProfileAvatar(avatarKey: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(avatarKey in setOf("person", "woman", "man", "child", "family", "star", "heart", "sun")) {
+                "Неизвестный вариант аватара"
+            }
+            rpc("device_update_profile_avatar", deviceArgs().put("p_avatar_key", avatarKey))
+            prefs.edit().putString("device_profile_avatar", avatarKey).apply()
+        }
+
     suspend fun removeFamilyMember(targetProfileId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(targetProfileId.isNotBlank()) { "Не выбран участник семьи" }
