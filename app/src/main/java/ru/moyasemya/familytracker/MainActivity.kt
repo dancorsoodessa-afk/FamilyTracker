@@ -2,6 +2,9 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationCallback
@@ -756,6 +759,26 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val connectivityManager = remember {
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    }
+    var networkAvailable by remember { mutableStateOf(false) }
+    DisposableEffect(connectivityManager) {
+        fun refreshNetworkState() {
+            val network = connectivityManager.activeNetwork
+            val capabilities = network?.let(connectivityManager::getNetworkCapabilities)
+            networkAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = refreshNetworkState()
+            override fun onLost(network: Network) = refreshNetworkState()
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = refreshNetworkState()
+        }
+        refreshNetworkState()
+        connectivityManager.registerDefaultNetworkCallback(callback)
+        onDispose { connectivityManager.unregisterNetworkCallback(callback) }
+    }
     val greetingPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
     val greetingLanguage = FamilyLanguage.codeFor(
         greetingPreferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
@@ -1318,9 +1341,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(FamilyTrackerTokens.SafeZone, CircleShape))
+                Box(Modifier.size(9.dp).background(if (networkAvailable) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.error, CircleShape))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Моя семья"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(tr("Моя семья"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(tr(if (networkAvailable) "В сети" else "Нет соединения"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { showNotifications = true }) {
