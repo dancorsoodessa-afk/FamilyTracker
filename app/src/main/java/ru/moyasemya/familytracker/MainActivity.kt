@@ -556,9 +556,10 @@ private fun FamilyHome(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(tr("Карта")) })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(tr("Чаты")) })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(tr("Семья")) })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(tr("Профиль")) })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(tr("Семья")) })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(tr("Чаты")) })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Security, null) }, label = { Text(tr("Защита")) })
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(tr("Профиль")) })
             }
         },
         floatingActionButton = {
@@ -576,7 +577,7 @@ private fun FamilyHome(
         } else when (tab) {
             0 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
-                onSelectRecipient = { profileId -> selectedChatProfileId = profileId; tab = 1 },
+                onSelectRecipient = { profileId -> selectedChatProfileId = profileId; tab = 2 },
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -585,8 +586,7 @@ private fun FamilyHome(
                 onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
-            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error, selectedChatProfileId) { error = it }
-            2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
+            1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
@@ -604,7 +604,24 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> if (showSettings) {
+            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, error, selectedChatProfileId) { error = it }
+            3 -> FamilySafetyScreen(
+                modifier = Modifier.padding(padding),
+                backend = backend,
+                familyId = familyId,
+                locationSharingEnabled = sharing,
+                notificationsGranted = notificationsGranted,
+                onOpenMap = { tab = 0 },
+                onOpenGemini = { showGemini = true },
+                onOpenSettings = { tab = 4; showSettings = true },
+                onSendSos = {
+                    scope.launch {
+                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onFailure { error = it.message }
+                    }
+                }
+            )
+            4 -> if (showSettings) {
                 MoreScreen(
                     Modifier.padding(padding),
                     darkTheme,
