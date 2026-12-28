@@ -24,22 +24,24 @@ class PendingChatMessageWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val dao = LocalFamilyDatabase.get(applicationContext).familyDao()
         val backend = FamilyBackend(applicationContext)
-        val pending = dao.allPendingChatMessages()
-
-        for (message in pending) {
-            try {
-                backend.sendMessage(
-                    conversationId = message.conversationId,
-                    body = message.body,
-                    clientMessageId = message.clientMessageId
-                )
-                dao.deletePendingChatMessage(message.clientMessageId)
-            } catch (error: Exception) {
-                dao.recordChatMessageFailure(
-                    message.clientMessageId,
-                    error.message?.take(500) ?: "Не удалось отправить сообщение"
-                )
-                return@withContext Result.retry()
+        while (true) {
+            val pending = dao.allPendingChatMessages()
+            if (pending.isEmpty()) break
+            for (message in pending) {
+                try {
+                    backend.sendMessage(
+                        conversationId = message.conversationId,
+                        body = message.body,
+                        clientMessageId = message.clientMessageId
+                    )
+                    dao.deletePendingChatMessage(message.clientMessageId)
+                } catch (error: Exception) {
+                    dao.recordChatMessageFailure(
+                        message.clientMessageId,
+                        error.message?.take(500) ?: "Не удалось отправить сообщение"
+                    )
+                    return@withContext Result.retry()
+                }
             }
         }
         Result.success()
