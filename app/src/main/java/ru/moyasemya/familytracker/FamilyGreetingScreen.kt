@@ -79,11 +79,14 @@ fun FamilyGreetingScreen(
     val autoVoiceEnabled = remember {
         preferences.getBoolean("family_greeting_voice", true)
     }
-    val poemNumber = remember {
+    val languageCode = remember {
+        FamilyLanguage.codeFor(preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)")
+    }
+    val poemNumber = remember(languageCode) {
         val history = preferences.getString("daily_poem_history", "").orEmpty()
             .split(',').mapNotNull { it.toIntOrNull() }.toSet()
         val cached = (1..DailyPoemHistory.CORPUS_SIZE).filter {
-            !preferences.getString("daily_poem_cache_$it", null).isNullOrBlank()
+            !preferences.getString("daily_poem_cache_${languageCode}_$it", null).isNullOrBlank()
         }.toSet()
         DailyPoemHistory.next(history, cached)
     }
@@ -102,9 +105,14 @@ fun FamilyGreetingScreen(
             if (status == TextToSpeech.SUCCESS) {
                 val tts = engine
                 if (tts != null) {
-                    val result = tts.setLanguage(Locale("ru", "RU"))
+                    val selectedLocale = Locale.forLanguageTag(languageCode)
+                    val languageResult = tts.setLanguage(selectedLocale)
+                    val result = if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                        languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts.setLanguage(Locale("ru", "RU"))
+                    } else languageResult
                     val femaleVoice = tts.voices?.firstOrNull {
-                        it.locale.language == "ru" && it.name.contains("female", ignoreCase = true)
+                        it.locale.language == languageCode && it.name.contains("female", ignoreCase = true)
                     }
                     if (femaleVoice != null) {
                         tts.voice = femaleVoice
@@ -126,10 +134,10 @@ fun FamilyGreetingScreen(
         }
     }
 
-    LaunchedEffect(poemNumber, poemRetry) {
+    LaunchedEffect(poemNumber, poemRetry, languageCode) {
         poemLoading = true
         poemError = null
-        val cacheKey = "daily_poem_cache_$poemNumber"
+        val cacheKey = "daily_poem_cache_${languageCode}_$poemNumber"
         val cached = preferences.getString(cacheKey, null)
         if (!cached.isNullOrBlank()) {
             poemText = cached
@@ -142,9 +150,9 @@ fun FamilyGreetingScreen(
                 .apply()
             poemLoading = false
         } else {
-            runCatching { backend.dailyKhayyamPoem(poemNumber) }
+            runCatching { backend.dailyKhayyamPoem(poemNumber, languageCode) }
                 .onSuccess { result ->
-                    val translated = result.optString("russian_translation").trim()
+                    val translated = result.optString("translation").ifBlank { result.optString("russian_translation") }.trim()
                     if (translated.isNotBlank()) {
                         poemText = translated
                         preferences.edit()
