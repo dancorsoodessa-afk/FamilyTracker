@@ -40,28 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
 import java.util.Locale
 
-private fun nextDailyPoemNumber(preferences: android.content.SharedPreferences): Int {
-    val history = preferences.getString("daily_poem_history", "")
-        .orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
-    val cachedUnused = (1..178).firstOrNull { it !in history &&
-        !preferences.getString("daily_poem_cache_$it", null).isNullOrBlank()
-    }
-    val nextUnused = cachedUnused ?: (1..178).firstOrNull { it !in history }
-    if (nextUnused != null) return nextUnused
-    preferences.edit().remove("daily_poem_history").apply()
-    return 1
-}
-
-private fun updatedPoemHistory(
-    preferences: android.content.SharedPreferences,
-    poemNumber: Int
-): String {
-    val history = preferences.getString("daily_poem_history", "")
-        .orEmpty().split(',').mapNotNull { it.toIntOrNull() }
-        .filter { it in 1..178 }
-    return (history + poemNumber).distinct().joinToString(",")
-}
-
 private data class DailyGreeting(val title: String, val message: String)
 
 private fun currentFamilyGreeting(): DailyGreeting {
@@ -99,7 +77,14 @@ fun FamilyGreetingScreen(
     val autoVoiceEnabled = remember {
         preferences.getBoolean("family_greeting_voice", true)
     }
-    val poemNumber = remember { nextDailyPoemNumber(preferences) }
+    val poemNumber = remember {
+        val history = preferences.getString("daily_poem_history", "").orEmpty()
+            .split(',').mapNotNull { it.toIntOrNull() }.toSet()
+        val cached = (1..DailyPoemHistory.CORPUS_SIZE).filter {
+            !preferences.getString("daily_poem_cache_$it", null).isNullOrBlank()
+        }.toSet()
+        DailyPoemHistory.next(history, cached)
+    }
     var poemText by remember { mutableStateOf<String?>(null) }
     var poemLoading by remember { mutableStateOf(true) }
     var poemError by remember { mutableStateOf<String?>(null) }
@@ -146,7 +131,11 @@ fun FamilyGreetingScreen(
         if (!cached.isNullOrBlank()) {
             poemText = cached
             preferences.edit()
-                .putString("daily_poem_history", updatedPoemHistory(preferences, poemNumber))
+                .putString("daily_poem_history", DailyPoemHistory.append(
+                    preferences.getString("daily_poem_history", "").orEmpty()
+                        .split(',').mapNotNull { it.toIntOrNull() },
+                    poemNumber
+                ).joinToString(","))
                 .apply()
             poemLoading = false
         } else {
