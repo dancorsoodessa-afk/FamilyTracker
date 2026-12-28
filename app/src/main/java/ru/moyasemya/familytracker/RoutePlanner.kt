@@ -189,6 +189,15 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             Text("Назад к карте")
         }
         Text("Маршрут А–Б", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            when {
+                familyId == null -> "Сначала подключите телефон к семье."
+                backend.isSharingEnabled() -> "Ваш маршрут виден участникам семьи на карте."
+                else -> "Чтобы семья видела маршрут и ваше движение по нему, включите передачу геопозиции во вкладке «Семья»."
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
         if (familyId != null && backend.isSharingEnabled()) {
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
