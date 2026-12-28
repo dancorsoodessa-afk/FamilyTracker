@@ -43,7 +43,7 @@ fun FamilyProfileScreen(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Профиль", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(tr("Профиль"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -85,7 +85,7 @@ fun FamilyProfileScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Делиться местоположением", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Делиться местоположением"), fontWeight = FontWeight.SemiBold)
                     Text(
                         "Ваше местоположение видно только участникам семьи.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -102,7 +102,7 @@ fun FamilyProfileScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Настройки приложения", fontWeight = FontWeight.Bold,
+                Text(tr("Настройки приложения"), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Тема, язык интерфейса, карта, звук и уведомления",
@@ -111,7 +111,7 @@ fun FamilyProfileScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text("Открыть настройки")
+                    Text(tr("Открыть настройки"))
                 }
             }
         }
@@ -122,7 +122,7 @@ fun FamilyProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = CircleShape
         ) {
-            Text("Выйти из аккаунта")
+            Text(tr("Выйти из аккаунта"))
         }
     }
 }
