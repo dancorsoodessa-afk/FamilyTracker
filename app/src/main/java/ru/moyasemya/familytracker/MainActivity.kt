@@ -1468,10 +1468,23 @@ private fun MoreScreen(
     var greetingVoice by remember { mutableStateOf(prefs.getBoolean("family_greeting_voice", true)) }
     var sosVoice by remember { mutableStateOf(prefs.getBoolean("sos_voice_alert", true)) }
     var geminiVoice by remember { mutableStateOf(prefs.getBoolean("gemini_voice", true)) }
+    var geminiApiKey by remember { mutableStateOf("") }
+    var geminiKeyStatus by remember { mutableStateOf("Проверяем настройки ключа…") }
+    var geminiKeyBusy by remember { mutableStateOf(false) }
+    val backend = remember(context) { FamilyBackend(context) }
     var selectedLanguage by remember { mutableStateOf(prefs.getString("interface_language", "Русский (основной)") ?: "Русский (основной)") }
     var languageMenu by remember { mutableStateOf(false) }
 
     val languages = FamilyLanguage.labelsToCodes.keys.toList()
+
+    LaunchedEffect(Unit) {
+        runCatching { backend.familyGeminiKeyStatus() }
+            .onSuccess {
+                geminiKeyStatus = if (it.optBoolean("configured")) "Ключ этой семьи сохранён в защищённом хранилище."
+                    else "Для этой семьи ещё не сохранён отдельный ключ Gemini."
+            }
+            .onFailure { geminiKeyStatus = it.message ?: "Не удалось проверить ключ Gemini." }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1583,19 +1596,66 @@ private fun MoreScreen(
         }
 
         Card(shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("ИИ-помощник Gemini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingsSwitchRow(
                     "Голосовые ответы Gemini",
-                    "Будет доступно после подключения серверного API",
+                    "Озвучивать ответы помощника на выбранном языке",
                     geminiVoice,
-                    enabled = false
-                ) { geminiVoice = it }
+                    enabled = true
+                ) {
+                    geminiVoice = it
+                    prefs.edit().putBoolean("gemini_voice", it).apply()
+                }
                 Text(
-                    "Серверный доступ к Gemini пока не подключён.",
+                    geminiKeyStatus,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
+                OutlinedTextField(
+                    value = geminiApiKey,
+                    onValueChange = { geminiApiKey = it.take(512) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Личный ключ Gemini этой семьи") },
+                    placeholder = { Text("Вставьте ключ Google AI Studio") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    enabled = !geminiKeyBusy
+                )
+                Text(
+                    "Ключ хранится зашифрованным в Supabase Vault отдельно для этой семьи. Он не сохраняется в телефоне и не передаётся другим семьям.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    enabled = !geminiKeyBusy && geminiApiKey.trim().length >= 20,
+                    onClick = {
+                        geminiKeyBusy = true
+                        scope.launch {
+                            runCatching { backend.saveFamilyGeminiKey(geminiApiKey) }
+                                .onSuccess {
+                                    geminiApiKey = ""
+                                    geminiKeyStatus = "Ключ проверен Google и сохранён для этой семьи."
+                                }
+                                .onFailure { geminiKeyStatus = it.message ?: "Не удалось сохранить ключ." }
+                            geminiKeyBusy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (geminiKeyBusy) "Проверка и сохранение…" else "Сохранить и проверить ключ") }
+                OutlinedButton(
+                    enabled = !geminiKeyBusy,
+                    onClick = {
+                        geminiKeyBusy = true
+                        scope.launch {
+                            runCatching { backend.testFamilyGeminiKey() }
+                                .onSuccess { geminiKeyStatus = "Подключение к Google Gemini работает." }
+                                .onFailure { geminiKeyStatus = it.message ?: "Проверка ключа не прошла." }
+                            geminiKeyBusy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Проверить сохранённый ключ") }
             }
         }
 
