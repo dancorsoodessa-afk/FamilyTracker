@@ -1714,7 +1714,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         .mapNotNull { it.clientMessageId }
                         .filterNot { it in observedOutgoingMessageIds }
                     if (initialMessagesLoaded && newOutgoingIds.isNotEmpty()) {
-                        newOutgoingIds.forEach { onMessageSent(id) }
+                        onMessageSent(id)
                     }
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
