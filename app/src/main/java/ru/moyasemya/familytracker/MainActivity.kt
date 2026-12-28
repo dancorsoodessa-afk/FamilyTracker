@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1188,8 +1189,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var showClearDialog by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
+    val chatListState = rememberLazyListState()
     LaunchedEffect(familyId) {
         if (familyId != null && conversationId == null) {
             runCatching { backend.familyConversationId() }
@@ -1199,6 +1200,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
     LaunchedEffect(initialConversationId) {
         if (initialConversationId != null && initialConversationId != conversationId) conversationId = initialConversationId
+    }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(conversationId, lifecycleOwner) {
@@ -1261,7 +1265,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
         if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(messages, key = { it.id }) { message ->
                 val isMine = message.senderName == ownDisplayName
                 Row(
