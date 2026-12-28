@@ -281,7 +281,7 @@ private fun FamilyApp(
     }
 
     if (!signedIn) {
-        AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
+        AuthScreen(backend, darkTheme, onDarkThemeChange, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else if (showGeminiScreen) {
@@ -344,7 +344,7 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 }
 
 @Composable
-private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
+private fun AuthScreen(backend: FamilyBackend, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onSuccess: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf(backend.pendingDeviceProfileName()) }
@@ -359,140 +359,171 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         Modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Top
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Default.FamilyRestroom,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(16.dp).size(34.dp)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Icon(
+                    Icons.Default.FamilyRestroom,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(9.dp).size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "Моя семья",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
+                Icon(
+                    if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                    contentDescription = tr(if (darkTheme) "Светлая тема" else "Тёмная тема"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Spacer(Modifier.height(14.dp))
+
+        Spacer(Modifier.height(22.dp))
         Text(
-            "Моя семья",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Добро пожаловать",
-            style = MaterialTheme.typography.titleLarge,
+            tr("Добро пожаловать"),
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
+        Spacer(Modifier.height(6.dp))
         Text(
-            if (isRegistration) "Создайте общий логин и пароль для всей семьи."
-            else "Войдите по общему логину и паролю, чтобы видеть близких на карте и общаться.",
+            tr(if (isRegistration) "Создайте общий логин и пароль для всей семьи."
+                else "Войдите по общему логину и паролю, чтобы видеть близких на карте и общаться."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            style = MaterialTheme.typography.bodyMedium
         )
-        Spacer(Modifier.height(22.dp))
-        Card(
+
+        Spacer(Modifier.height(34.dp))
+        Text(tr("Логин семьи"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it.trim().lowercase() },
+            placeholder = { Text("sokolov_family") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it.trim().lowercase() },
-                    label = { Text(tr("Логин семьи")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it.take(80) },
-                    label = { Text(tr("Ваше отображаемое имя на устройстве")) },
-                    placeholder = { Text(tr("Например: Алексей")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(tr("Пароль")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = if (passwordVisible)
-                        androidx.compose.ui.text.input.VisualTransformation.None
-                    else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (passwordVisible) "Скрыть пароль" else "Показать пароль"
-                            )
-                        }
-                    }
-                )
-                if (error != null) {
-                    Text(tr(error!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Button(
-                    enabled = !busy && username.length >= 3 && password.length >= 8 &&
-                        InputValidation.isDisplayNameValid(displayName),
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            error = null
-                            try {
-                                backend.authenticate(username, password, isRegistration, displayName.trim())
-                                if (!backend.hasDeviceProfile()) {
-                                    backend.registerDeviceProfile(displayName.trim())
-                                } else if (backend.deviceProfileName() != displayName.trim()) {
-                                    backend.updateDeviceProfileName(displayName.trim())
-                                }
-                                onSuccess()
-                            } catch (e: Exception) {
-                                error = e.message ?: "Не удалось выполнить вход"
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape
-                ) {
-                    Text(
-                        if (busy) "Подождите…"
-                        else if (isRegistration) "Создать семейный профиль"
-                        else "Войти в приложение"
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Text(tr("Ваше отображаемое имя на устройстве"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = displayName,
+            onValueChange = { displayName = it.take(80) },
+            placeholder = { Text(tr("Например: Алексей")) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Text(tr("Пароль"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            placeholder = { Text("••••••••") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            visualTransformation = if (passwordVisible)
+                androidx.compose.ui.text.input.VisualTransformation.None
+            else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = tr(if (passwordVisible) "Скрыть пароль" else "Показать пароль")
                     )
                 }
-                TextButton(
-                    onClick = { showRecoveryNotice = true },
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text(tr("Восстановить доступ"))
-                }
             }
+        )
+
+        if (error != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(tr(error!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.height(14.dp))
+
+        TextButton(
+            onClick = { showRecoveryNotice = true },
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text(tr("Восстановить доступ"))
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Button(
+            enabled = !busy && username.length >= 3 && password.length >= 8 &&
+                InputValidation.isDisplayNameValid(displayName),
+            onClick = {
+                scope.launch {
+                    busy = true
+                    error = null
+                    try {
+                        backend.authenticate(username, password, isRegistration, displayName.trim())
+                        if (!backend.hasDeviceProfile()) {
+                            backend.registerDeviceProfile(displayName.trim())
+                        } else if (backend.deviceProfileName() != displayName.trim()) {
+                            backend.updateDeviceProfileName(displayName.trim())
+                        }
+                        onSuccess()
+                    } catch (e: Exception) {
+                        error = e.message ?: "Не удалось выполнить вход"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape
+        ) {
+            Text(
+                if (busy) tr("Подождите…")
+                else if (isRegistration) tr("Создать семейный профиль")
+                else tr("Войти в приложение")
+            )
+        }
+
+        Spacer(Modifier.height(36.dp))
         TextButton(
             onClick = { isRegistration = !isRegistration; error = null },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                if (isRegistration) "Уже есть семейный профиль? Войти"
-                else "Нет аккаунта? Создать семейный профиль"
+                tr(if (isRegistration) "Уже есть семейный профиль? Войти"
+                    else "Нет аккаунта? Создать семейный профиль")
             )
         }
-        Text(
-            "Все участники семьи используют один логин и пароль. На каждом телефоне указывается своё имя.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
     }
 
     if (showRecoveryNotice) {
