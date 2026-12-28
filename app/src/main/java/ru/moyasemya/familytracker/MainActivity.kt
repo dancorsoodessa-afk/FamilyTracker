@@ -557,7 +557,7 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, sharing, trackingGranted, backgroundLocationGranted,
                 requestLocation, requestBackgroundLocation, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                onSharingChange = { enabled ->
+                { enabled ->
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
                         requestLocation()
