@@ -1017,7 +1017,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         steps = 35
                     )
                     selectedZonePoint?.let {
-                        Text(AppLocalization.text("Точка: %.5f, %.5f").format(it.latitude, it.longitude),
+                        Text(AppLocalization.text("Точка: %.5f, %.5f".format(it.latitude, it.longitude)),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
