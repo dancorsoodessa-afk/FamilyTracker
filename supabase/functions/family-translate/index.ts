@@ -31,6 +31,26 @@ Deno.serve(async (req: Request) => {
     const target = typeof body?.target_language === "string" ? body.target_language.toLowerCase() : "";
     if (!sourceText || sourceText.length > 5000) return json({ error: "Текст должен содержать от 1 до 5000 символов." }, 400);
     if (!languages.has(target)) return json({ error: "Язык перевода не поддерживается." }, 400);
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+    let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey && secretKeysRaw) {
+      try { serviceKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* invalid fallback secret */ }
+    }
+    if (!serviceKey) return json({ error: "Серверная проверка лимитов не настроена." }, 503);
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: allowed, error: quotaError } = await admin.rpc("consume_family_api_quota", {
+      p_user_id: user.id,
+      p_action: "translate",
+      p_limit: 120,
+      p_window: "hour",
+    });
+    if (quotaError) {
+      console.error("API quota check failed", quotaError.message);
+      return json({ error: "Не удалось проверить лимит запросов." }, 503);
+    }
+    if (allowed !== true) return json({ error: "Достигнут лимит запросов. Попробуйте позже." }, 429);
     const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
