@@ -682,6 +682,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var routeResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var routeBusy by remember { mutableStateOf(false) }
     var routeMode by remember { mutableStateOf("auto") }
+    var routeTarget by remember { mutableStateOf<LocationPin?>(null) }
+    var showRoutePreview by remember { mutableStateOf(false) }
+    var showNavigation by remember { mutableStateOf(false) }
     var routeCoordinates by remember { mutableStateOf(emptyList<LatLng>()) }
     var messageDraft by remember { mutableStateOf("") }
     var flightFrom by remember { mutableStateOf<LatLng?>(null) }
@@ -928,8 +931,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     ) { Text(tr(if (routeResult == null) "Маршрут" else "Обновить")) }
                     if (routeResult != null) {
                         TextButton(onClick = {
-                            openFamilyTurnByTurnNavigation(context, member.latitude, member.longitude, routeMode)
-                        }) { Text(tr("Навигация")) }
+                            routeTarget = member
+                            showRoutePreview = true
+                            selectedMember = null
+                        }) { Text(tr("Маршрут")) }
                     }
                 }
             }
@@ -1200,7 +1205,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     flightFrom = flightFrom,
                     flightTo = flightTo,
                     flightProgress = doveProgress.value,
-                    onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList(); messageDraft = "" },
+                    onMemberSelected = { pin -> routeTarget = pin; selectedMember = pin; routeResult = null; routeCoordinates = emptyList(); messageDraft = "" },
                     onMapTap = { point ->
                         if (selectingZonePoint) {
                             selectedZonePoint = point
