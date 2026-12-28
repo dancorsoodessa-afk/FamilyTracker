@@ -86,7 +86,29 @@ Deno.serve(async (req: Request) => {
         console.error("Gemini key status lookup failed", error.message);
         return json({ error: "Не удалось проверить настройки Gemini." }, 503);
       }
-      return json({ configured: typeof existing === "string" && existing.length > 0 });
+      if (typeof existing === "string" && existing.length > 0) {
+        return json({ configured: true, source: "vault" });
+      }
+      const legacyKey = Deno.env.get("GEMINI_API_KEY");
+      const { count: familyCount, error: countError } = await admin
+        .from("families")
+        .select("id", { count: "exact", head: true });
+      if (countError) {
+        console.error("Family count lookup failed", countError.message);
+        return json({ error: "Не удалось определить семейную группу." }, 503);
+      }
+      if (familyCount === 1 && legacyKey) {
+        const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
+          p_family_id: familyId,
+          p_api_key: legacyKey,
+        });
+        if (seedError) {
+          console.error("Legacy Gemini key migration failed", seedError.message);
+          return json({ error: "Не удалось перенести ключ в защищённое хранилище семьи." }, 503);
+        }
+        return json({ configured: true, source: "vault_migrated" });
+      }
+      return json({ configured: false });
     }
 
     if (membership.role !== "owner") {
