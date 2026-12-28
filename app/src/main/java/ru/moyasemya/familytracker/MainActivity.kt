@@ -593,6 +593,18 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var deviceLocationEnabled by remember {
+        mutableStateOf(context.getSystemService(LocationManager::class.java).isLocationEnabled)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                deviceLocationEnabled = context.getSystemService(LocationManager::class.java).isLocationEnabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(startZoneSelection) {
         if (startZoneSelection) {
             when {
@@ -843,6 +855,24 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (!deviceLocationEnabled) {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("Геолокация отключена", fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Включите геолокацию телефона, чтобы участники семьи видели актуальное местоположение.",
+                                color = MaterialTheme.colorScheme.onErrorContainer)
+                            TextButton(onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }) { Text("Открыть настройки геолокации") }
+                        }
+                    }
+                }
                 (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
