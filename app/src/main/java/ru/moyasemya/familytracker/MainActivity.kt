@@ -229,7 +229,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else if (showGeminiScreen) {
-        FamilyGeminiScreen(onBack = { showGeminiScreen = false })
+        FamilyGeminiScreen(backend = backend, onBack = { showGeminiScreen = false })
     } else if (showDailyGreeting) {
         FamilyGreetingScreen(
             onContinue = { showDailyGreeting = false },
