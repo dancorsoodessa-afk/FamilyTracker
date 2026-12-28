@@ -1,6 +1,7 @@
 package ru.moyasemya.familytracker
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -29,7 +30,7 @@ data class SafeZoneEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val deletedAt: Long? = null,
     /** Empty means the zone applies to every member of the family. */
-    val targetProfileIds: String = ""
+    @ColumnInfo(defaultValue = "''") val targetProfileIds: String = ""
 )
 
 @Entity(tableName = "pending_events", indices = [Index("deliveryState"), Index("occurredAt")])
