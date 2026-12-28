@@ -52,6 +52,9 @@ class LocationForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val language = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            .getString("app_language", "ru") ?: "ru"
+        AppLocalization.initialize(this, language)
         createChannel()
         fused = LocationServices.getFusedLocationProviderClient(this)
     }
