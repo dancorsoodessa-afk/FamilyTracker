@@ -274,12 +274,21 @@ class FamilyBackend(context: Context) {
         rpc("device_delete_safe_zone", deviceArgs().put("p_zone_id", zoneId)).optBoolean("value", true)
     }
 
-    suspend fun sendMessage(conversationId: String, body: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
-            rpc("device_send_message",
-                deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+    suspend fun sendMessage(
+        conversationId: String,
+        body: String,
+        clientMessageId: String = java.util.UUID.randomUUID().toString()
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
+        require(runCatching { java.util.UUID.fromString(clientMessageId) }.isSuccess) {
+            "Некорректный идентификатор сообщения"
         }
+        rpc("device_send_message",
+            deviceArgs()
+                .put("p_conversation_id", conversationId)
+                .put("p_body", body)
+                .put("p_client_message_id", clientMessageId))
+    }
 
     suspend fun markMessagesDelivered(conversationId: String): Int =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
