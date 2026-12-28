@@ -77,7 +77,6 @@ private val Coral = FamilyDesign.LightTertiary
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
-private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
     private var launchGreetingText by mutableStateOf<String?>(null)
@@ -579,7 +578,6 @@ private fun FamilyHome(
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
-    var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
@@ -676,12 +674,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         alerts.optJSONObject(index)?.let { row ->
                             SosAlert(row.optString("id"), row.optString("display_name", "Участник"),
                                 row.optString("message"), row.optString("created_at"))
-                        }
-                    }
-                    val notifications = backend.loadFamilyNotifications()
-                    familyNotifications = (0 until notifications.length()).mapNotNull { index ->
-                        notifications.optJSONObject(index)?.let { row ->
-                            FamilyNotification(row.optString("id"), row.optString("message"), row.optString("created_at"))
                         }
                     }
                     val rows = backend.loadFamilyLocations()
@@ -876,25 +868,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
                 if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                familyNotifications.forEach { notification ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                Text(notification.message, style = MaterialTheme.typography.bodySmall)
-                                Text(formatChatTimestamp(notification.createdAt), style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    runCatching { backend.dismissFamilyNotification(notification.id) }
-                                        .onSuccess { familyNotifications = familyNotifications.filterNot { it.id == notification.id } }
-                                        .onFailure { mapStatus = "Не удалось закрыть уведомление: ${it.message}" }
-                                }
-                            }) { Icon(Icons.Default.Close, contentDescription = "Закрыть уведомление") }
-                        }
-                    }
-                }
                 sosAlerts.forEach { alert ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
@@ -1248,13 +1221,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
     }
-    LaunchedEffect(familyId) {
-        if (familyId != null && conversationId == null) {
-            runCatching { backend.familyConversationId() }
-                .onSuccess { conversationId = it; onConversationIdChange(it) }
-                .onFailure { onError(it.message ?: "Чат недоступен") }
-        }
-    }
     LaunchedEffect(initialConversationId) {
         if (initialConversationId != null && initialConversationId != conversationId) conversationId = initialConversationId
     }
@@ -1364,6 +1330,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
         if (cacheMessage != null) {
             Text(cacheMessage!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("😀", "😂", "❤️", "👍", "🙏", "😢").forEach { emoji ->
+                TextButton(
+                    enabled = conversationId != null && !uploading && !clearing,
+                    onClick = { draft += emoji }
+                ) { Text(emoji) }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { attachmentPicker.launch("*/*") }) {
@@ -1533,20 +1511,6 @@ private fun MoreScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (chatBusy) "Открываем…" else "Открыть личный чат") }
-        OutlinedButton(
-            enabled = familyId != null && !chatBusy,
-            onClick = {
-                scope.launch {
-                    chatBusy = true
-                    runCatching { backend.familyConversationId() }
-                        .onSuccess { onSelectConversation(it); onOpenChats() }
-                        .onFailure { android.widget.Toast.makeText(context, it.message ?: "Семейный чат недоступен", android.widget.Toast.LENGTH_LONG).show() }
-                    chatBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Вернуться в семейный чат") }
-        Spacer(Modifier.height(18.dp))
         Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
