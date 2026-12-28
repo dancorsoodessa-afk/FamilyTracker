@@ -350,6 +350,14 @@ class FamilyBackend(context: Context) {
             result
         }
 
+    suspend fun markMessageDelivered(messageId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc(
+                "device_mark_message_delivered",
+                deviceArgs().put("p_message_id", messageId)
+            )
+        }
+
     suspend fun markMessagesRead(conversationId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             rpc("device_mark_messages_read",
