@@ -1893,11 +1893,11 @@ private fun DoveDeliveryIndicator(
         "delivered" -> Color(0xFF2586E8)
         else -> Color.White
     }
-    val label = when (status) {
+    val label = tr(when (status) {
         "read" -> "Прочитано"
         "delivered" -> "Доставлено"
         else -> "Отправлено"
-    }
+    })
     val progressLabel = when {
         recipientCount > 1 && status == "read" -> "$label · $readCount/$recipientCount"
         recipientCount > 1 && status == "delivered" -> "$label · $deliveredCount/$recipientCount"
@@ -1925,7 +1925,7 @@ private fun SettingsSwitchRow(
         Column(Modifier.weight(1f)) {
             Text(tr(title), fontWeight = FontWeight.SemiBold)
             Text(
-                subtitle,
+                tr(subtitle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
