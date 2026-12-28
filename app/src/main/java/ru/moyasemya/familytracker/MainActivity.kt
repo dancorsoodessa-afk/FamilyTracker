@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.filterTouchesWhenObscured = true
         openUpdateDownloadIfRequested(intent)
         FamilyAppUpdateWorker.schedule(this)
+        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
