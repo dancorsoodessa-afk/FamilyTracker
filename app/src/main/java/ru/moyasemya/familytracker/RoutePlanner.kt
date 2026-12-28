@@ -193,11 +193,8 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var distanceToNextStep by remember { mutableStateOf(0.0) }
     var currentPosition by remember { mutableStateOf<LatLng?>(null) }
     var navigationStatus by remember { mutableStateOf<String?>(null) }
-    var voiceGuidanceEnabled by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val navigationVoice = remember { FamilyGreeting(context) }
-    DisposableEffect(navigationVoice) { onDispose { navigationVoice.shutdown() } }
 
     LaunchedEffect(navigationActive, result) {
         val route = result ?: return@LaunchedEffect
@@ -242,15 +239,11 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 distanceToNextStep = ((stepEnds.getOrNull(nextStep) ?: route.distanceMeters) - travelled)
                     .coerceAtLeast(0.0)
                 if (nextStep != lastAnnouncedStep) {
-                    route.steps.getOrNull(nextStep)?.let { step ->
-                        if (voiceGuidanceEnabled) navigationVoice.speak(step.instruction, 1.0f)
-                    }
                     lastAnnouncedStep = nextStep
                 }
                 if (routeDistanceMeters(point, route.points.last()) < 35.0) {
                     navigationActive = false
                     navigationStatus = "Вы прибыли в пункт назначения"
-                    if (voiceGuidanceEnabled) navigationVoice.speak("Вы прибыли в пункт назначения", 1.0f)
                     break
                 }
                 navigationStatus = if (nearestDistance > 120.0) {
@@ -425,16 +418,10 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Голосовые подсказки", modifier = Modifier.weight(1f),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Switch(checked = voiceGuidanceEnabled, onCheckedChange = { voiceGuidanceEnabled = it })
-                        }
                         OutlinedButton(
                             onClick = {
                                 navigationActive = false
                                 navigationStatus = "Маршрут завершён"
-                                if (voiceGuidanceEnabled) navigationVoice.speak("Маршрут завершён", 1.0f)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Завершить маршрут") }
