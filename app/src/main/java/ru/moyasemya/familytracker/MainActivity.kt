@@ -1751,15 +1751,23 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
     )
     val ownProfileId = backend.deviceProfileId().orEmpty()
-    LaunchedEffect(familyId) {
-        if (familyId != null && initialTargetProfileId.isNullOrBlank()) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
-    }
-    LaunchedEffect(familyId, initialTargetProfileId) {
-        val target = initialTargetProfileId ?: return@LaunchedEffect
-        if (familyId == null || target.isBlank()) return@LaunchedEffect
-        runCatching { backend.createDirectConversation(target) }
-            .onSuccess { conversationId = it; targetUserId = target; refreshMessages++ }
-            .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+    LaunchedEffect(familyId, initialTargetProfileId, initialConversationId) {
+        if (!initialConversationId.isNullOrBlank()) {
+            conversationId = initialConversationId
+            targetUserId = ""
+            refreshMessages++
+            return@LaunchedEffect
+        }
+        val target = initialTargetProfileId
+        if (!target.isNullOrBlank()) {
+            if (familyId == null) return@LaunchedEffect
+            runCatching { backend.createDirectConversation(target) }
+                .onSuccess { conversationId = it; targetUserId = target; refreshMessages++ }
+                .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+        } else if (familyId != null) {
+            runCatching { conversationId = backend.familyConversationId() }
+                .onFailure { onError(it.message ?: "Чат недоступен") }
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var is3D by remember { mutableStateOf(false) }
