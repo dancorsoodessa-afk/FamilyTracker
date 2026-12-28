@@ -222,6 +222,15 @@ class FamilyBackend(context: Context) {
         rpc("device_family_conversation_id", deviceArgs()).optString("value")
     }
 
+    suspend fun loadConversationMembers(conversationId: String): JSONArray =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(conversationId.isNotBlank()) { "Чат не выбран" }
+            rpc(
+                "device_list_conversation_members",
+                deviceArgs().put("p_conversation_id", conversationId)
+            ).optJSONArrayOrSelf() ?: JSONArray()
+        }
+
     suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_members", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
