@@ -274,8 +274,15 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                         .onSuccess { route ->
                             result = route
                             if (familyId != null && backend.isSharingEnabled()) {
+                                val shareablePoints = if (route.points.size <= 1500) {
+                                    route.points
+                                } else {
+                                    List(1500) { index ->
+                                        route.points[index * (route.points.size - 1) / 1499]
+                                    }
+                                }
                                 val routePoints = JSONArray().apply {
-                                    route.points.take(1500).forEach { point ->
+                                    shareablePoints.forEach { point ->
                                         put(JSONObject()
                                             .put("latitude", point.latitude)
                                             .put("longitude", point.longitude))
