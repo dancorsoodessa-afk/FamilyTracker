@@ -17,6 +17,7 @@ internal object LocalDataCipher {
     private const val KEY_ALIAS = "familytracker.local-queue.aes-gcm.v1"
     private const val PREFIX = "v1:"
 
+    @Synchronized
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
