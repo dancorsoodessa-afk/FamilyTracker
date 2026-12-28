@@ -189,6 +189,18 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             Text("Назад к карте")
         }
         Text("Маршрут А–Б", style = MaterialTheme.typography.headlineMedium)
+        if (familyId != null && backend.isSharingEnabled()) {
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    scope.launch {
+                        runCatching { backend.deleteFamilyRoute() }
+                            .onSuccess { error = "Ваш маршрут скрыт от остальных участников семьи." }
+                            .onFailure { error = "Не удалось скрыть маршрут: ${it.message}" }
+                    }
+                }
+            ) { Text("Скрыть мой маршрут от семьи") }
+        }
         OutlinedTextField(
             value = origin,
             onValueChange = { origin = it },
