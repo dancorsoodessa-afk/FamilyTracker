@@ -239,6 +239,7 @@ class MainActivity : ComponentActivity() {
                     outline = FamilyDesign.LightOutline,
                     outlineVariant = FamilyDesign.LightOutlineVariant
                 ),
+                typography = FamilyDesign.Typography,
                 shapes = Shapes(
                     small = RoundedCornerShape(FamilyDesign.ControlRadiusDp.dp),
                     medium = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp),
