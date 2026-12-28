@@ -4,6 +4,11 @@ appId: ru.moyasemya.familytracker
 - assertVisible: "Логин семьи"
 - assertVisible: "Пароль"
 - assertVisible: "Ваше отображаемое имя на устройстве"
+- scrollUntilVisible:
+    element:
+      text: "Нет аккаунта? Создать семейный профиль"
+    direction: DOWN
+    timeout: 10000
 - tapOn: "Нет аккаунта? Создать семейный профиль"
 - assertVisible: "Создайте общий логин и пароль для всей семьи."
 - assertVisible: "Создать семейный профиль"
