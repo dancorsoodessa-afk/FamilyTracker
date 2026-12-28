@@ -1691,7 +1691,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     backend.markMessagesRead(id)
                     rows = backend.getMessages(id)
                     pendingChatMessages = localDao.pendingChatMessages(id)
-                    messages = (0 until rows.length()).mapNotNull { i ->
+                    val loadedMessages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
                                 row.optString("id"),
@@ -1700,7 +1700,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
-                                    row.optString("created_at"),
+                                row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
@@ -1709,6 +1709,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                         }
                     }
+                    val newOutgoingIds = loadedMessages
+                        .filter { it.senderProfileId == ownProfileId }
+                        .mapNotNull { it.clientMessageId }
+                        .filterNot { it in observedOutgoingMessageIds }
+                    if (initialMessagesLoaded && newOutgoingIds.isNotEmpty()) {
+                        newOutgoingIds.forEach { onMessageSent(id) }
+                    }
+                    observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
+                        .filter { it.senderProfileId == ownProfileId }
+                        .mapNotNull { it.clientMessageId }
+                    initialMessagesLoaded = true
+                    messages = loadedMessages
                 }.onFailure { onError(it.message ?: "Не удалось отправить файл") }
                 uploading = false
             }
@@ -1736,6 +1748,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(conversationId) {
         val id = conversationId ?: return@LaunchedEffect
+        initialMessagesLoaded = false
+        observedOutgoingMessageIds = emptySet()
         pendingChatMessages = localDao.pendingChatMessages(id)
         if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
     }
@@ -1953,6 +1967,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 scope.launch {
                     runCatching {
                         backend.sendMessage(id, text, pendingId)
+                        observedOutgoingMessageIds = observedOutgoingMessageIds + pendingId
                         onMessageSent(id)
                         val rows = backend.getMessages(id)
                         messages = (0 until rows.length()).mapNotNull { index ->
@@ -1984,7 +1999,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                             pendingChatMessages = localDao.pendingChatMessages(id)
                             schedulePendingChatMessageDelivery(context)
-                            onMessageSent()
                             onError("Нет связи. Сообщение сохранено на телефоне и отправится автоматически.")
                         } else {
                             onError(sendError.message ?: "Не удалось отправить сообщение")
