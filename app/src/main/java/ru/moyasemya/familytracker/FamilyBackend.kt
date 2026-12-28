@@ -14,6 +14,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.tasks.await
 
 /**
  * Supabase REST/Auth adapter. The publishable key is public by design.
@@ -120,11 +122,19 @@ class FamilyBackend(context: Context) {
 
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
-    fun signOut() {
+    suspend fun signOut() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val deviceKey = prefs.getString("device_profile_key", null)
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
+
+        // Remove this installation from the server before clearing its session.
+        runCatching { rpc("device_unregister_push_token", deviceArgs()) }
+        // Deleting the FCM token is a second privacy barrier if the network call above fails.
+        runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
+        context.getSharedPreferences("firebase_push", Context.MODE_PRIVATE).edit()
+            .remove("pending_token").apply()
+
         prefs.edit().clear().apply()
         prefs.edit()
             .putBoolean("sharing_enabled", false)
