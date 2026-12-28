@@ -650,6 +650,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var familyRoutes by remember { mutableStateOf(emptyList<FamilyRoutePin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
+    var zoneFamilyMembers by remember { mutableStateOf(JSONArray()) }
+    var zoneTargetProfileIds by remember { mutableStateOf(emptySet<String>()) }
     var zoneName by remember { mutableStateOf("") }
     var zoneRadius by remember { mutableFloatStateOf(FamilyDesign.DefaultSafeZoneRadiusMeters) }
     var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
@@ -681,6 +683,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 !backgroundGranted -> { requestBackgroundLocation(); mapStatus = "Для безопасных зон нужно разрешить геолокацию «Всегда»." }
                 else -> {
                     editingZone = null
+                    zoneTargetProfileIds = emptySet()
                     zoneName = ""
                     selectingZonePoint = true
                     selectedZonePoint = null
@@ -694,6 +697,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val id = familyId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
+                runCatching { zoneFamilyMembers = backend.loadFamilyMembers() }
                 runCatching { syncSafeZones(backend, localDao, id) }
                     .onSuccess { safeZones = it }
                     .onFailure {
@@ -1081,6 +1085,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         editingZone = zone
                                         zoneName = zone.name
                                         zoneRadius = zone.radiusMeters
+                                        zoneTargetProfileIds = zone.targetProfileIds.split(",").filter { it.isNotBlank() }.toSet()
                                         selectedZonePoint = LatLng(zone.latitude, zone.longitude)
                                         showZoneDialog = true
                                     }) { Icon(Icons.Default.Edit, contentDescription = "Изменить зону") }
