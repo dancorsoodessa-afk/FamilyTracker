@@ -57,9 +57,10 @@ Deno.serve(async (req: Request) => {
 
   try {
     const authClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { data: { user }, error: authError } = await authClient.auth.getUser(token);
+    const { data: { user }, error: authError } = await authClient.auth.getUser();
     if (authError || !user) return json({ error: "Сеанс истёк. Войдите заново." }, 401);
 
     const admin = createClient(supabaseUrl, serviceKey, {
