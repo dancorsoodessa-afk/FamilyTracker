@@ -48,14 +48,14 @@ else:
         if missing or extra:
             errors.append(f"{code}: key mismatch; missing={len(missing)}, extra={len(extra)}")
         for key in base_keys & set(table):
-            source_tokens = re.findall(r"QZVAR\\d+QZ", key)
-            translated_tokens = re.findall(r"QZVAR\\d+QZ", table[key])
+            source_tokens = re.findall(r"QZVAR\d+QZ", key)
+            translated_tokens = re.findall(r"QZVAR\d+QZ", table[key])
             if sorted(source_tokens) != sorted(translated_tokens):
                 errors.append(f"{code}: placeholder mismatch for {key!r}")
 
 try:
     registry = SOURCE.read_text(encoding="utf-8")
-    registered = set(re.findall(r'Language\\("([^"]+)"', registry))
+    registered = set(re.findall(r'Language\("([^"]+)"', registry))
     if registered != EXPECTED | {"ru"}:
         errors.append(f"AppLocalization language registry mismatch: missing={sorted((EXPECTED|{'ru'})-registered)}, extra={sorted(registered-(EXPECTED|{'ru'}))}")
 except Exception as exc:
