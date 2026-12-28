@@ -211,6 +211,7 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val routeAvailableWidth = maxWidth
         val routeMapHeight = if (maxHeight < 600.dp) 150.dp else 230.dp
         Column(
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -261,7 +262,7 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
             singleLine = true
         )
         Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
-        if (maxWidth < 380.dp) {
+        if (routeAvailableWidth < 380.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FamilyRouteMode.entries.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
