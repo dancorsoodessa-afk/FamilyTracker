@@ -266,7 +266,8 @@ class FamilyBackend(context: Context) {
             .put("p_radius_meters", zone.radiusMeters.toDouble())
             .put("p_enabled", zone.enabled)
             .put("p_notify_on_enter", zone.notifyOnEnter)
-            .put("p_notify_on_exit", zone.notifyOnExit))
+            .put("p_notify_on_exit", zone.notifyOnExit)
+            .put("p_target_profile_ids", JSONArray(zone.targetProfileIds.split(",").filter { it.isNotBlank() })))
     }
 
     suspend fun deleteSafeZone(zoneId: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
