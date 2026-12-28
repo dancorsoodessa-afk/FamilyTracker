@@ -21,7 +21,7 @@ internal object SosVoiceAlert {
             .getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
         if (!ignorePreference && !preferences.getBoolean("sos_voice_enabled", true)) return
 
-        activeEngine?.runCatching { stop(); shutdown() }
+        activeEngine?.let { previous -> runCatching { previous.stop(); previous.shutdown() } }
         activeEngine = null
 
         lateinit var engine: TextToSpeech
