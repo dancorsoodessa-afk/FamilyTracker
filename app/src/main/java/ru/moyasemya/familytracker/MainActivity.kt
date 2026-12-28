@@ -479,6 +479,7 @@ private fun FamilyHome(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+    var showGemini by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
@@ -545,9 +546,20 @@ private fun FamilyHome(
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
             }
+        },
+        floatingActionButton = {
+            if (!showGemini) {
+                ExtendedFloatingActionButton(
+                    onClick = { showGemini = true },
+                    icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                    text = { Text("Gemini") }
+                )
+            }
         }
     ) { padding ->
-        when (tab) {
+        if (showGemini) {
+            FamilyGeminiScreen(backend = backend, onBack = { showGemini = false })
+        } else when (tab) {
             0 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
                 enableLocation = {
