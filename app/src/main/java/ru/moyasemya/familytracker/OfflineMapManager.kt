@@ -61,6 +61,8 @@ object OfflineMapManager {
     }
 
     private fun geocodeBounds(query: String): LatLngBounds {
+        // Respect the public Nominatim service policy: no more than one request per second.
+        Thread.sleep(1100)
         val encoded = URLEncoder.encode(query, "UTF-8")
         val connection = (URL(
             "https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1"
