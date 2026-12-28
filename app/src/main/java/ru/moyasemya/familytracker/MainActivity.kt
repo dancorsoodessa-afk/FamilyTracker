@@ -364,39 +364,41 @@ private fun FamilyApp(
  
 @Composable
 private fun DoveFlightReceipt(
+    isDelivered: Boolean,
     isRead: Boolean,
     shouldFly: Boolean,
     onFlightFinished: () -> Unit
 ) {
-    // The bird stays grey in flight and after delivery; blue is reserved for a read receipt.
+    // The sending bird flies once. Blue means server-confirmed delivery;
+    // green is shown only after the recipient's read receipt is stored.
     val progress = remember { Animatable(if (shouldFly) 0f else 1f) }
-    val doveColor by animateColorAsState(
-        targetValue = if (isRead && !shouldFly) Color(0xFF2586D6) else Color(0xFF929292),
-        label = "dove-read-color"
-    )
     LaunchedEffect(shouldFly) {
         if (shouldFly) {
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1800, easing = LinearEasing)
+                animationSpec = tween(durationMillis = 600, easing = LinearEasing)
             )
             onFlightFinished()
         } else {
             progress.snapTo(1f)
         }
     }
+    val state = when {
+        shouldFly -> DoveMessageState.Sending
+        isRead -> DoveMessageState.Read
+        isDelivered -> DoveMessageState.Delivered
+        else -> DoveMessageState.WaitingForDelivery
+    }
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().height(30.dp)
     ) {
-        val travelDistance = (maxWidth - 24.dp).coerceAtLeast(0.dp)
-        Text(
-            text = "🕊",
-            color = doveColor,
-            fontSize = 20.sp,
+        val travelDistance = (maxWidth - 28.dp).coerceAtLeast(0.dp)
+        DoveStatusIcon(
+            state = state,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset(x = travelDistance * (1f - progress.value))
+                .offset(x = travelDistance * progress.value)
         )
     }
 }
@@ -1965,6 +1967,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     if (isMine) {
                         val flightId = message.clientMessageId ?: message.id
                         DoveFlightReceipt(
+                            isDelivered = message.deliveredAt != null,
                             isRead = message.readAt != null,
                             shouldFly = flightId in flyingMessageIds,
                             onFlightFinished = {
