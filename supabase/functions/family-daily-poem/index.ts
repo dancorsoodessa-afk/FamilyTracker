@@ -39,10 +39,15 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Номер рубаи должен быть от 1 до 178." }, 400);
     }
 
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const cacheClient = serviceKey
-      ? createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
-      : null;
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+    let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey && secretKeysRaw) {
+      try { serviceKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* invalid fallback secret */ }
+    }
+    if (!serviceKey) return json({ error: "Серверный кэш стихотворений не настроен." }, 503);
+    const cacheClient = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
     if (cacheClient) {
       const { data: cached, error: cacheError } = await cacheClient
         .from("family_daily_poem_cache")
@@ -52,6 +57,27 @@ Deno.serve(async (req: Request) => {
       if (!cacheError && cached) return json(cached);
       if (cacheError) console.error("Daily poem cache read failed", cacheError.message);
     }
+
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+    let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey && secretKeysRaw) {
+      try { serviceKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* invalid fallback secret */ }
+    }
+    if (!serviceKey) return json({ error: "Серверная проверка лимитов не настроена." }, 503);
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: allowed, error: quotaError } = await admin.rpc("consume_family_api_quota", {
+      p_user_id: user.id,
+      p_action: "daily_poem",
+      p_limit: 50,
+      p_window: "day",
+    });
+    if (quotaError) {
+      console.error("API quota check failed", quotaError.message);
+      return json({ error: "Не удалось проверить лимит запросов." }, 503);
+    }
+    if (allowed !== true) return json({ error: "Достигнут лимит запросов. Попробуйте позже." }, 429);
 
     const sourceUrl = `https://raw.githubusercontent.com/ganjoor/ganjoor-data/main/poets/khayyam/robaee/sh${poemNumber}.json`;
     const sourceResponse = await fetch(sourceUrl, { signal: AbortSignal.timeout(15000) });
