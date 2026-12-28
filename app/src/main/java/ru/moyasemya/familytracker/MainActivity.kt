@@ -1921,6 +1921,7 @@ private fun MoreScreen(
     var geminiApiKey by remember { mutableStateOf("") }
     var geminiKeyStatus by remember { mutableStateOf("Проверяем настройки ключа…") }
     var geminiKeyBusy by remember { mutableStateOf(false) }
+    var canManageGeminiKey by remember { mutableStateOf(false) }
     val backend = remember(context) { FamilyBackend(context) }
     var selectedLanguage by remember { mutableStateOf(prefs.getString("interface_language", "Русский (основной)") ?: "Русский (основной)") }
     var languageMenu by remember { mutableStateOf(false) }
@@ -1930,6 +1931,7 @@ private fun MoreScreen(
     LaunchedEffect(Unit) {
         runCatching { backend.familyGeminiKeyStatus() }
             .onSuccess {
+                canManageGeminiKey = it.optBoolean("canManage")
                 geminiKeyStatus = if (it.optBoolean("configured")) "Ключ этой семьи сохранён в защищённом хранилище."
                     else "Для этой семьи ещё не сохранён отдельный ключ Gemini."
             }
@@ -2062,16 +2064,20 @@ private fun MoreScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
-                OutlinedTextField(
-                    value = geminiApiKey,
-                    onValueChange = { geminiApiKey = it.take(512) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr("Личный ключ Gemini этой семьи")) },
-                    placeholder = { Text(tr("Вставьте ключ Google AI Studio")) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    enabled = !geminiKeyBusy
-                )
+                if (canManageGeminiKey) {
+                    OutlinedTextField(
+                        value = geminiApiKey,
+                        onValueChange = { geminiApiKey = it.take(512) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(tr("Личный ключ Gemini этой семьи")) },
+                        placeholder = { Text(tr("Вставьте ключ Google AI Studio")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        enabled = !geminiKeyBusy
+                    )
+                } else {
+                    Text(tr("Ключом Gemini управляет администратор семьи."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
                     tr("Ключ хранится зашифрованным в Supabase Vault отдельно для этой семьи. Он не сохраняется в телефоне и не передаётся другим семьям."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2082,7 +2088,7 @@ private fun MoreScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
-                Button(
+                if (canManageGeminiKey) Button(
                     enabled = !geminiKeyBusy && geminiApiKey.trim().length >= 20,
                     onClick = {
                         geminiKeyBusy = true
@@ -2098,7 +2104,7 @@ private fun MoreScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(tr(if (geminiKeyBusy) "Проверка и сохранение…" else "Сохранить и проверить ключ")) }
-                OutlinedButton(
+                if (canManageGeminiKey) OutlinedButton(
                     enabled = !geminiKeyBusy,
                     onClick = {
                         geminiKeyBusy = true
