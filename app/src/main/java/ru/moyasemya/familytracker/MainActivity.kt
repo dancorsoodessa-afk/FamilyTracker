@@ -1365,7 +1365,7 @@ private fun FamilyScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
-            var membersExpanded by remember { mutableStateOf(false) }
+            var membersExpanded by remember { mutableStateOf(true) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { membersExpanded = !membersExpanded }
@@ -1392,6 +1392,8 @@ private fun FamilyScreen(
                                     "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                 else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
+                            val memberOnline = member.optBoolean("sharing_enabled", false) &&
+                                location != null && !isLocationStale(location.optString("recorded_at"))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -1400,8 +1402,25 @@ private fun FamilyScreen(
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(member.optString("display_name", "Участник"), style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(member.optString("display_name", "Участник"),
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.SemiBold)
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = if (memberOnline) MaterialTheme.colorScheme.secondaryContainer
+                                                    else MaterialTheme.colorScheme.surfaceVariant
+                                            ) {
+                                                Text(
+                                                    if (memberOnline) "В сети" else "Не в сети",
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (memberOnline) MaterialTheme.colorScheme.onSecondaryContainer
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                         Text(locationStatus, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall)
                                         location?.let {
