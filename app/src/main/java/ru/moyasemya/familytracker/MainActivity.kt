@@ -524,6 +524,12 @@ private fun FamilyHome(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val signOutSafely = {
+        scope.launch {
+            runCatching { backend.unregisterPushToken() }
+            onSignOut()
+        }
+    }
     val hostActivity = context as? MainActivity
 
     LaunchedEffect(hostActivity?.pendingPushConversationId, hostActivity?.pendingPushType) {
@@ -674,7 +680,7 @@ private fun FamilyHome(
                     onDarkThemeChange,
                     notificationsGranted,
                     requestNotifications,
-                    onSignOut,
+                    signOutSafely,
                     onBack = { showSettings = false }
                 )
             } else {
@@ -700,7 +706,7 @@ private fun FamilyHome(
                         }
                     },
                     onOpenSettings = { showSettings = true },
-                    onSignOut = onSignOut
+                    onSignOut = signOutSafely
                 )
             }
         }
