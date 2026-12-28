@@ -536,7 +536,14 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
+                // Queue the spoken SOS warning locally before sending the network alert.
+                // FamilyGreeting prefers an available Russian female TTS voice.
+                if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
+                greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                scope.launch {
+                    runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                        .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                }
             }, error = error)
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
