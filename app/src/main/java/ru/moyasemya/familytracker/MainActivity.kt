@@ -513,6 +513,7 @@ private fun FamilyHome(
     var showSettings by remember { mutableStateOf(false) }
     var showGemini by remember { mutableStateOf(false) }
     var selectedChatProfileId by remember { mutableStateOf<String?>(null) }
+    var selectedChatConversationId by remember { mutableStateOf<String?>(null) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
@@ -523,6 +524,22 @@ private fun FamilyHome(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val hostActivity = context as? MainActivity
+
+    LaunchedEffect(hostActivity?.pendingPushConversationId, hostActivity?.pendingPushType) {
+        val conversationId = hostActivity?.pendingPushConversationId
+        when {
+            !conversationId.isNullOrBlank() -> {
+                selectedChatConversationId = conversationId
+                selectedChatProfileId = null
+                tab = 2
+            }
+            hostActivity?.pendingPushType == "sos" -> tab = 3
+        }
+        if (!conversationId.isNullOrBlank() || hostActivity?.pendingPushType == "sos") {
+            hostActivity?.consumePendingPush()
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -603,7 +620,7 @@ private fun FamilyHome(
         } else when (tab) {
             0 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
-                onSelectRecipient = { profileId -> selectedChatProfileId = profileId; tab = 2 },
+                onSelectRecipient = { profileId -> selectedChatProfileId = profileId; selectedChatConversationId = null; tab = 2 },
                 onOpenSettings = { tab = 4; showSettings = true },
                 enableLocation = {
                     pendingEnableSharing = true
@@ -631,7 +648,7 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, error, selectedChatProfileId) { error = it }
+            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, error, selectedChatProfileId, selectedChatConversationId) { error = it }
             3 -> FamilySafetyScreen(
                 modifier = Modifier.padding(padding),
                 backend = backend,
@@ -1717,7 +1734,7 @@ private fun FamilyScreen(
 }
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, initialTargetProfileId: String? = null, onError: (String) -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, initialTargetProfileId: String? = null, initialConversationId: String? = null, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
