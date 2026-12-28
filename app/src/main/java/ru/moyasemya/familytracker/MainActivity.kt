@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,6 +48,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -816,9 +820,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                                 sosHoldProgress = 0f
                                                 val startedAt = System.currentTimeMillis()
                                                 val progressJob = launch {
-                                                    while (kotlinx.coroutines.isActive &&
-                                                        System.currentTimeMillis() - startedAt < 3000L
-                                                    ) {
+                                                    while (System.currentTimeMillis() - startedAt < 3000L) {
                                                         sosHoldProgress = ((System.currentTimeMillis() - startedAt) / 3000f)
                                                             .coerceIn(0f, 1f)
                                                         delay(16)
