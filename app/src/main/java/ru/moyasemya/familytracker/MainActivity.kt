@@ -344,6 +344,7 @@ private fun DoveFlightReceipt(
     shouldFly: Boolean,
     onFlightFinished: () -> Unit
 ) {
+    // The bird stays grey in flight and after delivery; blue is reserved for a read receipt.
     val progress = remember { Animatable(if (shouldFly) 0f else 1f) }
     val doveColor by animateColorAsState(
         targetValue = if (isRead && !shouldFly) Color(0xFF2586D6) else Color(0xFF929292),
