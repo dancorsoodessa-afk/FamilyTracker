@@ -853,7 +853,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = maxHeight * 0.68f
+        val mapHeight = maxHeight * if (maxHeight < 500.dp) 0.5f else 0.68f
         Column(Modifier.fillMaxSize()) {
             Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
                 MapLibreMap(
