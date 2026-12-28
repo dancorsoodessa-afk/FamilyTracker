@@ -44,6 +44,34 @@ class FamilyBackend(context: Context) {
             prefs.edit().putString("device_profile_name", name.trim()).apply()
         }
 
+    suspend fun registerPushToken(token: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(token.length in 80..4096 && !token.any(Char::isWhitespace)) { "Токен уведомлений имеет неверный формат" }
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push-register",
+                JSONObject()
+                    .put("profile_id", device.optString("p_profile_id"))
+                    .put("device_key", device.optString("p_device_key"))
+                    .put("token", token)
+                    .put("action", "register")
+            )
+        }
+
+    suspend fun unregisterPushToken() =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push-register",
+                JSONObject()
+                    .put("profile_id", device.optString("p_profile_id"))
+                    .put("device_key", device.optString("p_device_key"))
+                    .put("action", "unregister")
+            )
+        }
+
     fun consumePendingInviteCode(): String {
         val code = prefs.getString("pending_invite_code", "").orEmpty()
         prefs.edit().remove("pending_invite_code").apply()
@@ -269,8 +297,25 @@ class FamilyBackend(context: Context) {
     suspend fun sendMessage(conversationId: String, body: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
-            rpc("device_send_message",
+            val result = rpc("device_send_message",
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+            val messageId = result.optString("value").ifBlank { result.optString("id") }
+            if (messageId.isNotBlank()) {
+                runCatching {
+                    val device = deviceArgs()
+                    request(
+                        "POST",
+                        "/functions/v1/family-push",
+                        JSONObject()
+                            .put("type", "message")
+                            .put("p_profile_id", device.optString("p_profile_id"))
+                            .put("p_device_key", device.optString("p_device_key"))
+                            .put("conversation_id", conversationId)
+                            .put("message_id", messageId)
+                    )
+                }
+            }
+            result
         }
 
     suspend fun markMessagesRead(conversationId: String) =
@@ -305,7 +350,23 @@ class FamilyBackend(context: Context) {
             ?: payload.put("p_latitude", JSONObject.NULL)
         prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
-        rpc("device_send_sos", payload)
+        val result = rpc("device_send_sos", payload)
+        val alertId = result.optString("value").ifBlank { result.optString("id") }
+        if (alertId.isNotBlank()) {
+            runCatching {
+                val device = deviceArgs()
+                request(
+                    "POST",
+                    "/functions/v1/family-push",
+                    JSONObject()
+                        .put("type", "sos")
+                        .put("p_profile_id", device.optString("p_profile_id"))
+                        .put("p_device_key", device.optString("p_device_key"))
+                        .put("alert_id", alertId)
+                )
+            }
+        }
+        result
     }
 
     fun uploadLocation(location: Location) {
