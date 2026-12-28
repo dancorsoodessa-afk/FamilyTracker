@@ -522,7 +522,9 @@ private fun FamilyHome(
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var announcedSosIds by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
         try {
@@ -534,6 +536,31 @@ private fun FamilyHome(
             error = e.message
         } finally {
             familyLoaded = true
+        }
+    }
+
+    LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
+        val activeFamilyId = familyId ?: return@LaunchedEffect
+        if (!familyLoaded) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching {
+                    val alerts = backend.loadSosAlerts()
+                    val ownProfileId = backend.deviceProfileId()
+                    val newIncomingAlerts = (0 until alerts.length()).mapNotNull { index ->
+                        val row = alerts.optJSONObject(index) ?: return@mapNotNull null
+                        val alertId = row.optString("id")
+                        val senderProfileId = row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
+                        if (alertId.isBlank() || alertId in announcedSosIds || senderProfileId == ownProfileId) null
+                        else alertId
+                    }
+                    if (newIncomingAlerts.isNotEmpty()) playSosWarning()
+                    announcedSosIds = announcedSosIds + (0 until alerts.length()).mapNotNull {
+                        alerts.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
+                    }
+                }
+                delay(15000)
+            }
         }
     }
 
@@ -714,9 +741,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val sosVoice = remember { FamilyGreeting(context) }
-    var announcedSosIds by remember { mutableStateOf(emptySet<String>()) }
-    DisposableEffect(sosVoice) { onDispose { sosVoice.shutdown() } }
     var is3D by remember {
         mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getBoolean("map_3d", false))
     }
@@ -811,8 +835,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
-                    val ownProfileId = backend.deviceProfileId()
-                    val loadedAlerts = (0 until alerts.length()).mapNotNull { index ->
+                    sosAlerts = (0 until alerts.length()).mapNotNull { index ->
                         alerts.optJSONObject(index)?.let { row ->
                             SosAlert(
                                 row.optString("id"),
@@ -823,15 +846,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             )
                         }
                     }
-                    val incomingAlerts = loadedAlerts.filter {
-                        it.id !in announcedSosIds && it.profileId != ownProfileId
-                    }
-                    if (incomingAlerts.isNotEmpty()) {
-                        sosVoice.speak("Внимание! Внимание!", 1.0f)
-                    }
-                    announcedSosIds = announcedSosIds + loadedAlerts.map { it.id }
-                    sosAlerts = loadedAlerts
                     val rows = backend.loadFamilyLocations()
+                    val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)
                             // The backend returns the current device's real display name, not a fixed placeholder.
