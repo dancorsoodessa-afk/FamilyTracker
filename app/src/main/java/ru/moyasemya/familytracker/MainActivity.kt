@@ -1490,6 +1490,7 @@ private fun FamilyScreen(
 @Composable
 private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: () -> Unit) {
     var conversationId by remember { mutableStateOf(initialConversationId) }
+    var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -1559,6 +1560,22 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     LaunchedEffect(initialConversationId) {
         if (initialConversationId != null && initialConversationId != conversationId) conversationId = initialConversationId
     }
+    LaunchedEffect(familyId) {
+        if (familyId != null) {
+            runCatching { backend.familyConversationId() }
+                .onSuccess { id ->
+                    familyConversationId = id
+                    if (conversationId == null) {
+                        conversationId = id
+                        onConversationIdChange(id)
+                    }
+                }
+                .onFailure { onError(it.message ?: "Не удалось открыть семейный чат") }
+        } else {
+            familyConversationId = null
+            conversationId = null
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(conversationId, lifecycleOwner) {
         val id = conversationId ?: return@LaunchedEffect
@@ -1614,12 +1631,31 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Чаты", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(
+                if (conversationId != null && conversationId == familyConversationId) "Семейный чат" else "Личная переписка",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { showClearDialog = true }) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = "Очистить диалог")
             }
         }
         if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (familyConversationId != null && conversationId != familyConversationId) {
+            TextButton(
+                enabled = !uploading && !clearing,
+                onClick = {
+                    conversationId = familyConversationId
+                    onConversationIdChange(familyConversationId!!)
+                }
+            ) { Text("Открыть общий семейный чат") }
+        }
+        if (familyConversationId != null) {
+            Text("Автоперевод включён · язык получателя: ${targetLanguage.uppercase()}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall)
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages, key = { it.id }) { message ->
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
