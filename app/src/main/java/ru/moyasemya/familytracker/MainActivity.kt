@@ -15,7 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable\nimport androidx.compose.animation.core.tween\nimport androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,7 +70,11 @@ private data class ChatLine(
     val senderId: String,
     val senderName: String,
     val body: String,
-    val translatedBody: String? = null
+    val translatedBody: String? = null,
+    val deliveryStatus: String? = null,
+    val recipientCount: Int = 0,
+    val deliveredCount: Int = 0,
+    val readCount: Int = 0
 )
 
 class MainActivity : ComponentActivity() {
@@ -1155,6 +1159,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
+    var flyingDoveMessageId by remember { mutableStateOf<String?>(null) }
     var translations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var translationFailures by remember { mutableStateOf(setOf<String>()) }
     val pendingTranslations = remember { mutableStateListOf<String>() }
@@ -1182,11 +1187,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 id = it.optString("id"),
                                 senderId = it.optString("sender_id"),
                                 senderName = it.optString("sender_name", "Участник"),
-                                body = it.optString("body")
+                                body = it.optString("body"),
+                                deliveryStatus = it.optString("delivery_status").takeIf { value ->
+                                    value.isNotBlank() && value != "null"
+                                },
+                                recipientCount = it.optInt("recipient_count"),
+                                deliveredCount = it.optInt("delivered_count"),
+                                readCount = it.optInt("read_count")
                             )
                         }
                     }
                     messages = loaded.map { it.copy(translatedBody = translations[it.id]) }
+                    // The screen is STARTED here, so incoming messages are now visible to the user.
+                    backend.markMessagesRead(id)
                     if (targetLanguage != "ru") {
                         loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
                             it.id !in translations && it.id !in pendingTranslations &&
@@ -1231,6 +1244,15 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         Text(message.body)
+                        if (message.senderId == ownProfileId) {
+                            DoveDeliveryIndicator(
+                                status = message.deliveryStatus,
+                                isFlying = message.id == flyingDoveMessageId,
+                                recipientCount = message.recipientCount,
+                                deliveredCount = message.deliveredCount,
+                                readCount = message.readCount
+                            )
+                        }
                         if (message.translatedBody != null && message.translatedBody != message.body) {
                             Text(message.translatedBody, color = MaterialTheme.colorScheme.primary)
                         } else if (message.id in pendingTranslations) {
@@ -1248,10 +1270,55 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
-                scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
+                scope.launch {
+                    runCatching { backend.sendMessage(conversationId!!, text) }
+                        .onSuccess { result ->
+                            flyingDoveMessageId = result.optString("value").takeIf { it.isNotBlank() }
+                        }
+                        .onFailure { onError(it.message ?: "Не отправлено") }
+                }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun DoveDeliveryIndicator(
+    status: String?,
+    isFlying: Boolean,
+    recipientCount: Int,
+    deliveredCount: Int,
+    readCount: Int
+) {
+    val offset = remember { Animatable(if (isFlying) -54f else 0f) }
+    LaunchedEffect(isFlying) {
+        if (isFlying) {
+            offset.snapTo(-54f)
+            offset.animateTo(0f, animationSpec = tween(durationMillis = 1100))
+        }
+    }
+    val tint = when (status) {
+        "read" -> Color(0xFF36B56C)
+        "delivered" -> Color(0xFF2586E8)
+        else -> Color.White
+    }
+    val label = when (status) {
+        "read" -> "Прочитано"
+        "delivered" -> "Доставлено"
+        else -> "Отправлено"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("🕊️🌿", modifier = Modifier.offset(x = offset.value.dp), color = tint)
+        Text(
+            when {
+                recipientCount > 1 && status == "read" -> "$label · $readCount/$recipientCount"
+                recipientCount > 1 && status == "delivered" -> "$label · $deliveredCount/$recipientCount"
+                else -> label
+            },
+            color = tint,
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 
