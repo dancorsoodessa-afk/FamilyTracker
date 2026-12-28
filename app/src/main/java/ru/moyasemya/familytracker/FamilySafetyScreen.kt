@@ -70,12 +70,18 @@ fun FamilySafetyScreen(
     var holdingSos by remember { mutableStateOf(false) }
     var sosSent by remember { mutableStateOf(false) }
     val sosHoldProgress by animateFloatAsState(if (holdingSos) 1f else 0f, animationSpec = tween(3000), label = "sosHoldProgress")
-    val locationEnabled = remember {
-        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        runCatching {
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
-                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-        }.getOrDefault(false)
+    var locationEnabled by remember {
+        mutableStateOf(isDeviceLocationEnabled(context))
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                locationEnabled = isDeviceLocationEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(familyId) {
@@ -306,4 +312,13 @@ private fun StatusRow(label: String, enabled: Boolean?) {
         }
         Text(status, color = if (enabled == true) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+private fun isDeviceLocationEnabled(context: Context): Boolean {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    return runCatching {
+        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }.getOrDefault(false)
 }
