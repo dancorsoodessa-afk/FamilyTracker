@@ -128,18 +128,21 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                // Fixed schema migration SQL; no user-controlled input is interpolated.
                 database.execSQL("ALTER TABLE safe_zones ADD COLUMN deletedAt INTEGER")
             }
         }
 
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                // Fixed schema migration SQL; no user-controlled input is interpolated.
                 database.execSQL("ALTER TABLE safe_zones ADD COLUMN targetProfileIds TEXT NOT NULL DEFAULT ''")
             }
         }
 
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(database: SupportSQLiteDatabase) {
+                // Fixed schema migration SQL; no user-controlled input is interpolated.
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS pending_chat_messages (" +
                         "clientMessageId TEXT NOT NULL PRIMARY KEY, " +
