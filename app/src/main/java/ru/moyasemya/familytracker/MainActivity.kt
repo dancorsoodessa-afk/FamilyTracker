@@ -1942,6 +1942,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             }
                         )
                     }
+                    if (!isMine && message.readAt != null) {
+                        IconButton(
+                            enabled = !clearing,
+                            onClick = {
+                                scope.launch {
+                                    runCatching { backend.dismissMessage(message.id) }
+                                        .onSuccess { messages = messages.filterNot { it.id == message.id } }
+                                        .onFailure { onError(it.message ?: "Не удалось скрыть сообщение") }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Убрать прочитанное сообщение")
+                        }
+                    }
                 }
             }
         }
