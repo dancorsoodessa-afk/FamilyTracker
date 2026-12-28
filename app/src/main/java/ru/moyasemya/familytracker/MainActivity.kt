@@ -1266,6 +1266,8 @@ private fun FamilyScreen(
     var nameBusy by remember { mutableStateOf(false) }
     var selectedMemberId by remember { mutableStateOf<String?>(null) }
     var openingMemberChat by remember { mutableStateOf(false) }
+    var confirmRemoveMember by remember { mutableStateOf(false) }
+    var removingMember by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val scanned = result.contents
         if (!scanned.isNullOrBlank()) {
@@ -1451,7 +1453,10 @@ private fun FamilyScreen(
             .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == selectedId }
         val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
             .firstOrNull { it.optString("profile_id") == selectedId }
-        if (member != null) {
+        val ownMember = (0 until familyMembers.length()).mapNotNull { familyMembers.optJSONObject(it) }
+            .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == backend.deviceProfileId() }
+        val canRemoveMember = ownMember?.optString("role") == "owner" && selectedId != backend.deviceProfileId()
+        if (member != null && !confirmRemoveMember) {
             val sharingEnabled = member.optBoolean("sharing_enabled", false)
             AlertDialog(
                 onDismissRequest = { if (!openingMemberChat) selectedMemberId = null },
@@ -1515,10 +1520,46 @@ private fun FamilyScreen(
                     }) { Text(if (openingMemberChat) "Открываем…" else "Написать") }
                 },
                 dismissButton = {
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (canRemoveMember) {
+                            TextButton(
+                                enabled = !openingMemberChat && !removingMember,
+                                onClick = { confirmRemoveMember = true }
+                            ) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                        }
                         TextButton(onClick = { selectedMemberId = null; onOpenRoute() }) { Text("Маршрут") }
                         TextButton(enabled = !openingMemberChat, onClick = { selectedMemberId = null }) { Text("Закрыть") }
                     }
+                }
+            )
+        }
+        if (confirmRemoveMember) {
+            AlertDialog(
+                onDismissRequest = { if (!removingMember) confirmRemoveMember = false },
+                title = { Text("Удалить участника?") },
+                text = { Text("Участник потеряет доступ к семейной карте и семейным чатам. Чтобы вернуться, ему понадобится новое приглашение.") },
+                confirmButton = {
+                    TextButton(enabled = !removingMember, onClick = {
+                        removingMember = true
+                        scope.launch {
+                            runCatching {
+                                backend.removeFamilyMember(selectedId)
+                                backend.loadFamilyMembers() to backend.loadFamilyLocations()
+                            }.onSuccess { (members, locations) ->
+                                familyMembers = members
+                                familyLocations = locations
+                                selectedMemberId = null
+                                confirmRemoveMember = false
+                            }.onFailure {
+                                onError(it.message ?: "Не удалось удалить участника")
+                                confirmRemoveMember = false
+                            }
+                            removingMember = false
+                        }
+                    }) { Text(if (removingMember) "Удаляем…" else "Удалить", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !removingMember, onClick = { confirmRemoveMember = false }) { Text("Отмена") }
                 }
             )
         }
