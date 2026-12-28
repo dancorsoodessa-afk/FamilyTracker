@@ -1158,7 +1158,7 @@ private fun MoreScreen(
                     "Тёмная тема",
                     if (darkTheme) "Сейчас включена тёмная тема" else "Сейчас включена светлая тема",
                     darkTheme,
-                    onDarkThemeChange
+                    onCheckedChange = onDarkThemeChange
                 )
             }
         }
@@ -1169,7 +1169,7 @@ private fun MoreScreen(
                 Text("20 языков", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(selectedLanguage, modifier = Modifier.weight(1f))
+                        Text(selectedLanguage)
                         Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                     }
                     DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
