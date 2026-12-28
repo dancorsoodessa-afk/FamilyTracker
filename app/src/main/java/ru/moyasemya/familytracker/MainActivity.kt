@@ -244,6 +244,7 @@ private fun FamilyApp(
         FamilyGeminiScreen(backend = backend, onBack = { showGeminiScreen = false })
     } else if (showDailyGreeting) {
         FamilyGreetingScreen(
+            backend = backend,
             onContinue = { showDailyGreeting = false },
             onAskGemini = { showDailyGreeting = false; showGeminiScreen = true }
         )
