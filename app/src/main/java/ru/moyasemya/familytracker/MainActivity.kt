@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
-    private var darkTheme by mutableStateOf(false)
+    private var darkTheme by mutableStateOf(true)
     private var pendingLocationServiceEnable = false
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
         }
         captureInviteIntent(intent)
         val familyPreferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
-        darkTheme = familyPreferences.getBoolean("dark_theme", false)
+        darkTheme = familyPreferences.getBoolean("dark_theme", true)
         if (familyPreferences.getBoolean("greeting_enabled", true)) {
             launchGreetingText = FamilyGreeting.textForCurrentTime()
             greetingPlayer = FamilyGreeting(this).also {
