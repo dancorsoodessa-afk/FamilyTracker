@@ -92,6 +92,7 @@ private data class FamilyRoutePin(val displayName: String, val originLabel: Stri
 
 class MainActivity : ComponentActivity() {
     private var launchGreetingText by mutableStateOf<String?>(null)
+    private var pendingPushConversationId by mutableStateOf<String?>(null)
     private var greetingPlayer: FamilyGreeting? = null
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openUpdateDownloadIfRequested(intent)
+        pendingPushConversationId = intent.getStringExtra("push_conversation_id")
+            ?.takeIf { it.isNotBlank() }
         if (captureInviteIntent(intent)) recreate()
     }
 
@@ -186,6 +189,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.decorView.filterTouchesWhenObscured = true
         openUpdateDownloadIfRequested(intent)
+        pendingPushConversationId = intent.getStringExtra("push_conversation_id")
+            ?.takeIf { it.isNotBlank() }
         FamilyAppUpdateWorker.schedule(this)
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -272,6 +277,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     FamilyApp(
                     launchGreetingText = launchGreetingText,
+                    pushConversationId = pendingPushConversationId,
+                    onPushConversationHandled = { pendingPushConversationId = null },
                     playSosWarning = {
                         if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
                         greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
@@ -314,6 +321,8 @@ class MainActivity : ComponentActivity() {
 @Suppress("LongParameterList")
 private fun FamilyApp(
     launchGreetingText: String?,
+    pushConversationId: String?,
+    onPushConversationHandled: () -> Unit,
     playSosWarning: () -> Unit,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
@@ -340,7 +349,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -537,10 +546,19 @@ private fun FamilyHome(
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
     playSosWarning: () -> Unit,
+    pushConversationId: String?,
+    onPushConversationHandled: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pushConversationId) {
+        if (!pushConversationId.isNullOrBlank()) {
+            activeConversationId = pushConversationId
+            tab = 2
+            onPushConversationHandled()
+        }
+    }
     var pendingDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
     var zoneSelectionRequested by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
