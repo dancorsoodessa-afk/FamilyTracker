@@ -1,6 +1,8 @@
 package ru.moyasemya.familytracker
 
+import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -201,6 +203,35 @@ fun FamilyGreetingScreen(
         ) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
             Text("  Спросить Gemini")
+        }
+    }
+}
+
+
+/** Speak the SOS phrase with the best available Russian voice on this device. */
+fun speakFamilySosAlert(context: Context) {
+    lateinit var speech: TextToSpeech
+    speech = TextToSpeech(context.applicationContext) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+            val languageResult = speech.setLanguage(Locale("ru", "RU"))
+            val femaleVoice = speech.voices?.firstOrNull {
+                it.locale.language == "ru" && it.name.contains("female", ignoreCase = true)
+            }
+            if (femaleVoice != null) speech.voice = femaleVoice
+            if (languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) = speech.shutdown()
+                    override fun onError(utteranceId: String?) = speech.shutdown()
+                })
+                speech.speak("Внимание! Внимание!", TextToSpeech.QUEUE_FLUSH, null, "family-sos-warning")
+            } else {
+                speech.shutdown()
+            }
+        } else {
+            speech.shutdown()
         }
     }
 }
