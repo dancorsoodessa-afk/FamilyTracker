@@ -1166,24 +1166,52 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         Text(tr("Карта близких"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
-        Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
-            MapLibreMap(
-                Modifier.fillMaxSize(),
-                familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
-                safeZones,
-                routeCoordinates = routeCoordinates,
-                flightFrom = flightFrom,
-                flightTo = flightTo,
-                flightProgress = doveProgress.value,
-                onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList(); messageDraft = "" },
-                onMapTap = { point ->
-                    if (selectingZonePoint) {
-                        selectedZonePoint = point
-                        showZoneDialog = true
-                        mapStatus = null
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp)) {
+                MapLibreMap(
+                    Modifier.fillMaxSize(),
+                    familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                    safeZones,
+                    routeCoordinates = routeCoordinates,
+                    flightFrom = flightFrom,
+                    flightTo = flightTo,
+                    flightProgress = doveProgress.value,
+                    onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList(); messageDraft = "" },
+                    onMapTap = { point ->
+                        if (selectingZonePoint) {
+                            selectedZonePoint = point
+                            showZoneDialog = true
+                            mapStatus = null
+                        }
+                    }
+                )
+            }
+            if (greetingPanelVisible && greetingMessage.isNotBlank()) {
+                Card(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(0.96f).padding(top = 10.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(greetingTitle.ifBlank { tr("Приветствие семьи") }, modifier = Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+                            IconButton(onClick = {
+                                speakFamilyText(context, listOf(greetingMessage, greetingPoem).filter { it.isNotBlank() }.joinToString(". "), greetingLanguage)
+                            }) { Icon(Icons.Default.VolumeUp, contentDescription = tr("Прослушать приветствие")) }
+                            IconButton(onClick = { greetingPanelVisible = false }) {
+                                Icon(Icons.Default.Close, contentDescription = tr("Закрыть приветствие"))
+                            }
+                        }
+                        Text(greetingMessage, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        if (greetingPoem.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(tr("Ежедневное рубаи Омара Хайяма"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("«$greetingPoem»", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        }
                     }
                 }
-            )
+            }
         }
         Button(
             enabled = !offlineMapBusy,
