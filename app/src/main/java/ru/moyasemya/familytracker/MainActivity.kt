@@ -60,13 +60,6 @@ import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.expressions.Expression
 
-private val Cream = Color(0xFFF7F5EF)
-private val Forest = Color(0xFF315E50)
-private val Mint = Color(0xFFE2EEE7)
-private val Ink = Color(0xFF26352F)
-private val Muted = Color(0xFF7D8982)
-private val Coral = Color(0xFFD98270)
-
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
 private data class ChatLine(val senderName: String, val body: String)
 
@@ -74,7 +67,7 @@ class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
-    private var darkTheme by mutableStateOf(false)
+    private var darkTheme by mutableStateOf(true)
     private var pendingLocationServiceEnable = false
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
@@ -146,7 +139,7 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         captureInviteIntent(intent)
-        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", false)
+        darkTheme = getSharedPreferences("family_preferences", MODE_PRIVATE).getBoolean("dark_theme", true)
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -154,34 +147,7 @@ class MainActivity : ComponentActivity() {
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         setContent {
-            MaterialTheme(
-                colorScheme = if (darkTheme) darkColorScheme(
-                    primary = Color(0xFF9CCDB8),
-                    onPrimary = Color(0xFF17372D),
-                    background = Color(0xFF101714),
-                    surface = Color(0xFF19231E),
-                    onBackground = Color(0xFFE2EEE7),
-                    onSurface = Color(0xFFE2EEE7),
-                    secondary = Color(0xFFFFB59F),
-                    surfaceVariant = Color(0xFF293A32),
-                    onSurfaceVariant = Color(0xFFB4C7BC)
-                ) else lightColorScheme(
-                    primary = Forest,
-                    onPrimary = Color.White,
-                    background = Cream,
-                    surface = Color.White,
-                    onBackground = Ink,
-                    onSurface = Ink,
-                    secondary = Coral,
-                    surfaceVariant = Mint,
-                    onSurfaceVariant = Muted
-                ),
-                shapes = Shapes(
-                    small = RoundedCornerShape(12.dp),
-                    medium = RoundedCornerShape(18.dp),
-                    large = RoundedCornerShape(26.dp)
-                )
-            ) {
+            FamilyTrackerTheme(darkTheme) {
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
                 ) {
