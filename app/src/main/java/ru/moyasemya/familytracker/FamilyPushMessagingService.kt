@@ -9,6 +9,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class FamilyPushMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -25,6 +29,12 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannels(manager)
         val isSos = type == "sos"
+        val messageId = data["message_id"]
+        if (!isSos && !messageId.isNullOrBlank()) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { FamilyBackend(applicationContext).markMessageDelivered(messageId) }
+            }
+        }
         val title = data["title"]?.take(100) ?: if (isSos) "Сигнал SOS" else "Новое сообщение"
         val body = data["body"]?.take(350) ?: "Откройте приложение «Моя семья»"
 
