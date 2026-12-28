@@ -66,6 +66,6 @@ class FamilyRouteGeometryTest {
             output.append(((0x20L or (value and 0x1fL)) + 63L).toInt().toChar())
             value = value shr 5
         }
-        output.append((value + 63).toChar())
+        output.append((value + 63L).toInt().toChar())
     }
 }

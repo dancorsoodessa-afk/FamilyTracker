@@ -732,8 +732,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var selectedMember by remember { mutableStateOf<LocationPin?>(null) }
     var routeResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
@@ -1383,29 +1381,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
                 if (routeBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-        }
-        Button(
-            enabled = !offlineMapBusy,
-            onClick = {
-                scope.launch {
-                    offlineMapBusy = true
-                    offlineMapStatus = "Подготовка карты Одессы…"
-                    runCatching {
-                        OfflineMapManager.downloadOdesa(context) { progress ->
-                            scope.launch { offlineMapStatus = progress }
-                        }
-                    }.onSuccess {
-                        offlineMapStatus = "Карта Одессы сохранена на этом телефоне."
-                    }.onFailure {
-                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
-                    }
-                    offlineMapBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(tr(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима")) }
-        if (offlineMapStatus != null) {
-            Text(tr(offlineMapStatus!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(
             onClick = {
