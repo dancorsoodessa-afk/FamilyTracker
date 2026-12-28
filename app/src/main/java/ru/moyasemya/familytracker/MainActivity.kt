@@ -448,47 +448,64 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 
 @Composable
 private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
-    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
+    var legacyUsername by remember { mutableStateOf("") }
     var isRegistration by remember { mutableStateOf(false) }
+    var isMigration by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val validEmail = email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"))
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(if (isRegistration) "Создайте общий логин и пароль для семьи" else "Введите общий логин", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            when { isMigration -> "Перенесите прежнюю семейную учётную запись на личную почту семьи"; isRegistration -> "Создайте почту и пароль для своей семьи"; else -> "Войдите в семейное пространство по почте" },
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(24.dp))
-        if (isRegistration) {
-            OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") },
+        if (isMigration) {
+            OutlinedTextField(legacyUsername, { legacyUsername = it.trim().lowercase() }, label = { Text("Прежний логин семьи") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text("Ваше имя на этом телефоне") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+        } else if (isRegistration) {
+            OutlinedTextField(displayName, { displayName = it.take(80) }, label = { Text("Ваше имя") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Общий логин") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(password, { password = it }, label = { Text("Пароль") },
+        OutlinedTextField(email, { email = it.trimStart() }, label = { Text("Почта семьи") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        OutlinedTextField(password, { password = it }, label = { Text("Пароль семьи") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             visualTransformation = PasswordVisualTransformation())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
-        Button(enabled = !busy && username.length >= 3 && password.length >= 8 &&
-            (!isRegistration || displayName.trim().isNotEmpty()),
+        Button(enabled = !busy && validEmail && password.length >= 8 &&
+            (!isRegistration && !isMigration || InputValidation.isDisplayNameValid(displayName)) &&
+            (!isMigration || legacyUsername.matches(Regex("[a-z0-9._-]{3,32}"))),
             onClick = {
                 scope.launch {
                     busy = true
                     error = null
                     try {
-                        backend.authenticate(username, password, isRegistration, displayName.trim())
+                        if (isMigration) backend.migrateExistingFamily(legacyUsername, password, email, displayName.trim())
+                        else backend.authenticate(email, password, isRegistration, displayName.trim())
                         if (backend.hasSession()) onSuccess() else error = "Сервер не выдал сеанс входа."
                     } catch (e: Exception) {
                         error = e.message ?: "Не удалось выполнить вход"
                     } finally { busy = false }
                 }
             }, modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Подождите…" else if (isRegistration) "Создать учётную запись" else "Войти") }
-        TextButton(onClick = { isRegistration = !isRegistration; error = null }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (isRegistration) "У меня уже есть учётная запись" else "Создать учётную запись")
+        ) { Text(if (busy) "Подождите…" else if (isMigration) "Перенести семью" else if (isRegistration) "Создать семью" else "Войти") }
+        TextButton(onClick = { isRegistration = !isRegistration; isMigration = false; error = null }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isRegistration) "У меня уже есть семейная учётная запись" else "Создать новую семью")
         }
-        Text("Все участники одной семьи входят с одинаковыми логином и паролем. На каждом телефоне указывается своё имя.",
+        TextButton(onClick = { isMigration = !isMigration; isRegistration = false; error = null }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (isMigration) "Вернуться ко входу" else "Перенести прежнюю семью на почту")
+        }
+        Text("У каждой семьи своя почта и пароль. Все участники одной семьи используют эти данные, а на каждом телефоне указывают собственное имя. Подтверждение почты не требуется.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
