@@ -37,6 +37,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Enable KVM
         run: |
