@@ -73,30 +73,6 @@ private data class ChatLine(
     val translatedBody: String? = null
 )
 
-private fun languageCodeFromLabel(label: String): String = when (label) {
-    "Русский (основной)" -> "ru"
-    "English" -> "en"
-    "Українська" -> "uk"
-    "Беларуская" -> "be"
-    "Қазақша" -> "kk"
-    "Oʻzbekcha" -> "uz"
-    "Deutsch" -> "de"
-    "Français" -> "fr"
-    "Español" -> "es"
-    "Italiano" -> "it"
-    "Português" -> "pt"
-    "Polski" -> "pl"
-    "Türkçe" -> "tr"
-    "العربية" -> "ar"
-    "हिन्दी" -> "hi"
-    "中文" -> "zh"
-    "日本語" -> "ja"
-    "한국어" -> "ko"
-    "Tiếng Việt" -> "vi"
-    "Indonesia" -> "id"
-    else -> "ru"
-}
-
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
@@ -1184,7 +1160,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     val pendingTranslations = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val targetLanguage = languageCodeFromLabel(
+    val targetLanguage = FamilyLanguage.codeFor(
         context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
             .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
     )
