@@ -1360,7 +1360,13 @@ private fun MapLibreMap(
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var is3D by remember {
+        mutableStateOf(
+            context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                .getBoolean("map_3d_default", false)
+        )
+    }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
