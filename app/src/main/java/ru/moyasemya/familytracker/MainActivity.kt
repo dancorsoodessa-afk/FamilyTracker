@@ -656,11 +656,15 @@ private fun FamilyHome(
             2 -> ChatScreen(
                 Modifier.padding(padding), backend, familyId, activeConversationId,
                 { activeConversationId = it }, error, onError = { error = it },
-                onMessageSent = {
+                onMessageSent = { conversationId ->
                     scope.launch {
                         runCatching {
+                            val members = backend.loadConversationMembers(conversationId)
+                            val recipientIds = (0 until members.length()).mapNotNull { index ->
+                                members.optJSONObject(index)?.optString("profile_id")
+                                    ?.takeIf { it.isNotBlank() && it != ownProfileId }
+                            }.toSet()
                             val rows = backend.loadFamilyLocations()
-                            val ownProfileId = backend.deviceProfileId()
                             val ownRow = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == ownProfileId }
                             if (ownRow != null) {
@@ -669,12 +673,13 @@ private fun FamilyHome(
                                 if (fromLat.isFinite() && fromLon.isFinite()) {
                                     pendingDoveFlights = (0 until rows.length()).mapNotNull { index ->
                                         val row = rows.optJSONObject(index) ?: return@mapNotNull null
-                                        if (row.optString("profile_id") == ownProfileId) return@mapNotNull null
+                                        val recipientId = row.optString("profile_id")
+                                        if (recipientId !in recipientIds) return@mapNotNull null
                                         val toLat = row.optDouble("latitude", Double.NaN)
                                         val toLon = row.optDouble("longitude", Double.NaN)
                                         if (!toLat.isFinite() || !toLon.isFinite()) return@mapNotNull null
                                         DoveFlight(
-                                            "${System.currentTimeMillis()}-$index",
+                                            "${System.currentTimeMillis()}-$recipientId",
                                             fromLat, fromLon, toLat, toLon
                                         )
                                     }
@@ -1655,7 +1660,7 @@ private fun FamilyScreen(
 
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: () -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: (String) -> Unit) {
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
@@ -1666,6 +1671,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var clearing by remember { mutableStateOf(false) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     var flyingMessageIds by remember { mutableStateOf(emptySet<String>()) }
+    var observedOutgoingMessageIds by remember { mutableStateOf(emptySet<String>()) }
+    var initialMessagesLoaded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
@@ -1945,7 +1952,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 scope.launch {
                     runCatching {
                         backend.sendMessage(id, text, pendingId)
-                        onMessageSent()
+                        onMessageSent(id)
                         val rows = backend.getMessages(id)
                         messages = (0 until rows.length()).mapNotNull { index ->
                             rows.optJSONObject(index)?.let { row ->
