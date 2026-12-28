@@ -1718,7 +1718,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 ChatLine(
                     id = pending.clientMessageId,
                     senderName = ownDisplayName,
-                    body = pending.body,
+                    body = runCatching { LocalDataCipher.decrypt(pending.body) }.getOrDefault("Зашифрованное сообщение"),
                     attachmentPath = null,
                     attachmentName = null,
                     attachmentMime = null,
@@ -1895,7 +1895,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 PendingChatMessageEntity(
                                     clientMessageId = pendingId,
                                     conversationId = id,
-                                    body = text
+                                    body = LocalDataCipher.encrypt(text)
                                 )
                             )
                             pendingChatMessages = localDao.pendingChatMessages(id)
