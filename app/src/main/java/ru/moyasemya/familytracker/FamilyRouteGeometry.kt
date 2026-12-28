@@ -42,6 +42,31 @@ object FamilyRouteGeometry {
     fun decodeGeometry(shapes: List<String>): List<Pair<Double, Double>> =
         shapes.flatMap(::decodePolyline6).distinct()
 
+    fun distanceMeters(first: Pair<Double, Double>, second: Pair<Double, Double>): Double {
+        val earthRadius = 6_371_000.0
+        val lat1 = Math.toRadians(first.first)
+        val lat2 = Math.toRadians(second.first)
+        val deltaLat = Math.toRadians(second.first - first.first)
+        val deltaLon = Math.toRadians(second.second - first.second)
+        val a = kotlin.math.sin(deltaLat / 2).let { it * it } +
+            kotlin.math.cos(lat1) * kotlin.math.cos(lat2) *
+            kotlin.math.sin(deltaLon / 2).let { it * it }
+        return earthRadius * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    }
+
+    fun nearestPointIndex(path: List<Pair<Double, Double>>, location: Pair<Double, Double>): Int? =
+        path.indices.minByOrNull { index -> distanceMeters(path[index], location) }
+
+    fun remainingDistanceKm(path: List<Pair<Double, Double>>, location: Pair<Double, Double>): Double {
+        if (path.isEmpty()) return 0.0
+        val nearest = nearestPointIndex(path, location) ?: return 0.0
+        var meters = distanceMeters(location, path[nearest])
+        for (index in nearest until path.lastIndex) {
+            meters += distanceMeters(path[index], path[index + 1])
+        }
+        return meters / 1000.0
+    }
+
     fun interpolate(
         path: List<Pair<Double, Double>>,
         progress: Float
