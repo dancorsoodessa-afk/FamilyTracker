@@ -86,7 +86,7 @@ fun FamilySafetyScreen(
                     it.optString("display_name").ifBlank { "Участник" } + ": " + it.optString("message")
                 }.orEmpty()
             }.getOrDefault(latestSosMessage)
-            kotlinx.coroutines.delay(10000)
+            kotlinx.coroutines.delay(60000)
         }
     }
 
