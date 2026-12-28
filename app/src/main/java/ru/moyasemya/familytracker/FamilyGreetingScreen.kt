@@ -82,7 +82,7 @@ fun FamilyGreetingScreen(
     val languageCode = remember {
         FamilyLanguage.codeFor(preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)")
     }
-    val poemNumber = remember(languageCode) {
+    val poemNumber = remember {
         val history = preferences.getString("daily_poem_history", "").orEmpty()
             .split(',').mapNotNull { it.toIntOrNull() }.toSet()
         val cached = (1..DailyPoemHistory.CORPUS_SIZE).filter {
@@ -93,6 +93,7 @@ fun FamilyGreetingScreen(
     var localizedGreetingTitle by remember { mutableStateOf(greeting.title) }
     var localizedGreetingMessage by remember { mutableStateOf(greeting.message) }
     var poemText by remember { mutableStateOf<String?>(null) }
+    var poemSource by remember { mutableStateOf<String?>(null) }
     var poemLoading by remember { mutableStateOf(true) }
     var poemError by remember { mutableStateOf<String?>(null) }
     var poemRetry by remember { mutableIntStateOf(0) }
@@ -147,7 +148,11 @@ fun FamilyGreetingScreen(
         preferences.edit()
             .putString("daily_greeting_title_$languageCode", localizedGreetingTitle)
             .putString("daily_greeting_message_$languageCode", localizedGreetingMessage)
+            .putString("daily_greeting_title_ru", greeting.title)
+            .putString("daily_greeting_message_ru", greeting.message)
             .putString("daily_poem_text_$languageCode", poemText)
+            .putString("daily_poem_source", poemSource)
+            .putInt("daily_poem_number", poemNumber)
             .putString("daily_greeting_language", languageCode)
             .apply()
     }
@@ -159,6 +164,7 @@ fun FamilyGreetingScreen(
         val cached = preferences.getString(cacheKey, null)
         if (!cached.isNullOrBlank()) {
             poemText = cached
+            poemSource = preferences.getString("daily_poem_source", null)
             preferences.edit()
                 .putString("daily_poem_history", DailyPoemHistory.append(
                     preferences.getString("daily_poem_history", "").orEmpty()
@@ -170,11 +176,14 @@ fun FamilyGreetingScreen(
         } else {
             runCatching { backend.dailyKhayyamPoem(poemNumber, languageCode) }
                 .onSuccess { result ->
+                    poemSource = result.optString("persian_text").takeIf { it.isNotBlank() }
                     val translated = result.optString("translation").ifBlank { result.optString("russian_translation") }.trim()
                     if (translated.isNotBlank()) {
                         poemText = translated
                         preferences.edit()
                             .putString(cacheKey, translated)
+                            .putString("daily_poem_source", poemSource)
+                            .putInt("daily_poem_number", poemNumber)
                             .putString("daily_poem_history", DailyPoemHistory.append(
                                 preferences.getString("daily_poem_history", "").orEmpty()
                                     .split(',').mapNotNull { it.toIntOrNull() },
