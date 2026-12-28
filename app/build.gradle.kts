@@ -5,6 +5,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val firebaseApiKey = System.getenv("FIREBASE_API_KEY").orEmpty()
+val firebaseAppId = System.getenv("FIREBASE_APP_ID").orEmpty()
+val firebaseProjectId = System.getenv("FIREBASE_PROJECT_ID").orEmpty()
+val firebaseSenderId = System.getenv("FIREBASE_SENDER_ID").orEmpty()
+
 android {
     namespace = "ru.moyasemya.familytracker"
     compileSdk = 35
@@ -26,6 +34,10 @@ android {
         versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.5.0"
         buildConfigField("String", "APP_VERSION_NAME", "\"${versionName}\"")
         buildConfigField("int", "APP_VERSION_CODE", versionCode.toString())
+        buildConfigField("String", "FIREBASE_API_KEY", buildConfigString(firebaseApiKey))
+        buildConfigField("String", "FIREBASE_APP_ID", buildConfigString(firebaseAppId))
+        buildConfigField("String", "FIREBASE_PROJECT_ID", buildConfigString(firebaseProjectId))
+        buildConfigField("String", "FIREBASE_SENDER_ID", buildConfigString(firebaseSenderId))
     }
 
     val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
@@ -79,6 +91,9 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
