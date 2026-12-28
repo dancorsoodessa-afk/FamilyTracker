@@ -286,50 +286,49 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
             )
             RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp))
             Text("Отправить маршрут участнику", style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) {
-                    OutlinedButton(
-                        enabled = familyMembers.isNotEmpty() && !sendingRoute,
-                        onClick = { memberMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(familyMembers.firstOrNull { it.first == selectedProfileId }?.second ?: "Выберите участника")
-                    }
-                    DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }) {
-                        familyMembers.forEach { member ->
-                            DropdownMenuItem(text = { Text(member.second) }, onClick = {
-                                selectedProfileId = member.first
-                                memberMenuExpanded = false
-                            })
-                        }
-                    }
-                }
-                Button(
-                    enabled = selectedProfileId.isNotBlank() && !sendingRoute,
-                    onClick = {
-                        val recipient = familyMembers.firstOrNull { it.first == selectedProfileId } ?: return@Button
-                        sendingRoute = true
-                        scope.launch {
-                            runCatching {
-                                val conversation = backend.createDirectConversation(recipient.first)
-                                val body = buildString {
-                                    append("Маршрут для ${recipient.second}\n")
-                                    append("Откуда: ${origin.trim()}\n")
-                                    append("Куда: ${destination.trim()}\n")
-                                    append("Способ: ${mode.title}\n")
-                                    append("Расстояние: ${formatRouteDistance(route.distanceMeters)}\n")
-                                    append("Время в пути: ${formatRouteDuration(route.durationSeconds)}")
-                                }
-                                backend.sendMessage(conversation, body)
-                                onConversationOpened(conversation)
-                            }.onFailure { error = it.message ?: "Не удалось отправить маршрут" }
-                            sendingRoute = false
-                        }
-                    }
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    enabled = familyMembers.isNotEmpty() && !sendingRoute,
+                    onClick = { memberMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (sendingRoute) CircularProgressIndicator()
-                    else Text("Отправить")
+                    Text(familyMembers.firstOrNull { it.first == selectedProfileId }?.second ?: "Выберите участника")
                 }
+                DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }) {
+                    familyMembers.forEach { member ->
+                        DropdownMenuItem(text = { Text(member.second) }, onClick = {
+                            selectedProfileId = member.first
+                            memberMenuExpanded = false
+                        })
+                    }
+                }
+            }
+            Button(
+                enabled = selectedProfileId.isNotBlank() && !sendingRoute,
+                onClick = {
+                    val recipient = familyMembers.firstOrNull { it.first == selectedProfileId } ?: return@Button
+                    sendingRoute = true
+                    scope.launch {
+                        runCatching {
+                            val conversation = backend.createDirectConversation(recipient.first)
+                            val body = buildString {
+                                append("Маршрут для ${recipient.second}\n")
+                                append("Откуда: ${origin.trim()}\n")
+                                append("Куда: ${destination.trim()}\n")
+                                append("Способ: ${mode.title}\n")
+                                append("Расстояние: ${formatRouteDistance(route.distanceMeters)}\n")
+                                append("Время в пути: ${formatRouteDuration(route.durationSeconds)}")
+                            }
+                            backend.sendMessage(conversation, body)
+                            onConversationOpened(conversation)
+                        }.onFailure { error = it.message ?: "Не удалось отправить маршрут" }
+                        sendingRoute = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (sendingRoute) CircularProgressIndicator()
+                else Text("Отправить маршрут")
             }
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
