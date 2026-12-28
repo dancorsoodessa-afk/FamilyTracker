@@ -135,7 +135,7 @@ class FamilyBackend(context: Context) {
             .apply()
     }
 
-    suspend fun authenticate(email: String, password: String, register: Boolean, displayName: String) =
+    suspend fun authenticate(email: String, password: String, register: Boolean) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")) && email.length <= 254) {
                 "Введите действующий адрес электронной почты"

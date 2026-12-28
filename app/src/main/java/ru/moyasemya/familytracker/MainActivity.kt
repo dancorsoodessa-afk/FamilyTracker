@@ -488,7 +488,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
                     error = null
                     try {
                         if (isMigration) backend.migrateExistingFamily(legacyUsername, password, email, displayName.trim())
-                        else backend.authenticate(email, password, isRegistration, displayName.trim())
+                        else backend.authenticate(email, password, isRegistration)
                         if (backend.hasSession()) onSuccess() else error = "Сервер не выдал сеанс входа."
                     } catch (e: Exception) {
                         error = e.message ?: "Не удалось выполнить вход"
