@@ -525,6 +525,7 @@ private fun FamilyHome(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val signOutSafely: () -> Unit = {
+        FamilyPushManager.cancelRegistration(context)
         scope.launch {
             runCatching { backend.unregisterPushToken() }
             onSignOut()
