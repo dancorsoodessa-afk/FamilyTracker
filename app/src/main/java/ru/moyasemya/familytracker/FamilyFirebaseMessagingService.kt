@@ -50,7 +50,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
    if(!conversation.isNullOrBlank()) putExtra("push_conversation_id",conversation)
   }
   val pending=PendingIntent.getActivity(this,(conversation ?: kind).hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-  val title=data["title"] ?: message.notification?.title ?: AppLocalization.text("Моя семья")
+  val title=if (sos) AppLocalization.text(data["title"] ?: "Сигнал SOS") else data["title"] ?: message.notification?.title ?: AppLocalization.text("Моя семья")
   val body=data["body"] ?: message.notification?.body ?: AppLocalization.text("У вас новое уведомление")
   val notification=Notification.Builder(this,channel)
    .setSmallIcon(android.R.drawable.ic_dialog_info)
