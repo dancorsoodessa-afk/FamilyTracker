@@ -31,8 +31,7 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!supabaseUrl || !anonKey || !geminiKey) {
+  if (!supabaseUrl || !anonKey) {
     return json({ error: "Сервис ежедневных стихотворений ещё не настроен." }, 503);
   }
 
@@ -62,6 +61,46 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const { data: membership, error: membershipError } = await admin
+      .from("family_members")
+      .select("family_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (membershipError || !membership?.family_id) {
+      return json({ error: "Учетная запись не связана с семейной группой." }, 403);
+    }
+    const familyId = membership.family_id as string;
+    const { data: storedKey, error: storedKeyError } = await admin.rpc("get_family_gemini_key", {
+      p_family_id: familyId,
+    });
+    if (storedKeyError) {
+      console.error("Family Gemini key lookup failed", storedKeyError.message);
+      return json({ error: "Не удалось получить ключ этой семьи." }, 503);
+    }
+    let geminiKey = typeof storedKey === "string" ? storedKey : "";
+    if (!geminiKey) {
+      const legacyKey = Deno.env.get("GEMINI_API_KEY");
+      const { count: familyCount, error: familyCountError } = await admin
+        .from("families")
+        .select("id", { count: "exact", head: true });
+      if (familyCountError) {
+        console.error("Family count lookup failed", familyCountError.message);
+        return json({ error: "Не удалось определить семейную группу." }, 503);
+      }
+      if (familyCount === 1 && legacyKey) {
+        const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
+          p_family_id: familyId,
+          p_api_key: legacyKey,
+        });
+        if (seedError) {
+          console.error("Legacy Gemini key migration failed", seedError.message);
+          return json({ error: "Не удалось перенести ключ в защищённое хранилище семьи." }, 503);
+        }
+        geminiKey = legacyKey;
+      } else {
+        return json({ error: "Для этой семьи не настроен отдельный ключ Gemini." }, 409);
+      }
+    }
     const { data: cached, error: cacheError } = await admin
       .from("family_daily_poem_cache")
       .select("poem_number,persian_text,russian_translation,source_url,translations")
