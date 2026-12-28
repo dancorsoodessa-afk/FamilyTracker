@@ -129,10 +129,10 @@ internal fun DoveStatusIcon(
             // Soft offset highlight adds a little volume without changing the Stitch silhouette.
             drawPath(body, color = Color.Black.copy(alpha = if (sending) 0.12f else 0.08f))
             drawPath(backWing, fill)
+            drawPath(body, fill)
             rotate(if (sending) wingAngle else 0f, pivot = Offset(14f, 18f)) {
                 drawPath(frontWing, fill)
             }
-            drawPath(body, fill)
             drawPath(beak, if (sending) Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706))) else fill)
 
             if (sending) {
