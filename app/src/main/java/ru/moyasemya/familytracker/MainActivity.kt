@@ -1791,7 +1791,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 if (result != message.body) translated[message.id] = result
             }
             translatedMessageBodies = translated
-            showingOriginalMessageIds = emptySet()
+            showingOriginalMessageIds = showingOriginalMessageIds.intersect(translated.keys)
         }
     }
     LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
