@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
     if (!profileId || deviceKey.length < 32 || !["register", "unregister"].includes(action)) {
       return json({ error: "Некорректные данные устройства." }, 400);
     }
-    if (action === "register" && (token.length < 80 || token.length > 4096 || /\\s/.test(token))) {
+    if (action === "register" && (token.length < 80 || token.length > 4096 || [...token].some((character) => character.trim() === ""))) {
       return json({ error: "Токен уведомлений имеет неверный формат." }, 400);
     }
 
