@@ -131,6 +131,17 @@ class FamilyBackend(context: Context) {
         }
     }
 
+    suspend fun askGemini(prompt: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов" }
+        val result = request(
+            "POST",
+            "/functions/v1/family-gemini",
+            JSONObject().put("prompt", prompt.trim())
+        )
+        result.optString("answer").takeIf { it.isNotBlank() }
+            ?: error("Gemini не вернул ответ")
+    }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
