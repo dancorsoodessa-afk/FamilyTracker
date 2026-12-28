@@ -3,6 +3,7 @@ package ru.moyasemya.familytracker
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
+import android.location.Location
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,10 +49,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.PolylineOptions
+import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -181,8 +185,82 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var loading by remember { mutableStateOf(false) }
     var locationLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var navigationActive by remember { mutableStateOf(false) }
+    var currentStepIndex by remember { mutableStateOf(0) }
+    var distanceToNextStep by remember { mutableStateOf(0.0) }
+    var currentPosition by remember { mutableStateOf<LatLng?>(null) }
+    var navigationStatus by remember { mutableStateOf<String?>(null) }
+    var voiceGuidanceEnabled by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val navigationVoice = remember { FamilyGreeting(context) }
+    DisposableEffect(navigationVoice) { onDispose { navigationVoice.shutdown() } }
+
+    LaunchedEffect(navigationActive, result) {
+        val route = result ?: return@LaunchedEffect
+        if (!navigationActive) return@LaunchedEffect
+        val fused = LocationServices.getFusedLocationProviderClient(context)
+        val cumulativeDistances = DoubleArray(route.points.size)
+        for (index in 1 until route.points.size) {
+            cumulativeDistances[index] = cumulativeDistances[index - 1] +
+                routeDistanceMeters(route.points[index - 1], route.points[index])
+        }
+        val stepEnds = mutableListOf<Double>()
+        var stepDistance = 0.0
+        route.steps.forEach { step ->
+            stepDistance += step.distanceMeters
+            stepEnds += stepDistance
+        }
+        var lastAnnouncedStep = -1
+        navigationStatus = "Навигация активна"
+        while (navigationActive) {
+            val location = runCatching {
+                fused.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    CancellationTokenSource().token
+                ).await()
+            }.getOrNull()
+            if (location != null) {
+                val point = LatLng(location.latitude, location.longitude)
+                currentPosition = point
+                var nearestIndex = 0
+                var nearestDistance = Double.MAX_VALUE
+                route.points.forEachIndexed { index, routePoint ->
+                    val distance = routeDistanceMeters(point, routePoint)
+                    if (distance < nearestDistance) {
+                        nearestDistance = distance
+                        nearestIndex = index
+                    }
+                }
+                val travelled = cumulativeDistances[nearestIndex]
+                val nextStep = stepEnds.indexOfFirst { it >= travelled }
+                    .let { if (it < 0) (route.steps.lastIndex).coerceAtLeast(0) else it }
+                currentStepIndex = nextStep
+                distanceToNextStep = ((stepEnds.getOrNull(nextStep) ?: route.distanceMeters) - travelled)
+                    .coerceAtLeast(0.0)
+                if (nextStep != lastAnnouncedStep) {
+                    route.steps.getOrNull(nextStep)?.let { step ->
+                        if (voiceGuidanceEnabled) navigationVoice.speak(step.instruction, 1.0f)
+                    }
+                    lastAnnouncedStep = nextStep
+                }
+                if (nearestIndex >= route.points.lastIndex - 1 || nearestDistance < 18.0 &&
+                    routeDistanceMeters(point, route.points.last()) < 35.0
+                ) {
+                    navigationActive = false
+                    navigationStatus = "Вы прибыли в пункт назначения"
+                    if (voiceGuidanceEnabled) navigationVoice.speak("Вы прибыли в пункт назначения", 1.0f)
+                    break
+                }
+                navigationStatus = if (nearestDistance > 120.0) {
+                    "Вы отклонились от линии маршрута"
+                } else "Навигация активна"
+            } else {
+                navigationStatus = "Ожидаем GPS…"
+            }
+            delay(5000)
+        }
+    }
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
@@ -314,7 +392,55 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 "${formatRouteDistance(route.distanceMeters)} · ${formatRouteDuration(route.durationSeconds)}",
                 style = MaterialTheme.typography.titleMedium
             )
-            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp))
+            if (!navigationActive && navigationStatus == null) {
+                Button(
+                    enabled = locationGranted,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        currentStepIndex = 0
+                        distanceToNextStep = route.steps.firstOrNull()?.distanceMeters ?: 0.0
+                        currentPosition = null
+                        navigationStatus = "Подключаем GPS…"
+                        navigationActive = true
+                    }
+                ) { Text("Начать навигацию") }
+            }
+            if (navigationActive || navigationStatus != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (navigationActive) "Через ${distanceToNextStep.toInt()} м"
+                            else navigationStatus.orEmpty(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            route.steps.getOrNull(currentStepIndex)?.instruction ?: "Двигайтесь к пункту назначения",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Голосовые подсказки", modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Switch(checked = voiceGuidanceEnabled, onCheckedChange = { voiceGuidanceEnabled = it })
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                navigationActive = false
+                                navigationStatus = "Маршрут завершён"
+                                if (voiceGuidanceEnabled) navigationVoice.speak("Маршрут завершён", 1.0f)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Завершить маршрут") }
+                    }
+                }
+            }
+            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp), currentPosition)
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(route.steps) { step ->
@@ -336,7 +462,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
 }
 
 @Composable
-private fun RouteMap(points: List<LatLng>, modifier: Modifier) {
+private fun RouteMap(points: List<LatLng>, modifier: Modifier, currentPosition: LatLng?) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapView by remember { mutableStateOf<MapView?>(null) }
@@ -345,8 +471,17 @@ private fun RouteMap(points: List<LatLng>, modifier: Modifier) {
         val map = nativeMap ?: return@LaunchedEffect
         map.clear()
         map.addPolyline(PolylineOptions().addAll(points).color(AndroidColor.rgb(49, 94, 80)).width(6f))
+        map.addMarker(MarkerOptions().position(points.first()).title("Начало маршрута"))
+        map.addMarker(MarkerOptions().position(points.last()).title("Пункт назначения"))
         val middle = points[points.size / 2]
         map.cameraPosition = CameraPosition.Builder().target(middle).zoom(12.0).build()
+    }
+    LaunchedEffect(currentPosition, nativeMap) {
+        val map = nativeMap ?: return@LaunchedEffect
+        if (currentPosition != null) {
+            map.addMarker(MarkerOptions().position(currentPosition).title("Вы здесь"))
+            map.cameraPosition = CameraPosition.Builder().target(currentPosition).zoom(15.0).build()
+        }
     }
     AndroidView(
         modifier = modifier,
@@ -384,6 +519,12 @@ private fun RouteMap(points: List<LatLng>, modifier: Modifier) {
             nativeMap = null
         }
     }
+}
+
+private fun routeDistanceMeters(first: LatLng, second: LatLng): Double {
+    val results = FloatArray(1)
+    Location.distanceBetween(first.latitude, first.longitude, second.latitude, second.longitude, results)
+    return results[0].toDouble()
 }
 
 private fun formatRouteDistance(meters: Double): String =
