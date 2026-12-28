@@ -646,6 +646,7 @@ private fun FamilyHome(
                 },
                 requestBackgroundLocation = requestBackgroundLocation,
                 onSos = {
+                speakFamilySosAlert(context)
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
             1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
