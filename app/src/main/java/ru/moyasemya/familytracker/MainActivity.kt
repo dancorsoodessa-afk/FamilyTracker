@@ -1793,15 +1793,16 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var draft by remember { mutableStateOf("") }
     var flyingDoveMessageId by remember { mutableStateOf<String?>(null) }
     var refreshMessages by remember { mutableIntStateOf(0) }
-    var translations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var translationFailures by remember { mutableStateOf(setOf<String>()) }
-    val pendingTranslations = remember { mutableStateListOf<String>() }
+    var translations by remember(targetLanguage) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var translationFailures by remember(targetLanguage) { mutableStateOf(setOf<String>()) }
+    val pendingTranslations = remember(targetLanguage) { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val targetLanguage = FamilyLanguage.codeFor(
         context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
             .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
     )
+    val translationPreferences = remember { context.getSharedPreferences("family_message_translations", Context.MODE_PRIVATE) }
     val ownProfileId = backend.deviceProfileId().orEmpty()
     LaunchedEffect(familyId, initialTargetProfileId, initialConversationId) {
         if (!initialConversationId.isNullOrBlank()) {
@@ -1823,7 +1824,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var is3D by remember { mutableStateOf(false) }
-    LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
+    LaunchedEffect(conversationId, lifecycleOwner, refreshMessages, targetLanguage) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -1845,12 +1846,21 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                         }
                     }
-                    messages = loaded.map { it.copy(translatedBody = translations[it.id]) }
+                    val cachedTranslations = loaded.mapNotNull { message ->
+                        translationPreferences.getString("message_${targetLanguage}_${message.id}", null)
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { message.id to it }
+                    }.toMap()
+                    if (cachedTranslations.isNotEmpty()) {
+                        translations = translations + cachedTranslations
+                    }
+                    val availableTranslations = translations + cachedTranslations
+                    messages = loaded.map { it.copy(translatedBody = availableTranslations[it.id]) }
                     // The screen is STARTED here, so incoming messages are now visible to the user.
                     backend.markMessagesRead(id)
                     if (targetLanguage != "ru") {
                         loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
-                            it.id !in translations && it.id !in pendingTranslations &&
+                            it.id !in availableTranslations && it.id !in pendingTranslations &&
                             it.id !in translationFailures
                         }.forEach { message ->
                             pendingTranslations.add(message.id)
@@ -1858,6 +1868,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 runCatching { backend.translateMessage(message.body, targetLanguage) }
                                     .onSuccess { translated ->
                                         translations = translations + (message.id to translated)
+                                        translationPreferences.edit()
+                                            .putString("message_${targetLanguage}_${message.id}", translated)
+                                            .apply()
                                         messages = messages.map {
                                             if (it.id == message.id) it.copy(translatedBody = translated) else it
                                         }
