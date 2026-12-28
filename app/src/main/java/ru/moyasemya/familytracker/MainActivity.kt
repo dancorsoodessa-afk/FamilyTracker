@@ -793,8 +793,25 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             onDismissRequest = { selectedMember = null; routeResult = null; routeCoordinates = emptyList() },
             title = { Text(member.displayName) },
             text = {
+                val memberSafeZone = safeZones.firstOrNull { zone ->
+                    val distance = FloatArray(1)
+                    android.location.Location.distanceBetween(
+                        member.latitude, member.longitude, zone.latitude, zone.longitude, distance
+                    )
+                    distance[0] <= zone.radiusMeters
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Участник выбран на карте. Можно открыть личный чат или построить маршрут."))
+                    Text(
+                        tr("Заряд: ") + (member.battery?.let { "$it%" } ?: tr("нет данных")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        memberSafeZone?.let { tr("В безопасной зоне: ") + it.name } ?: tr("Сейчас вне сохранённых безопасных зон."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (memberSafeZone != null) FamilyTrackerTokens.SafeZone else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = routeMode == "auto", onClick = { routeMode = "auto" }, label = { Text(tr("Авто")) })
                         FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text(tr("Пешком")) })
