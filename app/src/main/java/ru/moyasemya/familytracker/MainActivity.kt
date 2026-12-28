@@ -94,6 +94,18 @@ private data class ChatLine(
 )
 
 class MainActivity : ComponentActivity() {
+    var pendingPushConversationId by mutableStateOf<String?>(null)
+        private set
+    var pendingPushType by mutableStateOf<String?>(null)
+        private set
+
+    fun consumePendingPush() {
+        pendingPushConversationId = null
+        pendingPushType = null
+        intent?.removeExtra("family_push_conversation_id")
+        intent?.removeExtra("family_push_type")
+    }
+
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
@@ -114,6 +126,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingPushConversationId = intent.getStringExtra("family_push_conversation_id")
+        pendingPushType = intent.getStringExtra("family_push_type")
         openUpdateDownloadIfRequested(intent)
         if (captureInviteIntent(intent)) recreate()
     }
@@ -161,6 +175,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingPushConversationId = intent.getStringExtra("family_push_conversation_id")
+        pendingPushType = intent.getStringExtra("family_push_type")
         openUpdateDownloadIfRequested(intent)
         FamilyAppUpdateWorker.schedule(this)
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
