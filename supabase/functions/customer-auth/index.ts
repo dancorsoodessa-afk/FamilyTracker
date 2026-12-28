@@ -54,19 +54,17 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = body?.action;
-    const username = String(body?.username ?? "").trim().toLowerCase();
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    const legacyUsername = String(body?.legacy_username ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
     const displayName = String(body?.display_name ?? "").trim();
 
-    // Пользовательский вход — только общий логин и пароль семьи.
-    // Внутренний адрес нужен исключительно как идентификатор Supabase Auth.
-    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-      return reply({ error: "Логин должен содержать 3–32 символа: латинские буквы, цифры, точку, дефис или подчёркивание" }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+      return reply({ error: "Введите действующий адрес электронной почты" }, 400);
     }
     if (password.length < 8 || password.length > 128) {
       return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
     }
-    const authIdentity = `user_${username}@accounts.familytracker.invalid`;
 
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -78,11 +76,11 @@ Deno.serve(async (req: Request) => {
       }
       const { data: existing, error: lookupError } = await admin
         .from("customer_usernames")
-        .select("username")
-        .eq("username", username)
+        .select("auth_user_id")
+        .eq("email", email)
         .maybeSingle();
-      if (lookupError) return reply({ error: "Не удалось проверить логин. Повторите попытку." }, 503);
-      if (existing) return reply({ error: "Этот логин уже занят" }, 409);
+      if (lookupError) return reply({ error: "Не удалось проверить адрес. Повторите попытку." }, 503);
+      if (existing) return reply({ error: "Эта почта уже привязана к семье" }, 409);
 
       let passwordIsPwned: boolean;
       try {
@@ -95,7 +93,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email: authIdentity,
+        email,
         password,
         email_confirm: true,
         user_metadata: { display_name: displayName },
@@ -104,29 +102,65 @@ Deno.serve(async (req: Request) => {
         return reply({ error: createError?.message ?? "Не удалось создать учётную запись" }, 400);
       }
 
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
+      const accountKey = "e_" + Array.from(new Uint8Array(digest)).slice(0, 15)
+        .map((byte) => byte.toString(16).padStart(2, "0")).join("");
       const { error: mapError } = await admin.from("customer_usernames")
-        .insert({ username, auth_user_id: created.user.id });
+        .insert({ username: accountKey, email, auth_user_id: created.user.id });
       if (mapError) {
         await admin.auth.admin.deleteUser(created.user.id);
-        return reply({ error: mapError.code === "23505" ? "Этот логин уже занят" : "Не удалось сохранить логин" }, 409);
+        return reply({ error: mapError.code === "23505" ? "Эта почта уже используется" : "Не удалось сохранить семейную учётную запись" }, 409);
       }
     } else if (action === "login") {
       const { data: account, error: lookupError } = await admin
         .from("customer_usernames")
         .select("auth_user_id")
-        .eq("username", username)
+        .eq("email", email)
         .maybeSingle();
-      if (lookupError) return reply({ error: "Не удалось проверить логин. Повторите попытку." }, 503);
-      if (!account) return reply({ error: "Неверный логин или пароль" }, 401);
+      if (lookupError) return reply({ error: "Не удалось проверить адрес. Повторите попытку." }, 503);
+      if (!account) return reply({ error: "Неверная почта или пароль" }, 401);
+    } else if (action === "migrate") {
+      if (!/^[a-z0-9._-]{3,32}$/.test(legacyUsername)) {
+        return reply({ error: "Введите прежний логин семьи" }, 400);
+      }
+      if (displayName.length < 1 || displayName.length > 80) {
+        return reply({ error: "Введите имя для этого устройства" }, 400);
+      }
+      const { data: account, error: lookupError } = await admin
+        .from("customer_usernames")
+        .select("auth_user_id, email")
+        .eq("username", legacyUsername)
+        .maybeSingle();
+      if (lookupError) return reply({ error: "Не удалось найти прежнюю семью" }, 503);
+      if (!account) return reply({ error: "Прежняя семья не найдена" }, 404);
+      if (account.email && account.email !== email) {
+        return reply({ error: "Для этой семьи уже задан другой адрес" }, 409);
+      }
+      const oldIdentity = `user_${legacyUsername}@accounts.familytracker.invalid`;
+      const { error: oldSignError } = await admin.auth.signInWithPassword({
+        email: oldIdentity,
+        password,
+      });
+      if (oldSignError) return reply({ error: "Прежний логин или пароль указан неверно" }, 401);
+      const { error: updateError } = await admin.auth.admin.updateUserById(account.auth_user_id, {
+        email,
+        email_confirm: true,
+        user_metadata: { display_name: displayName },
+      });
+      if (updateError) return reply({ error: updateError.message }, 409);
+      const { error: mapError } = await admin.from("customer_usernames")
+        .update({ email })
+        .eq("username", legacyUsername);
+      if (mapError) return reply({ error: "Почта обновлена, но запись семьи не обновилась. Обратитесь в поддержку." }, 503);
     } else {
       return reply({ error: "Неизвестное действие" }, 400);
     }
 
-    const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email: authIdentity, password });
+    const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email, password });
     if (signError || !signed.session || !signed.user) {
       return reply({ error: action === "register"
-        ? "Учётная запись создана, но вход не выполнен. Попробуйте войти."
-        : "Неверный логин или пароль" }, 401);
+        ? "Семейная учётная запись создана, но вход не выполнен. Попробуйте войти."
+        : "Неверная почта или пароль" }, 401);
     }
 
     return reply({
