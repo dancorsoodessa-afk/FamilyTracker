@@ -65,6 +65,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.annotations.PolylineOptions
@@ -2015,6 +2016,7 @@ private fun MapLibreMap(
     flightFrom: LatLng? = null,
     flightTo: LatLng? = null,
     flightProgress: Float = 0f,
+    cameraTarget: LatLng? = null,
     onMemberSelected: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
@@ -2078,6 +2080,12 @@ private fun MapLibreMap(
                 flightProgress
             )
             doveScreenPoint = point?.let { map.projection.toScreenLocation(LatLng(it.first, it.second)) }
+        }
+    }
+    LaunchedEffect(cameraTarget, nativeMap.value) {
+        val map = nativeMap.value
+        if (map != null && cameraTarget != null) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(cameraTarget, 15.5))
         }
     }
     LaunchedEffect(is3D, nativeMap.value) {
