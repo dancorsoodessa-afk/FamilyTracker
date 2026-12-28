@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.launch
+
+private fun nextDailyPoemNumber(preferences: android.content.SharedPreferences): Int {
+    val history = preferences.getString("daily_poem_history", "")
+        .orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
+    val cachedUnused = (1..178).firstOrNull { it !in history &&
+        !preferences.getString("daily_poem_cache_$it", null).isNullOrBlank()
+    }
+    return cachedUnused ?: (1..178).firstOrNull { it !in history } ?: 1
+}
+
+private fun updatedPoemHistory(
+    preferences: android.content.SharedPreferences,
+    poemNumber: Int
+): String {
+    val history = preferences.getString("daily_poem_history", "")
+        .orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+        .filter { it in 1..178 }
+    return (history + poemNumber).distinct().joinToString(",")
+}
 
 private data class DailyGreeting(val title: String, val message: String)
 
@@ -67,15 +88,23 @@ private fun currentFamilyGreeting(): DailyGreeting {
  */
 @Composable
 fun FamilyGreetingScreen(
+    backend: FamilyBackend,
     onContinue: () -> Unit,
     onAskGemini: () -> Unit
 ) {
     val context = LocalContext.current
     val greeting = remember { currentFamilyGreeting() }
-    val autoVoiceEnabled = remember {
+    val preferences = remember {
         context.getSharedPreferences("family_preferences", android.content.Context.MODE_PRIVATE)
-            .getBoolean("family_greeting_voice", true)
     }
+    val autoVoiceEnabled = remember {
+        preferences.getBoolean("family_greeting_voice", true)
+    }
+    val poemNumber = remember { nextDailyPoemNumber(preferences) }
+    var poemText by remember { mutableStateOf<String?>(null) }
+    var poemLoading by remember { mutableStateOf(true) }
+    var poemError by remember { mutableStateOf<String?>(null) }
+    var hasSpokenDaily by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf<TextToSpeech?>(null) }
     var ready by remember { mutableStateOf(false) }
     var voiceLabel by remember { mutableStateOf("Русский голос устройства") }
@@ -109,8 +138,41 @@ fun FamilyGreetingScreen(
         }
     }
 
-    LaunchedEffect(ready, greeting.message) {
-        if (ready && autoVoiceEnabled) engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
+    LaunchedEffect(poemNumber) {
+        poemLoading = true
+        poemError = null
+        val cacheKey = "daily_poem_cache_$poemNumber"
+        val cached = preferences.getString(cacheKey, null)
+        if (!cached.isNullOrBlank()) {
+            poemText = cached
+            poemLoading = false
+        } else {
+            runCatching { backend.dailyKhayyamPoem(poemNumber) }
+                .onSuccess { result ->
+                    val translated = result.optString("russian_translation").trim()
+                    if (translated.isNotBlank()) {
+                        poemText = translated
+                        preferences.edit()
+                            .putString(cacheKey, translated)
+                            .putString("daily_poem_history", updatedPoemHistory(preferences, poemNumber))
+                            .apply()
+                    } else {
+                        poemError = "Не удалось получить текст стихотворения."
+                    }
+                }
+                .onFailure { failure ->
+                    poemError = failure.message ?: "Не удалось загрузить рубаи."
+                }
+            poemLoading = false
+        }
+    }
+
+    LaunchedEffect(ready, poemText) {
+        if (ready && autoVoiceEnabled && !hasSpokenDaily && !poemText.isNullOrBlank()) {
+            hasSpokenDaily = true
+            engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
+            engine?.speak(poemText, TextToSpeech.QUEUE_ADD, null, "family-daily-khayyam")
+        }
     }
 
     Column(
@@ -167,6 +229,33 @@ fun FamilyGreetingScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Ежедневное рубаи Омара Хайяма",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                when {
+                    poemLoading -> Text("Загружаем новое стихотворение…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
+                    poemText != null -> Text(poemText!!,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center)
+                    else -> Text(poemError ?: "Стихотворение появится после подключения к интернету.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Источник: персидская подборка Форуги и Гани. Русский текст — перевод для приложения.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "Пусть каждый из вас будет в безопасности. Хорошего дня!",
@@ -177,7 +266,10 @@ fun FamilyGreetingScreen(
                 Spacer(Modifier.height(18.dp))
                 OutlinedButton(
                     onClick = {
-                        if (ready) engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-greeting-repeat")
+                        if (ready) {
+                            engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-greeting-repeat")
+                            poemText?.let { engine?.speak(it, TextToSpeech.QUEUE_ADD, null, "family-poem-repeat") }
+                        }
                     },
                     enabled = ready
                 ) {
