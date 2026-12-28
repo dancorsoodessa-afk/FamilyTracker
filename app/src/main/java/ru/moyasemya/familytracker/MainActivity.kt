@@ -750,7 +750,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val greetingLanguage = FamilyLanguage.codeFor(
         greetingPreferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
     )
-    var greetingPanelVisible by remember { mutableStateOf(true) }
+    val greetingDay = java.time.LocalDate.now().toString()
+    val greetingPanelPreferenceKey = "daily_greeting_panel_visible_${greetingDay}_${greetingLanguage}"
+    var greetingPanelVisible by remember(greetingDay, greetingLanguage) {
+        mutableStateOf(greetingPreferences.getBoolean(greetingPanelPreferenceKey, true))
+    }
     var greetingTitle by remember {
         mutableStateOf(greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty())
     }
@@ -1327,7 +1331,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             IconButton(onClick = {
                                 speakFamilyText(context, listOf(greetingMessage, greetingPoem).filter { it.isNotBlank() }.joinToString(". "), greetingLanguage)
                             }) { Icon(Icons.Default.VolumeUp, contentDescription = tr("Прослушать приветствие")) }
-                            IconButton(onClick = { greetingPanelVisible = false }) {
+                            IconButton(onClick = { greetingPanelVisible = false; greetingPreferences.edit().putBoolean(greetingPanelPreferenceKey, false).apply() }) {
                                 Icon(Icons.Default.Close, contentDescription = tr("Закрыть приветствие"))
                             }
                         }
