@@ -90,6 +90,8 @@ fun FamilyGreetingScreen(
         }.toSet()
         DailyPoemHistory.next(history, cached)
     }
+    var localizedGreetingTitle by remember { mutableStateOf(greeting.title) }
+    var localizedGreetingMessage by remember { mutableStateOf(greeting.message) }
     var poemText by remember { mutableStateOf<String?>(null) }
     var poemLoading by remember { mutableStateOf(true) }
     var poemError by remember { mutableStateOf<String?>(null) }
@@ -116,9 +118,9 @@ fun FamilyGreetingScreen(
                     }
                     if (femaleVoice != null) {
                         tts.voice = femaleVoice
-                        voiceLabel = "Женский голос · Русский"
+                        voiceLabel = "Женский голос · " + Locale.forLanguageTag(languageCode).displayLanguage
                     } else {
-                        voiceLabel = "Русский голос устройства"
+                        voiceLabel = Locale.forLanguageTag(languageCode).displayLanguage + " · голос устройства"
                     }
                     ready = result != TextToSpeech.LANG_MISSING_DATA &&
                         result != TextToSpeech.LANG_NOT_SUPPORTED
@@ -132,6 +134,22 @@ fun FamilyGreetingScreen(
             engine = null
             ready = false
         }
+    }
+
+    LaunchedEffect(languageCode, greeting) {
+        runCatching { FamilyLocalizer.translate(context, greeting.title, languageCode) }
+            .onSuccess { localizedGreetingTitle = it }
+        runCatching { FamilyLocalizer.translate(context, greeting.message, languageCode) }
+            .onSuccess { localizedGreetingMessage = it }
+    }
+
+    LaunchedEffect(localizedGreetingTitle, localizedGreetingMessage, poemText, languageCode) {
+        preferences.edit()
+            .putString("daily_greeting_title_$languageCode", localizedGreetingTitle)
+            .putString("daily_greeting_message_$languageCode", localizedGreetingMessage)
+            .putString("daily_poem_text_$languageCode", poemText)
+            .putString("daily_greeting_language", languageCode)
+            .apply()
     }
 
     LaunchedEffect(poemNumber, poemRetry, languageCode) {
@@ -178,7 +196,7 @@ fun FamilyGreetingScreen(
         if (ready && autoVoiceEnabled) {
             if (!hasSpokenGreeting) {
                 hasSpokenGreeting = true
-                engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
+                engine?.speak(localizedGreetingMessage, TextToSpeech.QUEUE_FLUSH, null, "family-daily-greeting")
             }
             if (!hasSpokenPoem && !poemText.isNullOrBlank()) {
                 hasSpokenPoem = true
@@ -230,13 +248,13 @@ fun FamilyGreetingScreen(
                 )
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    greeting.title,
+                    localizedGreetingTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    greeting.message,
+                    localizedGreetingMessage,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -282,7 +300,7 @@ fun FamilyGreetingScreen(
                 OutlinedButton(
                     onClick = {
                         if (ready) {
-                            engine?.speak(greeting.message, TextToSpeech.QUEUE_FLUSH, null, "family-greeting-repeat")
+                            engine?.speak(localizedGreetingMessage, TextToSpeech.QUEUE_FLUSH, null, "family-greeting-repeat")
                             poemText?.let { engine?.speak(it, TextToSpeech.QUEUE_ADD, null, "family-poem-repeat") }
                         }
                     },
