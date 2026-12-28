@@ -1,0 +1,93 @@
+package ru.moyasemya.familytracker
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Visual foundation ported from the Google Stitch FamilyTracker design system.
+ * Keep this file presentation-only: backend, location, chat and SOS behavior
+ * remain in their existing feature code.
+ */
+private val FamilyLightColors = lightColorScheme(
+    primary = Color(0xFF005C55),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF0F766E),
+    onPrimaryContainer = Color(0xFFA3FAEF),
+    secondary = Color(0xFF006B5F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFF62FAE3),
+    onSecondaryContainer = Color(0xFF004D44),
+    tertiary = Color(0xFF005683),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF006FA8),
+    onTertiaryContainer = Color(0xFFDBECFF),
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD5),
+    onErrorContainer = Color(0xFF930009),
+    background = Color(0xFFF3FAFD),
+    onBackground = Color(0xFF161D1F),
+    surface = Color(0xFFF3FAFD),
+    onSurface = Color(0xFF161D1F),
+    surfaceVariant = Color(0xFFD9E5E2),
+    onSurfaceVariant = Color(0xFF3E4947),
+    outline = Color(0xFF6E7977),
+    outlineVariant = Color(0xFFBDC9C6),
+    inverseSurface = Color(0xFF2A3234),
+    inverseOnSurface = Color(0xFFEBF2F4),
+    inversePrimary = Color(0xFF80D5CB)
+)
+
+private val FamilyDarkColors = darkColorScheme(
+    primary = Color(0xFF80D5CB),
+    onPrimary = Color(0xFF003733),
+    primaryContainer = Color(0xFF0F766E),
+    onPrimaryContainer = Color(0xFFA3FAEF),
+    secondary = Color(0xFF44E2CD),
+    onSecondary = Color(0xFF003731),
+    secondaryContainer = Color(0xFF03C6B2),
+    onSecondaryContainer = Color(0xFF004D44),
+    tertiary = Color(0xFF93CCFF),
+    onTertiary = Color(0xFF003351),
+    tertiaryContainer = Color(0xFF006FA8),
+    onTertiaryContainer = Color(0xFFDBECFF),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690004),
+    errorContainer = Color(0xFF930009),
+    onErrorContainer = Color(0xFFFFDAD5),
+    background = Color(0xFF0D1416),
+    onBackground = Color(0xFFDDE4E6),
+    surface = Color(0xFF0D1416),
+    onSurface = Color(0xFFDDE4E6),
+    surfaceVariant = Color(0xFF3E4947),
+    onSurfaceVariant = Color(0xFFBDC9C6),
+    outline = Color(0xFF889391),
+    outlineVariant = Color(0xFF3E4947),
+    inverseSurface = Color(0xFFDDE4E6),
+    inverseOnSurface = Color(0xFF2A3234),
+    inversePrimary = Color(0xFF006A63)
+)
+
+@Composable
+fun FamilyTrackerTheme(
+    darkTheme: Boolean,
+    content: @Composable () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = if (darkTheme) FamilyDarkColors else FamilyLightColors,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(6.dp),
+            small = RoundedCornerShape(10.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(24.dp)
+        ),
+        content = content
+    )
+}
