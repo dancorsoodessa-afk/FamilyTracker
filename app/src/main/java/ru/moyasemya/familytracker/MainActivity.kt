@@ -2073,7 +2073,12 @@ private fun MoreScreen(
                     enabled = !geminiKeyBusy
                 )
                 Text(
-                    "Ключ хранится зашифрованным в Supabase Vault отдельно для этой семьи. Он не сохраняется в телефоне и не передаётся другим семьям.",
+                    tr("Ключ хранится зашифрованным в Supabase Vault отдельно для этой семьи. Он не сохраняется в телефоне и не передаётся другим семьям."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    tr("Перевод интерфейса: Google ML Kit на устройстве; казахский и узбекский переводятся через защищённый Gemini."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
