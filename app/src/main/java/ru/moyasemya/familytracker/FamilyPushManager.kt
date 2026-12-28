@@ -4,7 +4,13 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.tasks.await
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 object FamilyPushManager {
     @Synchronized
@@ -27,13 +33,20 @@ object FamilyPushManager {
         return FirebaseApp.getApps(context).isNotEmpty()
     }
 
-    suspend fun registerCurrentToken(context: Context, backend: FamilyBackend): Boolean {
+    fun scheduleRegistration(context: Context): Boolean {
         if (!initialize(context)) return false
-        val messaging = FirebaseMessaging.getInstance()
-        messaging.isAutoInitEnabled = true
-        val token = messaging.token.await()
-        if (token.isBlank()) return false
-        backend.registerPushToken(token)
+        val request = OneTimeWorkRequestBuilder<FamilyPushRegistrationWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "family-push-token-registration",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
         return true
-    }
-}
+    }}
