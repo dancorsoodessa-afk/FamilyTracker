@@ -874,39 +874,43 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         singleLine = true, enabled = chatMembers.isNotEmpty() && !sendingMapMessage)
                     Spacer(Modifier.width(4.dp))
                     Button(enabled = InputValidation.isMessageValid(mapChatDraft) &&
-                        selectedRecipientId.isNotBlank() && ownLocation != null && !sendingMapMessage,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        selectedRecipientId.isNotBlank() && !sendingMapMessage,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
                         onClick = {
                             val text = mapChatDraft.trim()
                             val recipient = chatMembers.firstOrNull { it.first == selectedRecipientId } ?: return@Button
-                            val origin = ownLocation ?: return@Button
+                            val origin = ownLocation
                             val target = familyLocations.firstOrNull { it.profileId == recipient.first }
-                            if (target == null) mapStatus = "У участника пока нет доступной геопозиции."
-                            else {
-                                mapChatDraft = ""
-                                sendingMapMessage = true
-                                scope.launch {
-                                    runCatching {
-                                        val conversation = backend.createDirectConversation(recipient.first)
-                                        val sent = backend.sendMessage(conversation, text)
-                                        val messageId = sent.optString("value")
-                                        check(messageId.isNotBlank()) { "Сервер не подтвердил отправку сообщения" }
+                            mapChatDraft = ""
+                            sendingMapMessage = true
+                            scope.launch {
+                                runCatching {
+                                    val conversation = backend.createDirectConversation(recipient.first)
+                                    val sent = backend.sendMessage(conversation, text)
+                                    val messageId = sent.optString("value")
+                                    check(messageId.isNotBlank()) { "Сервер не подтвердил отправку сообщения" }
+                                    if (origin != null && target != null) {
                                         visualFlight = MapMessageFlight(java.util.UUID.randomUUID().toString(), messageId,
                                             conversation, LatLng(origin.latitude, origin.longitude),
                                             LatLng(target.latitude, target.longitude), recipient.second)
-                                    }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
-                                    sendingMapMessage = false
-                                }
+                                        mapStatus = null
+                                    } else {
+                                        mapStatus = "Сообщение отправлено. Полёт голубя появится, когда будут доступны координаты обоих телефонов."
+                                    }
+                                }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
+                                sendingMapMessage = false
                             }
                         }) {
                         if (sendingMapMessage) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.Send, contentDescription = "Отправить")
+                        else {
+                            Icon(Icons.Default.Send, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Отправить", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
-                if (chatMembers.isEmpty() && familyId != null) Text("В семье пока нет других участников.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
