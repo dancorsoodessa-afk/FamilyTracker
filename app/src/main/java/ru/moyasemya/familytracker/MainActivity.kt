@@ -1163,6 +1163,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
     var flyingDoveMessageId by remember { mutableStateOf<String?>(null) }
+    var refreshMessages by remember { mutableIntStateOf(0) }
     var translations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var translationFailures by remember { mutableStateOf(setOf<String>()) }
     val pendingTranslations = remember { mutableStateListOf<String>() }
@@ -1178,7 +1179,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var is3D by remember { mutableStateOf(false) }
-    LaunchedEffect(conversationId, lifecycleOwner) {
+    LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -1277,6 +1278,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     runCatching { backend.sendMessage(conversationId!!, text) }
                         .onSuccess { result ->
                             flyingDoveMessageId = result.optString("value").takeIf { it.isNotBlank() }
+                            refreshMessages++
                         }
                         .onFailure { onError(it.message ?: "Не отправлено") }
                 }
