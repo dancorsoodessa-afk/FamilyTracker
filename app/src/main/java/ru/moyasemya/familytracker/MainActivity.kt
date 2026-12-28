@@ -273,13 +273,13 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Как вас называть в семье?", style = MaterialTheme.typography.headlineSmall,
+        Text(tr("Как вас называть в семье?"), style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = displayName,
             onValueChange = { displayName = it.take(80) },
-            label = { Text("Ваше имя") },
+            label = { Text(tr("Ваше имя")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -298,7 +298,7 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Сохраняем…" else "Продолжить") }
+        ) { Text(tr(if (busy) "Сохраняем…" else "Продолжить")) }
     }
 }
 
@@ -364,22 +364,22 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it.trim().lowercase() },
-                    label = { Text("Логин семьи") },
+                    label = { Text(tr("Логин семьи")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it.take(80) },
-                    label = { Text("Ваше отображаемое имя на устройстве") },
-                    placeholder = { Text("Например: Алексей") },
+                    label = { Text(tr("Ваше отображаемое имя на устройстве")) },
+                    placeholder = { Text(tr("Например: Алексей")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Пароль") },
+                    label = { Text(tr("Пароль")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     visualTransformation = if (passwordVisible)
@@ -432,7 +432,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
                     onClick = { showRecoveryNotice = true },
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text("Восстановить доступ")
+                    Text(tr("Восстановить доступ"))
                 }
             }
         }
@@ -457,10 +457,10 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     if (showRecoveryNotice) {
         AlertDialog(
             onDismissRequest = { showRecoveryNotice = false },
-            title = { Text("Восстановление доступа") },
-            text = { Text("Автоматическое восстановление пароля пока не подключено. Для смены пароля потребуется отдельная защищённая процедура на сервере.") },
+            title = { Text(tr("Восстановление доступа")) },
+            text = { Text(tr("Автоматическое восстановление пароля пока не подключено. Для смены пароля потребуется отдельная защищённая процедура на сервере.")) },
             confirmButton = {
-                TextButton(onClick = { showRecoveryNotice = false }) { Text("Понятно") }
+                TextButton(onClick = { showRecoveryNotice = false }) { Text(tr("Понятно")) }
             }
         )
     }
@@ -554,10 +554,10 @@ private fun FamilyHome(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чаты") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(tr("Карта")) })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(tr("Чаты")) })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(tr("Семья")) })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(tr("Профиль")) })
             }
         },
         floatingActionButton = {
@@ -565,7 +565,7 @@ private fun FamilyHome(
                 ExtendedFloatingActionButton(
                     onClick = { showGemini = true },
                     icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                    text = { Text("Gemini") }
+                    text = { Text(tr("Gemini")) }
                 )
             }
         }
@@ -748,33 +748,33 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             title = { Text(member.displayName) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Участник выбран на карте. Можно открыть личный чат или построить маршрут.")
+                    Text(tr("Участник выбран на карте. Можно открыть личный чат или построить маршрут."))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = routeMode == "auto", onClick = { routeMode = "auto" }, label = { Text("Авто") })
-                        FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text("Пешком") })
-                        FilterChip(selected = routeMode == "bicycle", onClick = { routeMode = "bicycle" }, label = { Text("Велосипед") })
+                        FilterChip(selected = routeMode == "auto", onClick = { routeMode = "auto" }, label = { Text(tr("Авто")) })
+                        FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text(tr("Пешком")) })
+                        FilterChip(selected = routeMode == "bicycle", onClick = { routeMode = "bicycle" }, label = { Text(tr("Велосипед")) })
                     }
                     OutlinedTextField(
                         value = messageDraft,
                         onValueChange = { messageDraft = it.take(5000) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Сообщение этому участнику") },
+                        label = { Text(tr("Сообщение этому участнику")) },
                         enabled = !routeBusy,
                         minLines = 1,
                         maxLines = 3
                     )
                     if (routeBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Строим маршрут…", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Строим маршрут…"), style = MaterialTheme.typography.bodySmall)
                     }
                     if (routeResult != null) {
                         val distanceKm = summary?.optDouble("length", Double.NaN)
                         val durationSeconds = summary?.optDouble("time", Double.NaN)
                         if (distanceKm != null && distanceKm.isFinite()) {
-                            Text("Расстояние: %.1f км".format(distanceKm))
+                            Text(tr("Расстояние: %.1f км").format(distanceKm))
                         }
                         if (durationSeconds != null && durationSeconds.isFinite()) {
-                            Text("В пути: %d мин".format((durationSeconds / 60.0).toInt().coerceAtLeast(1)))
+                            Text(tr("В пути: %d мин").format((durationSeconds / 60.0).toInt().coerceAtLeast(1)))
                         }
                         LazyColumn(Modifier.heightIn(max = 220.dp)) {
                             items(maneuvers.length()) { index ->
@@ -799,7 +799,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         routeCoordinates = emptyList()
                         onSelectRecipient(profileId)
                     }
-                ) { Text("Открыть чат") }
+                ) { Text(tr("Открыть чат")) }
                 Button(
                     enabled = !routeBusy && !messageDraft.isBlank() && !member.profileId.isNullOrBlank() && ownLocation != null,
                     onClick = {
@@ -827,7 +827,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             routeBusy = false
                         }
                     }
-                ) { Text("Отправить голубем") }
+                ) { Text(tr("Отправить голубем")) }
                 }
             },
             dismissButton = {
@@ -855,11 +855,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 }
                             }
                         }
-                    ) { Text(if (routeResult == null) "Маршрут" else "Обновить") }
+                    ) { Text(tr(if (routeResult == null) "Маршрут" else "Обновить")) }
                     if (routeResult != null) {
                         TextButton(onClick = {
                             openFamilyTurnByTurnNavigation(context, member.latitude, member.longitude, routeMode)
-                        }) { Text("Навигация") }
+                        }) { Text(tr("Навигация")) }
                     }
                 }
             }
@@ -869,7 +869,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val target = zoneToDelete
         AlertDialog(
             onDismissRequest = { zoneToDelete = null },
-            title = { Text("Удалить безопасную зону?") },
+            title = { Text(tr("Удалить безопасную зону?")) },
             text = { Text("Зона «${target?.name.orEmpty()}» будет удалена с этого телефона.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -886,21 +886,21 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             zoneToDelete = null
                         }
                     }
-                }) { Text("Удалить") }
+                }) { Text(tr("Удалить")) }
             },
-            dismissButton = { TextButton(onClick = { zoneToDelete = null }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { zoneToDelete = null }) { Text(tr("Отмена")) } }
         )
     }
     if (showZoneDialog) {
         AlertDialog(
             onDismissRequest = { showZoneDialog = false; selectingZonePoint = false; editingZone = null },
-            title = { Text(if (editingZone == null) "Новая безопасная зона" else "Изменить безопасную зону") },
+            title = { Text(tr(if (editingZone == null) "Новая безопасная зона" else "Изменить безопасную зону")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = zoneName,
                         onValueChange = { zoneName = it },
-                        label = { Text("Название: дом, школа, работа…") },
+                        label = { Text(tr("Название: дом, школа, работа…")) },
                         singleLine = true
                     )
                     Text("Радиус: ${zoneRadius.toInt()} м")
@@ -954,7 +954,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 ) {
-                    Text("Сохранить")
+                    Text(tr("Сохранить"))
                 }
             },
             dismissButton = {
@@ -963,7 +963,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     selectingZonePoint = false
                     editingZone = null
                 }) {
-                    Text("Отмена")
+                    Text(tr("Отмена"))
                 }
             }
         )
@@ -1048,7 +1048,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 }
                             ) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("SOS", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                                    Text(tr("SOS"), color = Color.White, fontWeight = FontWeight.ExtraBold,
                                         style = MaterialTheme.typography.headlineLarge)
                                 }
                             }
@@ -1068,14 +1068,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         onClick = { confirmSos = false; sosHoldProgress = 0f },
                         modifier = Modifier.fillMaxWidth(),
                         shape = CircleShape
-                    ) { Text("Отмена") }
+                    ) { Text(tr("Отмена")) }
                 }
             }
         }
     }
     Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("Моя семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Карта близких", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Моя семья"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(tr("Карта близких"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Card(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
@@ -1116,7 +1116,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима") }
+        ) { Text(tr(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима")) }
         if (offlineMapStatus != null) {
             Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
@@ -1139,9 +1139,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Добавить безопасную зону") }
+        ) { Text(tr("Добавить безопасную зону")) }
         if (familyId == null) {
-            Text("Сначала создайте семейную группу на вкладке «Семья».", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(tr("Сначала создайте семейную группу на вкладке «Семья»."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (safeZones.isNotEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1169,7 +1169,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
         if (granted && ownLocation == null) {
-            Text("Ищем координаты этого телефона…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(tr("Ищем координаты этого телефона…"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (latestSos.isNotBlank()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -1177,15 +1177,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
         if (!granted) {
-            Text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат.",
+            Text(tr("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            Button(onClick = enableLocation, modifier = Modifier.fillMaxWidth()) { Text("Разрешить геолокацию") }
+            Button(onClick = enableLocation, modifier = Modifier.fillMaxWidth()) { Text(tr("Разрешить геолокацию")) }
         } else if (!backgroundGranted) {
-            Text("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон.",
+            Text(tr("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert)) {
-            Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text("SOS — нужна помощь")
+            Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text(tr("SOS — нужна помощь"))
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
@@ -1228,23 +1228,23 @@ private fun FamilyScreen(
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("Семья", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(tr("Семья"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId == null) {
-            OutlinedTextField(familyName, onName, label = { Text("Название семьи") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(familyName, onName, label = { Text(tr("Название семьи")) }, modifier = Modifier.fillMaxWidth())
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
                 scope.launch { busy = true; runCatching { backend.createFamily(familyName); onFamilyChanged() }.onFailure { onError(it.message ?: "Ошибка") }; busy = false }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать семью") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr("Создать семью")) }
             OutlinedButton(enabled = !busy, onClick = {
                 qrScanner.launch(
                     ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                         .setPrompt("Наведите камеру на QR-код приглашения")
                         .setBeepEnabled(false).setOrientationLocked(false)
                 )
-            }, modifier = Modifier.fillMaxWidth()) { Text("Сканировать QR-код") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr("Сканировать QR-код")) }
             OutlinedTextField(
                 value = manualInviteCode,
                 onValueChange = { manualInviteCode = it.uppercase().filter { ch -> ch in "0123456789ABCDEF" }.take(12) },
-                label = { Text("Код приглашения") },
+                label = { Text(tr("Код приглашения")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1252,18 +1252,18 @@ private fun FamilyScreen(
                 enabled = !busy && manualInviteCode.length == 12,
                 onClick = { onJoinCode(manualInviteCode); manualInviteCode = "" },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Вступить в семью") }
-            Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            ) { Text(tr("Вступить в семью")) }
+            Text(tr("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         } else {
-            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(tr("Семья подключена"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr("Создать код приглашения")) }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
                 Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Ссылка для приглашения", fontWeight = FontWeight.SemiBold)
+                Text(tr("Ссылка для приглашения"), fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
                 OutlinedButton(onClick = {
@@ -1272,20 +1272,20 @@ private fun FamilyScreen(
                         putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink")
                     }
                     context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
-                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Поделиться ссылкой")) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Передавать мою геопозицию", fontWeight = FontWeight.SemiBold)
-                    Text("Вы можете выключить её в любой момент", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Передавать мою геопозицию"), fontWeight = FontWeight.SemiBold)
+                    Text(tr("Вы можете выключить её в любой момент"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = sharing, onCheckedChange = onSharing)
             }
-            Text("Моё имя в семье", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(tr("Моё имя в семье"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = myDisplayName,
                 onValueChange = { myDisplayName = it.take(80) },
-                label = { Text("Отображаемое имя") },
+                label = { Text(tr("Отображаемое имя")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1302,9 +1302,9 @@ private fun FamilyScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
-            Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            ) { Text(tr(if (nameBusy) "Сохраняем…" else "Сохранить имя")) }
+            Text(tr("Участники семьи"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(tr("Код профиля нужен для открытия личного чата."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Column(Modifier.padding(vertical = 5.dp)) {
@@ -1313,7 +1313,7 @@ private fun FamilyScreen(
                             if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Код профиля: " + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    Text(tr("Код профиля: ") + member.optString("profile_id"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1401,19 +1401,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp)) {
-        Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(tr("Чаты"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId != null) {
-            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text(tr("Код профиля участника для личного чата")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedButton(enabled = targetUserId.isNotBlank(), onClick = {
                 scope.launch {
                     runCatching { conversationId = backend.createDirectConversation(targetUserId.trim()) }
                         .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Открыть личный чат") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr("Открыть личный чат")) }
             TextButton(onClick = { scope.launch { runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") } } }) {
-                Text("Вернуться в семейный чат")
+                Text(tr("Вернуться в семейный чат"))
             }
-        } else Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else Text(tr("Сначала создайте семью или вступите по коду."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages) { message ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
@@ -1432,10 +1432,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         if (message.translatedBody != null && message.translatedBody != message.body) {
                             Text(message.translatedBody, color = MaterialTheme.colorScheme.primary)
                         } else if (message.id in pendingTranslations) {
-                            Text("Перевод…", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(tr("Перевод…"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall)
                         } else if (message.id in translationFailures) {
-                            Text("Перевод сейчас недоступен", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Text(tr("Перевод сейчас недоступен"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -1443,7 +1443,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
+            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text(tr("Сообщение")) }, enabled = conversationId != null)
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
                 scope.launch {
@@ -1503,7 +1503,7 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(tr(title), fontWeight = FontWeight.SemiBold)
             Text(
                 subtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1575,12 +1575,12 @@ private fun MoreScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
             }
-            Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(tr("Настройки"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Оформление (тема)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Оформление (тема)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingsSwitchRow(
                     "Тёмная тема",
                     if (darkTheme) "Сейчас включена тёмная тема" else "Сейчас включена светлая тема",
@@ -1592,8 +1592,8 @@ private fun MoreScreen(
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Язык интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("20 языков", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(tr("Язык интерфейса"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("20 языков"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(selectedLanguage)
@@ -1624,7 +1624,7 @@ private fun MoreScreen(
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Карта и сообщения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Карта и сообщения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingsSwitchRow(
                     "3D-режим карты по умолчанию",
                     "Открывать карту с объёмным отображением",
@@ -1646,7 +1646,7 @@ private fun MoreScreen(
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Звук и голос", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Звук и голос"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingsSwitchRow(
                     "Приветствие семьи",
                     "Русское голосовое приветствие один раз в день",
@@ -1668,7 +1668,7 @@ private fun MoreScreen(
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ИИ-помощник Gemini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("ИИ-помощник Gemini"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 SettingsSwitchRow(
                     "Голосовые ответы Gemini",
                     "Озвучивать ответы помощника на выбранном языке",
@@ -1687,8 +1687,8 @@ private fun MoreScreen(
                     value = geminiApiKey,
                     onValueChange = { geminiApiKey = it.take(512) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Личный ключ Gemini этой семьи") },
-                    placeholder = { Text("Вставьте ключ Google AI Studio") },
+                    label = { Text(tr("Личный ключ Gemini этой семьи")) },
+                    placeholder = { Text(tr("Вставьте ключ Google AI Studio")) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     enabled = !geminiKeyBusy
@@ -1713,7 +1713,7 @@ private fun MoreScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (geminiKeyBusy) "Проверка и сохранение…" else "Сохранить и проверить ключ") }
+                ) { Text(tr(if (geminiKeyBusy) "Проверка и сохранение…" else "Сохранить и проверить ключ")) }
                 OutlinedButton(
                     enabled = !geminiKeyBusy,
                     onClick = {
@@ -1726,13 +1726,13 @@ private fun MoreScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Проверить сохранённый ключ") }
+                ) { Text(tr("Проверить сохранённый ключ")) }
             }
         }
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Конфиденциальность и разрешения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Конфиденциальность и разрешения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "Геопозиция передаётся только после явного согласия. Разрешения Android можно изменить в настройках устройства.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1745,13 +1745,13 @@ private fun MoreScreen(
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Открыть разрешения приложения") }
+                ) { Text(tr("Открыть разрешения приложения")) }
             }
         }
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if (notificationsGranted) "Уведомления разрешены."
                     else "Разрешите уведомления, чтобы получать важные сигналы.",
@@ -1760,7 +1760,7 @@ private fun MoreScreen(
                 )
                 if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
                     OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) {
-                        Text("Разрешить уведомления")
+                        Text(tr("Разрешить уведомления"))
                     }
                 }
             }
@@ -1768,7 +1768,7 @@ private fun MoreScreen(
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Работа в фоне"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if (batteryExempt) "Ограничение батареи для приложения отключено."
                     else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
@@ -1786,7 +1786,7 @@ private fun MoreScreen(
                                 .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Разрешить работу без ограничений батареи") }
+                    ) { Text(tr("Разрешить работу без ограничений батареи")) }
                 }
                 Text(
                     "На телефонах Huawei дополнительно проверьте автозапуск и работу приложения в фоне.",
@@ -1802,7 +1802,7 @@ private fun MoreScreen(
             style = MaterialTheme.typography.labelSmall
         )
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
-            Text("Выйти из аккаунта")
+            Text(tr("Выйти из аккаунта"))
         }
     }
 }
