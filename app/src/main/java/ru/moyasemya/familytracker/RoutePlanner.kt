@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
@@ -172,7 +173,7 @@ private object FamilyRouteService {
 }
 
 @Composable
-fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false, onBack: () -> Unit = {}) {
+fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: FamilyBackend, familyId: String?, onBack: () -> Unit) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
@@ -249,7 +250,30 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
                 result = null
                 scope.launch {
                     runCatching { FamilyRouteService.calculate(origin, destination, mode) }
-                        .onSuccess { result = it }
+                        .onSuccess { route ->
+                            result = route
+                            if (familyId != null && backend.isSharingEnabled()) {
+                                val routePoints = JSONArray().apply {
+                                    route.points.take(1500).forEach { point ->
+                                        put(JSONObject()
+                                            .put("latitude", point.latitude)
+                                            .put("longitude", point.longitude))
+                                    }
+                                }
+                                runCatching {
+                                    backend.upsertFamilyRoute(
+                                        origin, destination,
+                                        route.points.first().latitude, route.points.first().longitude,
+                                        route.points.last().latitude, route.points.last().longitude,
+                                        mode.profile, routePoints
+                                    )
+                                }.onFailure {
+                                    error = "Маршрут построен, но не передан семье: ${it.message ?: "ошибка связи"}"
+                                }
+                            } else if (familyId != null) {
+                                error = "Маршрут построен только на этом телефоне. Включите передачу геопозиции, чтобы семья видела маршрут."
+                            }
+                        }
                         .onFailure { error = it.message ?: "Не удалось построить маршрут" }
                     loading = false
                 }
