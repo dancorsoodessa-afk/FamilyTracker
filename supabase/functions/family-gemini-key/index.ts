@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Не удалось проверить настройки Gemini." }, 503);
       }
       if (typeof existing === "string" && existing.length > 0) {
-        return json({ configured: true, source: "vault" });
+        return json({ configured: true, canManage: membership.role === "owner", source: "vault" });
       }
       const legacyKey = Deno.env.get("GEMINI_API_KEY");
       const { count: familyCount, error: countError } = await admin
@@ -106,9 +106,9 @@ Deno.serve(async (req: Request) => {
           console.error("Legacy Gemini key migration failed", seedError.message);
           return json({ error: "Не удалось перенести ключ в защищённое хранилище семьи." }, 503);
         }
-        return json({ configured: true, source: "vault_migrated" });
+        return json({ configured: true, canManage: membership.role === "owner", source: "vault_migrated" });
       }
-      return json({ configured: false });
+      return json({ configured: false, canManage: membership.role === "owner" });
     }
 
     if (membership.role !== "owner") {
