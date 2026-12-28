@@ -1227,7 +1227,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(AppLocalization.text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                 }
@@ -1532,7 +1532,7 @@ private fun FamilyScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
+            ) { Text(AppLocalization.text(if (nameBusy) "Сохраняем…" else "Сохранить имя")) }
             var membersExpanded by remember { mutableStateOf(true) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1593,7 +1593,7 @@ private fun FamilyScreen(
                                             style = MaterialTheme.typography.bodySmall)
                                         location?.let {
                                             if (!it.isNull("battery_percent")) {
-                                                Text("Заряд: ${it.optInt("battery_percent")}%",
+                                                Text(AppLocalization.text("Заряд: ${it.optInt("battery_percent")}%"),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.labelSmall)
                                             }
@@ -1662,7 +1662,7 @@ private fun FamilyScreen(
                                         location.optDouble("latitude"), location.optDouble("longitude")
                                     ), style = MaterialTheme.typography.bodySmall)
                                     if (!location.isNull("battery_percent")) {
-                                        Text("Заряд: ${location.optInt("battery_percent")}%",
+                                        Text(AppLocalization.text("Заряд: ${location.optInt("battery_percent")}%"),
                                             style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -2354,14 +2354,14 @@ private fun MoreScreen(
                     chatBusy = true
                     runCatching { backend.createDirectConversation(directProfileCode.trim()) }
                         .onSuccess { onSelectConversation(it); onOpenChats(); directProfileCode = "" }
-                        .onFailure { android.widget.Toast.makeText(context, it.message ?: "Не удалось открыть личный чат", android.widget.Toast.LENGTH_LONG).show() }
+                        .onFailure { android.widget.Toast.makeText(context, AppLocalization.text(it.message ?: "Не удалось открыть личный чат"), android.widget.Toast.LENGTH_LONG).show() }
                     chatBusy = false
                 }
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(AppLocalization.text(if (chatBusy) "Открываем…" else "Открыть личный чат")) }
         Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(AppLocalization.text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
             OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Разрешить уведомления")) }
         }
