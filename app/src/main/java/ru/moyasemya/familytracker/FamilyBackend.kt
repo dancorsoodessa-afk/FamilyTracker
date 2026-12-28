@@ -61,6 +61,15 @@ class FamilyBackend(context: Context) {
             prefs.edit().putString("device_profile_name", name.trim()).apply()
         }
 
+    suspend fun removeFamilyMember(targetProfileId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(targetProfileId.isNotBlank()) { "Не выбран участник семьи" }
+            rpc(
+                "device_remove_family_member",
+                deviceArgs().put("p_target_profile_id", targetProfileId)
+            )
+        }
+
     fun consumePendingInviteCode(): String {
         val code = prefs.getString("pending_invite_code", "").orEmpty()
         prefs.edit().remove("pending_invite_code").apply()
