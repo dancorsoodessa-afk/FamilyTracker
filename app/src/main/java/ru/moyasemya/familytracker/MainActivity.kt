@@ -2138,6 +2138,7 @@ private fun MoreScreen(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var languageMenuExpanded by remember { mutableStateOf(false) }
     var greetingEnabled by remember { mutableStateOf(familyPreferences.getBoolean("greeting_enabled", true)) }
     var greetingVolume by remember { mutableFloatStateOf(familyPreferences.getFloat("greeting_volume", 0.8f)) }
     val greetingPreview = remember { FamilyGreeting(context) }
@@ -2230,6 +2231,33 @@ private fun MoreScreen(
                 Text("Сохранится на этом телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(AppLocalization.text("Язык интерфейса"), fontWeight = FontWeight.SemiBold)
+                Text(AppLocalization.text("Выберите язык"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Box {
+                OutlinedButton(onClick = { languageMenuExpanded = true }) {
+                    Text(AppLocalization.languageName(languageCode))
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = languageMenuExpanded,
+                    onDismissRequest = { languageMenuExpanded = false }
+                ) {
+                    AppLocalization.availableLanguages.forEach { language ->
+                        DropdownMenuItem(
+                            text = { Text(language.label) },
+                            onClick = {
+                                languageMenuExpanded = false
+                                onLanguageChange(language.code)
+                            }
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(18.dp))
         Text("Голосовое приветствие", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
