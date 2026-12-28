@@ -1793,9 +1793,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var draft by remember { mutableStateOf("") }
     var flyingDoveMessageId by remember { mutableStateOf<String?>(null) }
     var refreshMessages by remember { mutableIntStateOf(0) }
-    var translations by remember(targetLanguage) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var translationFailures by remember(targetLanguage) { mutableStateOf(setOf<String>()) }
-    val pendingTranslations = remember(targetLanguage) { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val targetLanguage = FamilyLanguage.codeFor(
@@ -1803,6 +1800,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
     )
     val translationPreferences = remember { context.getSharedPreferences("family_message_translations", Context.MODE_PRIVATE) }
+    var translations by remember(targetLanguage) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var translationFailures by remember(targetLanguage) { mutableStateOf(setOf<String>()) }
+    val pendingTranslations = remember(targetLanguage) { mutableStateListOf<String>() }
     val ownProfileId = backend.deviceProfileId().orEmpty()
     LaunchedEffect(familyId, initialTargetProfileId, initialConversationId) {
         if (!initialConversationId.isNullOrBlank()) {
