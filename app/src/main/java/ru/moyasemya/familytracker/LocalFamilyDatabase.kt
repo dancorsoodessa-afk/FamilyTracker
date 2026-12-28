@@ -93,6 +93,9 @@ interface LocalFamilyDao {
     @Query("DELETE FROM pending_chat_messages WHERE clientMessageId = :clientMessageId")
     suspend fun deletePendingChatMessage(clientMessageId: String): Int
 
+    @Query("DELETE FROM pending_chat_messages WHERE conversationId = :conversationId")
+    suspend fun clearPendingChatMessages(conversationId: String): Int
+
     @Query("UPDATE pending_chat_messages SET attemptCount = attemptCount + 1, lastError = :error WHERE clientMessageId = :clientMessageId")
     suspend fun recordChatMessageFailure(clientMessageId: String, error: String): Int
 
