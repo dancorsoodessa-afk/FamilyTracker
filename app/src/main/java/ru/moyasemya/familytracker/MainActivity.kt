@@ -66,7 +66,9 @@ import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 
 private val Cream = FamilyDesign.LightBackground
@@ -1682,6 +1684,13 @@ private fun MapLibreMap(
                 flightProgress = (flightProgress + 0.035f).coerceAtMost(1f)
             }
         }
+    }
+    LaunchedEffect(visualFlight?.id, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val flight = visualFlight ?: return@LaunchedEffect
+        val bounds = LatLngBounds.Builder().include(flight.from).include(flight.to).build()
+        val padding = (64 * context.resources.displayMetrics.density).toInt()
+        runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding)) }
     }
     LaunchedEffect(locations, zones, nativeMap.value, visualFlight, flightProgress) {
         val map = nativeMap.value ?: return@LaunchedEffect
