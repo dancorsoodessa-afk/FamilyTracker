@@ -251,7 +251,7 @@ fun FamilyGreetingScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 when {
-                    poemLoading -> Text("Загружаем новое стихотворение…",
+                    poemLoading -> Text(tr("Загружаем новое стихотворение…"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center)
                     poemText != null -> Text(poemText!!,
@@ -261,7 +261,7 @@ fun FamilyGreetingScreen(
                         Text(poemError ?: "Стихотворение появится после подключения к интернету.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
-                        TextButton(onClick = { poemRetry++ }) { Text("Повторить загрузку") }
+                        TextButton(onClick = { poemRetry++ }) { Text(tr("Повторить загрузку")) }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -289,7 +289,7 @@ fun FamilyGreetingScreen(
                     enabled = ready
                 ) {
                     Icon(Icons.Default.VolumeUp, contentDescription = null)
-                    Text("  Прослушать ещё раз")
+                    Text(tr("  Прослушать ещё раз"))
                 }
             }
         }
@@ -300,7 +300,7 @@ fun FamilyGreetingScreen(
             shape = CircleShape
         ) {
             Icon(Icons.Default.Map, contentDescription = null)
-            Text("  Перейти на карту семьи")
+            Text(tr("  Перейти на карту семьи"))
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
@@ -309,7 +309,7 @@ fun FamilyGreetingScreen(
             shape = CircleShape
         ) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
-            Text("  Спросить Gemini")
+            Text(tr("  Спросить Gemini"))
         }
     }
 }
