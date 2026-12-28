@@ -1,0 +1,96 @@
+package ru.moyasemya.familytracker
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+class FamilyPushMessagingService : FirebaseMessagingService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        scope.launch {
+            runCatching { FamilyBackend(applicationContext).registerPushToken(token) }
+        }
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        super.onMessageReceived(message)
+        val data = message.data
+        val type = data["type"] ?: return
+        if (type != "message" && type != "sos") return
+
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureChannels(manager)
+        val isSos = type == "sos"
+        val title = data["title"]?.take(100) ?: if (isSos) "Сигнал SOS" else "Новое сообщение"
+        val body = data["body"]?.take(350) ?: "Откройте приложение «Моя семья»"
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("family_push_type", type)
+            putExtra("family_push_conversation_id", data["conversation_id"])
+            putExtra("family_push_message_id", data["message_id"])
+            putExtra("family_push_alert_id", data["alert_id"])
+            putExtra("family_push_latitude", data["latitude"])
+            putExtra("family_push_longitude", data["longitude"])
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            (data["message_id"] ?: data["alert_id"] ?: System.currentTimeMillis().toString()).hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(
+            this,
+            if (isSos) SOS_CHANNEL else MESSAGE_CHANNEL
+        )
+            .setSmallIcon(if (isSos) android.R.drawable.ic_dialog_alert else android.R.drawable.ic_dialog_email)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(if (isSos) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (isSos) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
+            .build()
+        manager.notify(
+            (data["message_id"] ?: data["alert_id"] ?: System.currentTimeMillis().toString()).hashCode(),
+            notification
+        )
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun ensureChannels(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        manager.createNotificationChannel(
+            NotificationChannel(MESSAGE_CHANNEL, "Сообщения семьи", NotificationManager.IMPORTANCE_HIGH)
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(SOS_CHANNEL, "Сигналы SOS", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                setBypassDnd(false)
+            }
+        )
+    }
+
+    companion object {
+        private const val MESSAGE_CHANNEL = "family_messages"
+        private const val SOS_CHANNEL = "family_sos"
+    }
+}
