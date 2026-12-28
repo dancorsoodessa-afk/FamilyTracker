@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 private fun nextDailyPoemNumber(preferences: android.content.SharedPreferences): Int {
     val history = preferences.getString("daily_poem_history", "")
@@ -145,6 +143,9 @@ fun FamilyGreetingScreen(
         val cached = preferences.getString(cacheKey, null)
         if (!cached.isNullOrBlank()) {
             poemText = cached
+            preferences.edit()
+                .putString("daily_poem_history", updatedPoemHistory(preferences, poemNumber))
+                .apply()
             poemLoading = false
         } else {
             runCatching { backend.dailyKhayyamPoem(poemNumber) }
