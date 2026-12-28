@@ -1867,6 +1867,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                             pendingChatMessages = localDao.pendingChatMessages(id)
                             schedulePendingChatMessageDelivery(context)
+                            onMessageSent()
                             onError("Нет связи. Сообщение сохранено на телефоне и отправится автоматически.")
                         } else {
                             onError(sendError.message ?: "Не удалось отправить сообщение")
