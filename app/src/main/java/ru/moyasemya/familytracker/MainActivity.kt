@@ -76,7 +76,7 @@ private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
@@ -1332,6 +1332,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 uploading = true
                 runCatching {
                     backend.uploadChatAttachment(id, uri)
+                    backend.markMessagesDelivered(id)
+                    backend.markMessagesRead(id)
                     val rows = backend.getMessages(id)
                     messages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
@@ -1342,7 +1344,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
-                                    row.optString("created_at")
+                                    row.optString("created_at"),
+                                row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
+                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1370,7 +1374,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
-                                    row.optString("created_at")
+                                    row.optString("created_at"),
+                                row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
+                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1435,6 +1441,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            if (isMine) {
+                                val receiptColor = when {
+                                    message.readAt != null -> Color(0xFF2EAD67)
+                                    message.deliveredAt != null -> Color(0xFF2585D8)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("🕊️", color = receiptColor, style = MaterialTheme.typography.labelSmall)
+                                    Text(if (message.readAt != null) " ✓✓" else if (message.deliveredAt != null) " ✓" else " ·",
+                                        color = receiptColor, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             if (message.attachmentPath != null && message.attachmentName != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -1501,7 +1519,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("attachment_path").takeIf { it.isNotBlank() },
                                     row.optString("attachment_name").takeIf { it.isNotBlank() },
                                     row.optString("attachment_mime").takeIf { it.isNotBlank() },
-                                    row.optString("created_at")
+                                    row.optString("created_at"),
+                                    row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
+                                    row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                         }
