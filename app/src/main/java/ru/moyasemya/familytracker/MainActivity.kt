@@ -919,6 +919,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Spacer(Modifier.width(4.dp))
                         Text("Создать зону")
                     }
+                    Button(
+                        onClick = { confirmSos = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) { Text("SOS", color = Color.White) }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
