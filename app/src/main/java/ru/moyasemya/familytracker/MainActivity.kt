@@ -64,7 +64,7 @@ import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.expressions.Expression
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null)
 private data class ChatLine(
     val id: String,
     val senderId: String,
@@ -480,6 +480,7 @@ private fun FamilyHome(
     var tab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showGemini by remember { mutableStateOf(false) }
+    var selectedChatProfileId by remember { mutableStateOf<String?>(null) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
@@ -562,6 +563,7 @@ private fun FamilyHome(
         } else when (tab) {
             0 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
+                onSelectRecipient = { profileId -> selectedChatProfileId = profileId; tab = 1 },
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -570,7 +572,7 @@ private fun FamilyHome(
                 onSos = {
                 scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
             }, error = error)
-            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
+            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error, selectedChatProfileId) { error = it }
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
                     if (enabled && !trackingGranted) {
@@ -631,13 +633,16 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, onSelectRecipient: (String) -> Unit, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
+    var selectedMember by remember { mutableStateOf<LocationPin?>(null) }
+    var routeResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var routeBusy by remember { mutableStateOf(false) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
@@ -706,7 +711,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optString("display_name").ifBlank { "Участник" },
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
-                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                    row.optString("profile_id").takeIf { it.isNotBlank() }
                                 )
                             }
                     }
@@ -933,6 +939,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.fillMaxSize(),
                 familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                 safeZones,
+                onMemberSelected = { pin -> selectedMember = pin; routeResult = null },
                 onMapTap = { point ->
                     if (selectingZonePoint) {
                         selectedZonePoint = point
@@ -1167,7 +1174,7 @@ private fun FamilyScreen(
 }
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, onError: (String) -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, error: String?, initialTargetProfileId: String? = null, onError: (String) -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
@@ -1185,7 +1192,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     )
     val ownProfileId = backend.deviceProfileId().orEmpty()
     LaunchedEffect(familyId) {
-        if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
+        if (familyId != null && initialTargetProfileId.isNullOrBlank()) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
+    }
+    LaunchedEffect(familyId, initialTargetProfileId) {
+        val target = initialTargetProfileId ?: return@LaunchedEffect
+        if (familyId == null || target.isBlank()) return@LaunchedEffect
+        runCatching { backend.createDirectConversation(target) }
+            .onSuccess { conversationId = it; targetUserId = target; refreshMessages++ }
+            .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var is3D by remember { mutableStateOf(false) }
@@ -1608,6 +1622,7 @@ private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
+    onMemberSelected: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1619,6 +1634,7 @@ private fun MapLibreMap(
         )
     }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val currentOnMemberSelected by rememberUpdatedState(onMemberSelected)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
     LaunchedEffect(locations, zones, nativeMap.value) {
@@ -1629,8 +1645,13 @@ private fun MapLibreMap(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
                     .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+                    .snippet(pin.profileId ?: "")
             )
+        }
+        map.setOnMarkerClickListener { marker ->
+            val selected = locations.firstOrNull { it.profileId == marker.snippet && !it.profileId.isNullOrBlank() }
+            if (selected != null) currentOnMemberSelected(selected)
+            selected != null
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
