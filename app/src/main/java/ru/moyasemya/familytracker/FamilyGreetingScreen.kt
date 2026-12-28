@@ -333,6 +333,32 @@ fun FamilyGreetingScreen(
 }
 
 
+/** Speak a localized greeting from the map without keeping a TTS engine alive. */
+fun speakFamilyText(context: Context, text: String, languageCode: String) {
+    if (text.isBlank()) return
+    var speech: TextToSpeech? = null
+    speech = TextToSpeech(context.applicationContext) { status ->
+        val engine = speech ?: return@TextToSpeech
+        if (status == TextToSpeech.SUCCESS) {
+            val selectedLocale = Locale.forLanguageTag(languageCode)
+            val languageResult = engine.setLanguage(selectedLocale)
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                engine.setLanguage(Locale("ru", "RU"))
+            }
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) = engine.shutdown()
+                override fun onError(utteranceId: String?) = engine.shutdown()
+            })
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "family-map-greeting")
+        } else {
+            engine.shutdown()
+        }
+    }
+}
+
 /** Speak the SOS phrase with the best available Russian voice on this device. */
 fun speakFamilySosAlert(context: Context) {
     var speech: TextToSpeech? = null
