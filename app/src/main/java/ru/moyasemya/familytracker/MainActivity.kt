@@ -89,7 +89,6 @@ private data class ChatLine(
     val senderId: String,
     val senderName: String,
     val body: String,
-    val translatedBody: String? = null,
     val deliveryStatus: String? = null,
     val recipientCount: Int = 0,
     val deliveredCount: Int = 0,
@@ -1792,36 +1791,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var refreshMessages by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val targetLanguage = FamilyLanguage.codeFor(
-        context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
-            .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
-    )
-    val translationPreferences = remember { context.getSharedPreferences("family_message_translations", Context.MODE_PRIVATE) }
-    var translations by remember(targetLanguage) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var translationFailures by remember(targetLanguage) { mutableStateOf(setOf<String>()) }
-    val pendingTranslations = remember(targetLanguage) { mutableStateListOf<String>() }
-    val ownProfileId = backend.deviceProfileId().orEmpty()
-    LaunchedEffect(familyId, initialTargetProfileId, initialConversationId) {
-        if (!initialConversationId.isNullOrBlank()) {
-            conversationId = initialConversationId
-            targetUserId = ""
-            refreshMessages++
-            return@LaunchedEffect
-        }
-        val target = initialTargetProfileId
-        if (!target.isNullOrBlank()) {
-            if (familyId == null) return@LaunchedEffect
-            runCatching { backend.createDirectConversation(target) }
-                .onSuccess { conversationId = it; targetUserId = target; refreshMessages++ }
-                .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
-        } else if (familyId != null) {
-            runCatching { conversationId = backend.familyConversationId() }
-                .onFailure { onError(it.message ?: "Чат недоступен") }
-        }
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
-    LaunchedEffect(conversationId, lifecycleOwner, refreshMessages, targetLanguage) {
+    LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -1843,63 +1813,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                         }
                     }
-                    val cachedTranslations = loaded.mapNotNull { message ->
-                        translationPreferences.getString("message_${targetLanguage}_${message.id}", null)
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { message.id to it }
-                    }.toMap()
-                    if (cachedTranslations.isNotEmpty()) {
-                        translations = translations + cachedTranslations
-                    }
-                    val availableTranslations = translations + cachedTranslations
-                    messages = loaded.map { it.copy(translatedBody = availableTranslations[it.id]) }
+                    messages = loaded
                     // The screen is STARTED here, so incoming messages are now visible to the user.
                     backend.markMessagesRead(id)
-                    if (targetLanguage != "ru") {
-                        val untranslated = loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
-                            it.body.isNotBlank() && it.id !in availableTranslations &&
-                            it.id !in pendingTranslations && it.id !in translationFailures
-                        }
-                        untranslated.filter { it.body.length > 2000 }.forEach { message ->
-                            pendingTranslations.add(message.id)
-                            scope.launch {
-                                runCatching { backend.translateMessage(message.body, targetLanguage) }
-                                    .onSuccess { translated ->
-                                        translations = translations + (message.id to translated)
-                                        translationPreferences.edit()
-                                            .putString("message_${targetLanguage}_${message.id}", translated)
-                                            .apply()
-                                        messages = messages.map { if (it.id == message.id) it.copy(translatedBody = translated) else it }
-                                    }
-                                    .onFailure { translationFailures = translationFailures + message.id }
-                                pendingTranslations.remove(message.id)
-                            }
-                        }
-                        untranslated.filter { it.body.length <= 2000 }.chunked(10).forEach { batch ->
-                            batch.forEach { pendingTranslations.add(it.id) }
-                            scope.launch {
-                                runCatching { backend.translateMessagesBatch(batch.map { it.body }, targetLanguage) }
-                                    .onSuccess { batchTranslations ->
-                                        val updates = batch.mapIndexedNotNull { index, message ->
-                                            batchTranslations.getOrNull(index)?.let { message.id to it }
-                                        }.toMap()
-                                        translations = translations + updates
-                                        updates.forEach { (messageId, translated) ->
-                                            translationPreferences.edit()
-                                                .putString("message_${targetLanguage}_${messageId}", translated)
-                                                .apply()
-                                        }
-                                        messages = messages.map { line ->
-                                            updates[line.id]?.let { line.copy(translatedBody = it) } ?: line
-                                        }
-                                    }
-                                    .onFailure {
-                                        translationFailures = translationFailures + batch.map { it.id }
-                                    }
-                                batch.forEach { pendingTranslations.remove(it.id) }
-                            }
-                        }
-                    }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(5000)
             }
@@ -1933,15 +1849,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 deliveredCount = message.deliveredCount,
                                 readCount = message.readCount
                             )
-                        }
-                        if (message.translatedBody != null && message.translatedBody != message.body) {
-                            Text(message.translatedBody, color = MaterialTheme.colorScheme.primary)
-                        } else if (message.id in pendingTranslations) {
-                            Text(tr("Перевод…"), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall)
-                        } else if (message.id in translationFailures) {
-                            Text(tr("Перевод сейчас недоступен"), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
