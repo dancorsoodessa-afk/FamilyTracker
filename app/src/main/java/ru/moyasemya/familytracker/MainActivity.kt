@@ -2318,6 +2318,10 @@ private fun createDoveMarkerBitmap(context: Context): Bitmap {
         textAlign = Paint.Align.CENTER
         textSize = 31f * density
         typeface = Typeface.DEFAULT
+        colorFilter = android.graphics.PorterDuffColorFilter(
+            android.graphics.Color.rgb(146, 146, 146),
+            android.graphics.PorterDuff.Mode.SRC_IN
+        )
     }
     canvas.drawText("🕊", size / 2f, size * 0.76f, paint)
     return bitmap
