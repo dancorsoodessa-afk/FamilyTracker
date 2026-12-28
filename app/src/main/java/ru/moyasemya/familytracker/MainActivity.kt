@@ -21,6 +21,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -333,6 +337,45 @@ private fun FamilyApp(
         GreetingBanner(launchGreetingText)
     }
 }
+ 
+@Composable
+private fun DoveFlightReceipt(
+    isRead: Boolean,
+    shouldFly: Boolean,
+    onFlightFinished: () -> Unit
+) {
+    val progress = remember { Animatable(if (shouldFly) 0f else 1f) }
+    val doveColor by animateColorAsState(
+        targetValue = if (isRead) Color(0xFF2586D6) else Color(0xFF929292),
+        label = "dove-read-color"
+    )
+    LaunchedEffect(shouldFly) {
+        if (shouldFly) {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1800, easing = LinearEasing)
+            )
+            onFlightFinished()
+        } else {
+            progress.snapTo(1f)
+        }
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().height(30.dp)
+    ) {
+        val travelDistance = (maxWidth - 24.dp).coerceAtLeast(0.dp)
+        Text(
+            text = "🕊",
+            color = doveColor,
+            fontSize = 20.sp,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = travelDistance * (1f - progress.value))
+        )
+    }
+}
+
 
 @Composable
 private fun GreetingBanner(text: String?) {
@@ -1590,6 +1633,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var uploading by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
+    var flyingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
@@ -1760,12 +1804,16 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 )
             }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(displayMessages, key = { it.id }) { message ->
+            items(displayMessages, key = { it.clientMessageId ?: it.id }) { message ->
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                    ) {
                     Card(
                         Modifier.widthIn(max = 320.dp).padding(vertical = 4.dp),
                         shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp),
@@ -1782,37 +1830,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                            if (isMine) {
-                                val receiptState = when {
-                                    message.isSending -> "sending"
-                                    message.readAt != null -> "read"
-                                    message.deliveredAt != null -> "delivered"
-                                    else -> "sent"
-                                }
-                                val receiptColor = when (receiptState) {
-                                    "read" -> Color(0xFF1E7D4B)
-                                    "delivered" -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                androidx.compose.animation.AnimatedContent(
-                                    targetState = receiptState,
-                                    label = "message-receipt-state"
-                                ) { state ->
-                                    Text(
-                                        when (state) {
-                                            "sending" -> "🕊"
-                                            "sent" -> "🕊·"
-                                            "delivered" -> "🕊✓"
-                                            "read" -> "🕊✓✓"
-                                            else -> "🕊"
-                                        },
-                                        color = if (state == "read") Color(0xFF1E7D4B)
-                                            else if (state == "delivered") MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
                             if (message.attachmentPath != null && message.attachmentName != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -1835,6 +1852,17 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 )
                             }
                         }
+                    }
+                    }
+                    if (isMine) {
+                        val flightId = message.clientMessageId ?: message.id
+                        DoveFlightReceipt(
+                            isRead = message.readAt != null,
+                            shouldFly = flightId in flyingMessageIds,
+                            onFlightFinished = {
+                                flyingMessageIds = flyingMessageIds - flightId
+                            }
+                        )
                     }
                 }
             }
@@ -1874,6 +1902,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     return@IconButton
                 }
                 val pendingId = java.util.UUID.randomUUID().toString()
+                flyingMessageIds = flyingMessageIds + pendingId
                 messages = messages + ChatLine(
                     id = pendingId,
                     senderName = ownDisplayName,
