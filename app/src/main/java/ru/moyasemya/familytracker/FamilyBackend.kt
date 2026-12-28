@@ -338,11 +338,24 @@ class FamilyBackend(context: Context) {
         require(runCatching { java.util.UUID.fromString(clientMessageId) }.isSuccess) {
             "Некорректный идентификатор сообщения"
         }
-        rpc("device_send_message",
+        val result = rpc("device_send_message",
             deviceArgs()
                 .put("p_conversation_id", conversationId)
                 .put("p_body", body)
                 .put("p_client_message_id", clientMessageId))
+        val messageId = result.optString("value")
+        if (messageId.isNotBlank()) {
+            // The message is already stored. A push failure must never make the
+            // sender see a failed message or retry and create a duplicate.
+            runCatching {
+                request("POST", "/functions/v1/family-push",
+                    deviceArgs()
+                        .put("type", "message")
+                        .put("conversation_id", conversationId)
+                        .put("message_id", messageId))
+            }
+        }
+        result
     }
 
     suspend fun markMessagesDelivered(conversationId: String): Int =
@@ -570,7 +583,18 @@ class FamilyBackend(context: Context) {
             ?: payload.put("p_latitude", JSONObject.NULL)
         prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
-        rpc("device_send_sos", payload)
+        val result = rpc("device_send_sos", payload)
+        val alertId = result.optString("value")
+        if (alertId.isNotBlank()) {
+            // SOS remains recorded even if Firebase credentials are not ready.
+            runCatching {
+                request("POST", "/functions/v1/family-push",
+                    deviceArgs()
+                        .put("type", "sos")
+                        .put("alert_id", alertId))
+            }
+        }
+        result
     }
 
     fun uploadLocation(location: Location) {
