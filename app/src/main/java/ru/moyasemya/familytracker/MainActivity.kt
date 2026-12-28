@@ -721,6 +721,84 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
+    if (selectedMember != null) {
+        val member = selectedMember!!
+        val summary = routeResult?.optJSONObject("summary")
+        val maneuvers = routeResult?.optJSONArray("maneuvers") ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { selectedMember = null; routeResult = null },
+            title = { Text(member.displayName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Участник выбран на карте. Можно открыть личный чат или построить маршрут.")
+                    if (routeBusy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Строим маршрут…", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (routeResult != null) {
+                        val distanceKm = summary?.optDouble("length", Double.NaN)
+                        val durationSeconds = summary?.optDouble("time", Double.NaN)
+                        if (distanceKm != null && distanceKm.isFinite()) {
+                            Text("Расстояние: %.1f км".format(distanceKm))
+                        }
+                        if (durationSeconds != null && durationSeconds.isFinite()) {
+                            Text("В пути: %d мин".format((durationSeconds / 60.0).toInt().coerceAtLeast(1)))
+                        }
+                        LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                            items(maneuvers.length()) { index ->
+                                val maneuver = maneuvers.optJSONObject(index)
+                                val instruction = maneuver?.optString("instruction").orEmpty()
+                                if (instruction.isNotBlank()) {
+                                    Text("${index + 1}. $instruction", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !member.profileId.isNullOrBlank(),
+                    onClick = {
+                        val profileId = member.profileId ?: return@TextButton
+                        selectedMember = null
+                        routeResult = null
+                        onSelectRecipient(profileId)
+                    }
+                ) { Text("Написать") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        enabled = !routeBusy,
+                        onClick = {
+                            val origin = ownLocation
+                            if (origin == null) {
+                                mapStatus = "Не удалось определить ваше местоположение. Разрешите доступ к геолокации."
+                            } else {
+                                routeBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        backend.buildFamilyRoute(
+                                            origin.latitude, origin.longitude,
+                                            member.latitude, member.longitude, "auto"
+                                        )
+                                    }.onSuccess { routeResult = it }
+                                        .onFailure { mapStatus = it.message ?: "Не удалось построить маршрут" }
+                                    routeBusy = false
+                                }
+                            }
+                        }
+                    ) { Text(if (routeResult == null) "Маршрут" else "Обновить") }
+                    if (routeResult != null) {
+                        TextButton(onClick = {
+                            openFamilyTurnByTurnNavigation(context, member.latitude, member.longitude)
+                        }) { Text("Навигация") }
+                    }
+                }
+            }
+        )
+    }
     if (zoneToDelete != null) {
         val target = zoneToDelete
         AlertDialog(
