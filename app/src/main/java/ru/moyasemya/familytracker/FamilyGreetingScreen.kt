@@ -146,7 +146,11 @@ fun FamilyGreetingScreen(
                         poemText = translated
                         preferences.edit()
                             .putString(cacheKey, translated)
-                            .putString("daily_poem_history", updatedPoemHistory(preferences, poemNumber))
+                            .putString("daily_poem_history", DailyPoemHistory.append(
+                                preferences.getString("daily_poem_history", "").orEmpty()
+                                    .split(',').mapNotNull { it.toIntOrNull() },
+                                poemNumber
+                            ).joinToString(","))
                             .apply()
                     } else {
                         poemError = "Не удалось получить текст стихотворения."
