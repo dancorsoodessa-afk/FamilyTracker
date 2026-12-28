@@ -1643,7 +1643,6 @@ private fun FamilyScreen(
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    var is3D by remember { mutableStateOf(false) }
     LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId != null) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1916,7 +1915,6 @@ private fun MoreScreen(
     val prefs = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
-    var map3dDefault by remember { mutableStateOf(prefs.getBoolean("map_3d_default", false)) }
     var doveAnimation by remember { mutableStateOf(prefs.getBoolean("dove_animation", true)) }
     var greetingVoice by remember { mutableStateOf(prefs.getBoolean("family_greeting_voice", true)) }
     var sosVoice by remember { mutableStateOf(prefs.getBoolean("sos_voice_alert", true)) }
@@ -1998,7 +1996,7 @@ private fun MoreScreen(
                 }
                 if (selectedLanguage != "Русский (основной)") {
                     Text(
-                        "Выбор языка сохранён. Переводы всех экранов подключаются отдельным этапом.",
+                        "Перевод применяется автоматически; при первом выборе языка загружается языковая модель.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -2009,14 +2007,6 @@ private fun MoreScreen(
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(tr("Карта и сообщения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                SettingsSwitchRow(
-                    "3D-режим карты по умолчанию",
-                    "Открывать карту с объёмным отображением",
-                    map3dDefault
-                ) {
-                    map3dDefault = it
-                    prefs.edit().putBoolean("map_3d_default", it).apply()
-                }
                 SettingsSwitchRow(
                     "Анимация полёта голубя",
                     "Показывать движение символа при отправке сообщения",
@@ -2278,12 +2268,6 @@ private fun MapLibreMap(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    var is3D by remember {
-        mutableStateOf(
-            context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
-                .getBoolean("map_3d_default", false)
-        )
-    }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val currentOnMemberSelected by rememberUpdatedState(onMemberSelected)
     var doveScreenPoint by remember { mutableStateOf<android.graphics.Point?>(null) }
@@ -2347,16 +2331,6 @@ private fun MapLibreMap(
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(cameraTarget, 15.5))
         }
     }
-    LaunchedEffect(is3D, nativeMap.value) {
-        val map = nativeMap.value ?: return@LaunchedEffect
-        val current = map.cameraPosition
-        map.cameraPosition = CameraPosition.Builder()
-            .target(current.target ?: LatLng(46.4825, 30.7233))
-            .zoom(if (is3D) maxOf(current.zoom, 16.5) else 12.0)
-            .bearing(if (is3D) -15.0 else 0.0)
-            .tilt(if (is3D) 60.0 else 0.0)
-            .build()
-    }
     Box(modifier = Modifier.fillMaxSize()) {
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
@@ -2365,22 +2339,8 @@ private fun MapLibreMap(
             onCreate(null)
             getMapAsync { map ->
                 map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                    if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
-                        val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
-                            sourceLayer = "building"
-                            minZoom = 14f
-                            setFilter(Expression.has("render_height"))
-                            setProperties(
-                                PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
-                                PropertyFactory.fillExtrusionBase(Expression.literal(0)),
-                                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
-                                PropertyFactory.fillExtrusionOpacity(0.88f)
-                            )
-                        }
-                        style.addLayer(buildings)
-                    }
                     nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(if (is3D) 16.5 else 12.0).tilt(if (is3D) 60.0 else 0.0).build()
+                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).tilt(0.0).build()
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
@@ -2395,14 +2355,6 @@ private fun MapLibreMap(
                 isFlying = false,
                 modifier = Modifier.offset { IntOffset(point.x - 20, point.y - 20) }
             )
-        }
-        FilledTonalButton(
-            onClick = { is3D = !is3D },
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-        ) {
-            Icon(if (is3D) Icons.Default.Map else Icons.Default.ViewInAr, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(if (is3D) "2D" else "3D")
         }
     }
     DisposableEffect(lifecycleOwner) {
