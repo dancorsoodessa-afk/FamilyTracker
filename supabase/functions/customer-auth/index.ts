@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
     if (password.length < 8 || password.length > 128) {
       return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
     }
-    const email = `family_${username}@accounts.familytracker.invalid`;
+    const email = `user_${username}@accounts.familytracker.invalid`;
 
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
