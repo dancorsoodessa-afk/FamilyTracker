@@ -7,6 +7,11 @@ import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
 import android.os.PowerManager
 import android.os.Bundle
@@ -60,6 +65,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
@@ -1938,6 +1944,49 @@ private fun MoreScreen(
 }
 
 
+private fun createMemberMarkerBitmap(context: Context, pin: LocationPin): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val width = (156 * density).toInt()
+    val height = (82 * density).toInt()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val centerX = width / 2f
+    val pillHeight = 25f * density
+    val avatarRadius = 22f * density
+    val avatarY = 54f * density
+    val label = pin.displayName.take(17)
+    paint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    paint.textSize = 11f * density
+    val labelWidth = (paint.measureText(label) + 20f * density).coerceAtMost(width - 4f * density)
+    val pill = RectF(centerX - labelWidth / 2f, 2f * density, centerX + labelWidth / 2f, pillHeight)
+    paint.color = android.graphics.Color.rgb(8, 15, 17)
+    canvas.drawRoundRect(pill, 12f * density, 12f * density, paint)
+    paint.color = android.graphics.Color.WHITE
+    paint.textAlign = Paint.Align.CENTER
+    canvas.drawText(label, centerX, 18f * density, paint)
+
+    paint.color = android.graphics.Color.rgb(15, 118, 110)
+    canvas.drawCircle(centerX, avatarY, avatarRadius, paint)
+    paint.color = android.graphics.Color.WHITE
+    paint.textSize = 16f * density
+    val initial = pin.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    canvas.drawText(initial, centerX, avatarY + 6f * density, paint)
+
+    paint.color = if (pin.battery != null && pin.battery < 15) {
+        android.graphics.Color.rgb(220, 38, 38)
+    } else {
+        android.graphics.Color.rgb(22, 163, 74)
+    }
+    canvas.drawCircle(centerX + 17f * density, avatarY + 16f * density, 5f * density, paint)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.5f * density
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(centerX + 17f * density, avatarY + 16f * density, 5f * density, paint)
+    paint.style = Paint.Style.FILL
+    return bitmap
+}
+
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
     val angularDistance = radiusMeters.toDouble() / earthRadius
@@ -1991,6 +2040,7 @@ private fun MapLibreMap(
                     .position(LatLng(pin.latitude, pin.longitude))
                     .title(pin.displayName)
                     .snippet(pin.profileId ?: "")
+                    .icon(IconFactory.getInstance(context).fromBitmap(createMemberMarkerBitmap(context, pin)))
             )
         }
         if (routeCoordinates.size >= 2) {
