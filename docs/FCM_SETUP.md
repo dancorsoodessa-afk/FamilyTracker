@@ -1,5 +1,15 @@
 # Firebase Cloud Messaging configuration
 
+## Current connection status — 29.12.2026
+
+- A dedicated Google Cloud project was created: `moyasemya-familytracker-2026`.
+- Firebase Management API and Firebase Cloud Messaging API are enabled for that project.
+- Adding Firebase through the Management API currently returns `403 PERMISSION_DENIED`. Google documents that this can also happen until the Firebase Terms of Service are accepted in Firebase Console.
+- GitHub currently has only the four Android signing secrets; all four `FIREBASE_*` build secrets listed below are still absent.
+- The Supabase sender secret `FIREBASE_SERVICE_ACCOUNT_JSON` has not yet been verified or installed.
+- No manual `google-services.json` download is required by this branch.
+
+
 The Android FCM client and Supabase sender are implemented, but delivery is not considered ready until a Firebase project is connected and the health check reports both server configuration and a registered device.
 
 ## Android build configuration
