@@ -224,41 +224,6 @@ class FamilyBackend(context: Context) {
         )
     }
 
-    suspend fun translateMessage(text: String, targetLanguage: String): String =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(text.isNotBlank() && text.length <= 5000) { "Текст для перевода должен содержать от 1 до 5000 символов" }
-            require(targetLanguage in setOf("ru", "en", "uk", "be", "kk", "uz", "de", "fr", "es", "it", "pt", "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id")) {
-                "Выбран неподдерживаемый язык"
-            }
-            val result = request(
-                "POST",
-                "/functions/v1/family-translate",
-                JSONObject().put("text", text).put("target_language", targetLanguage)
-            )
-            result.optString("translation").takeIf { it.isNotBlank() }
-                ?: error("Перевод не получен")
-        }
-
-    suspend fun translateMessagesBatch(texts: List<String>, targetLanguage: String): List<String> =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(texts.isNotEmpty() && texts.size <= 10) { "Пакет должен содержать от 1 до 10 сообщений" }
-            require(texts.all { it.isNotBlank() && it.length <= 2000 }) { "Одно из сообщений слишком длинное для пакетного перевода" }
-            require(targetLanguage in FamilyLanguage.supportedCodes) { "Выбран неподдерживаемый язык" }
-            val result = request(
-                "POST",
-                "/functions/v1/family-translate",
-                JSONObject()
-                    .put("texts", JSONArray(texts))
-                    .put("target_language", targetLanguage)
-                    .put("mode", "messages")
-            )
-            val translations = result.optJSONArray("translations") ?: error("Пакетный перевод не получен")
-            if (translations.length() != texts.size) error("Получено неполное число переводов")
-            (0 until translations.length()).map { index ->
-                translations.optString(index).takeIf { it.isNotBlank() } ?: texts[index]
-            }
-        }
-
     suspend fun translateUiBatch(texts: List<String>, targetLanguage: String): List<String> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(texts.isNotEmpty() && texts.size <= 20) { "Пакет перевода должен содержать от 1 до 20 строк" }
