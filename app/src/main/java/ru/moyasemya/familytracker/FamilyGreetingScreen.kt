@@ -285,7 +285,7 @@ fun FamilyGreetingScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center)
                     else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(poemError ?: "Стихотворение появится после подключения к интернету.",
+                        Text(tr(poemError ?: "Стихотворение появится после подключения к интернету."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center)
                         TextButton(onClick = { poemRetry++ }) { Text(tr("Повторить загрузку")) }
