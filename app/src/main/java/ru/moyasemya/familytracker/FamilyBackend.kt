@@ -249,6 +249,16 @@ class FamilyBackend(context: Context) {
             JSONArray().apply { ordered.forEach { put(it) } }
         }
 
+    suspend fun markMessagesDelivered(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_delivered", deviceArgs().put("p_conversation_id", conversationId))
+        }
+
+    suspend fun markMessagesRead(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read", deviceArgs().put("p_conversation_id", conversationId))
+        }
+
     suspend fun clearConversation(conversationId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val family = familyId() ?: error("Семья не подключена")
@@ -527,7 +537,12 @@ class FamilyBackend(context: Context) {
                         .ifBlank { JSONObject(response).optString("msg") }
                         .ifBlank { JSONObject(response).optString("error") }
                 }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code")
+                val safeMessage = message?.takeIf { it.isNotBlank() } ?: "Ошибка сервера: HTTP $code"
+                val userMessage = if (safeMessage.contains("object not found", ignoreCase = true) ||
+                    safeMessage.contains("object_not_found", ignoreCase = true)) {
+                    "Запрошенный объект больше недоступен."
+                } else safeMessage
+                throw IllegalStateException(userMessage)
             }
             return if (response.isBlank()) JSONObject() else when {
                 response.trimStart().startsWith("[") -> JSONObject().put("data", JSONArray(response))
