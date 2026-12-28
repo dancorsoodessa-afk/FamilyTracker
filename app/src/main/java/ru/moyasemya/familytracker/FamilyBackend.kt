@@ -142,6 +142,21 @@ class FamilyBackend(context: Context) {
             ?: error("Gemini не вернул ответ")
     }
 
+    suspend fun translateMessage(text: String, targetLanguage: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(text.isNotBlank() && text.length <= 5000) { "Текст для перевода должен содержать от 1 до 5000 символов" }
+            require(targetLanguage in setOf("ru", "en", "uk", "be", "kk", "uz", "de", "fr", "es", "it", "pt", "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id")) {
+                "Выбран неподдерживаемый язык"
+            }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject().put("text", text).put("target_language", targetLanguage)
+            )
+            result.optString("translation").takeIf { it.isNotBlank() }
+                ?: error("Перевод не получен")
+        }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
