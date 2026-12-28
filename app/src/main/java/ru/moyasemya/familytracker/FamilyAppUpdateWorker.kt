@@ -64,7 +64,7 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) {
                 manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Обновления приложения", NotificationManager.IMPORTANCE_DEFAULT)
+                    NotificationChannel(CHANNEL_ID, AppLocalization.text("Обновления приложения"), NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
             if (Build.VERSION.SDK_INT >= 33 &&
