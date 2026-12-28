@@ -1601,11 +1601,6 @@ private fun FamilyNavigationScreen(
     val distanceLabel = if (maneuverMeters >= 1000) "%.1f км".format(maneuverMeters / 1000.0)
         else "${maneuverMeters.toInt().coerceAtLeast(0)} м"
     val progress = if (path.size > 1) nearestIndex.toFloat() / path.lastIndex else 0f
-    val languageCode = FamilyLanguage.codeFor(
-        context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
-            .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
-    )
-
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1613,9 +1608,6 @@ private fun FamilyNavigationScreen(
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(tr("Через $distanceLabel"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text(tr(instruction.ifBlank { "Продолжайте движение по маршруту" }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                }
-                IconButton(onClick = { speakFamilyText(context, instruction, languageCode) }) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = tr("Озвучить манёвр"))
                 }
             }
         }
