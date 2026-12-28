@@ -79,6 +79,18 @@ fun FamilySafetyScreen(
     }
 
     LaunchedEffect(familyId) {
+        while (true) {
+            latestSosMessage = runCatching {
+                val alerts = backend.loadSosAlerts()
+                alerts.optJSONObject(0)?.let {
+                    it.optString("display_name").ifBlank { "Участник" } + ": " + it.optString("message")
+                }.orEmpty()
+            }.getOrDefault(latestSosMessage)
+            kotlinx.coroutines.delay(10000)
+        }
+    }
+
+    LaunchedEffect(familyId) {
         loading = true
         zones = if (familyId.isNullOrBlank()) emptyList()
             else runCatching { LocalFamilyDatabase.get(context).familyDao().zones(familyId) }.getOrDefault(emptyList())
