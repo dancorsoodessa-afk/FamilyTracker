@@ -129,7 +129,7 @@ fun FamilySafetyScreen(
                 }
                 Text(tr("Мгновенная отправка сигнала семье с вашим последним местоположением."))
                 Button(
-                    onClick = { showSosConfirmation = true },
+                    onClick = { sosSent = false; showSosConfirmation = true },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert)
                 ) { Text(tr("Отправить SOS")) }
