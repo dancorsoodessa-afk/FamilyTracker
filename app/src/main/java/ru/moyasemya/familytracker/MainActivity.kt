@@ -1079,11 +1079,62 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean, requestNotifications: () -> Unit, onSignOut: () -> Unit) {
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+private fun MoreScreen(
+    modifier: Modifier,
+    darkTheme: Boolean,
+    onDarkThemeChange: (Boolean) -> Unit,
+    notificationsGranted: Boolean,
+    requestNotifications: () -> Unit,
+    onSignOut: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val prefs = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    var map3dDefault by remember { mutableStateOf(prefs.getBoolean("map_3d_default", false)) }
+    var doveAnimation by remember { mutableStateOf(prefs.getBoolean("dove_animation", true)) }
+    var greetingVoice by remember { mutableStateOf(prefs.getBoolean("family_greeting_voice", true)) }
+    var sosVoice by remember { mutableStateOf(prefs.getBoolean("sos_voice_alert", true)) }
+    var geminiVoice by remember { mutableStateOf(prefs.getBoolean("gemini_voice", true)) }
+    var selectedLanguage by remember { mutableStateOf(prefs.getString("interface_language", "Русский (основной)") ?: "Русский (основной)") }
+    var languageMenu by remember { mutableStateOf(false) }
+
+    val languages = listOf(
+        "Русский (основной)", "English", "Українська", "Беларуская", "Қазақша",
+        "Oʻzbekcha", "Deutsch", "Français", "Español", "Italiano", "Português",
+        "Polski", "Türkçe", "العربية", "हिन्दी", "中文", "日本語", "한국어",
+        "Tiếng Việt", "Indonesia"
+    )
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -1093,48 +1144,192 @@ private fun MoreScreen(modifier: Modifier, darkTheme: Boolean, onDarkThemeChange
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    Column(modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Тёмная тема", fontWeight = FontWeight.SemiBold)
-                Text("Сохранится на этом телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Оформление (тема)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                SettingsSwitchRow(
+                    "Тёмная тема",
+                    if (darkTheme) "Сейчас включена тёмная тема" else "Сейчас включена светлая тема",
+                    darkTheme,
+                    onDarkThemeChange
+                )
             }
-            Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
-            OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text("Разрешить уведомления") }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Язык интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("20 языков", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { languageMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(selectedLanguage, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                        languages.forEach { language ->
+                            DropdownMenuItem(
+                                text = { Text(language) },
+                                onClick = {
+                                    selectedLanguage = language
+                                    prefs.edit().putString("interface_language", language).apply()
+                                    languageMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (selectedLanguage != "Русский (основной)") {
+                    Text(
+                        "Выбор языка сохранён. Переводы всех экранов подключаются отдельным этапом.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Карта и сообщения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                SettingsSwitchRow(
+                    "3D-режим карты по умолчанию",
+                    "Открывать карту с объёмным отображением",
+                    map3dDefault
+                ) {
+                    map3dDefault = it
+                    prefs.edit().putBoolean("map_3d_default", it).apply()
+                }
+                SettingsSwitchRow(
+                    "Анимация полёта голубя",
+                    "Показывать движение символа при отправке сообщения",
+                    doveAnimation
+                ) {
+                    doveAnimation = it
+                    prefs.edit().putBoolean("dove_animation", it).apply()
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Звук и голос", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                SettingsSwitchRow(
+                    "Приветствие семьи",
+                    "Русское голосовое приветствие один раз в день",
+                    greetingVoice
+                ) {
+                    greetingVoice = it
+                    prefs.edit().putBoolean("family_greeting_voice", it).apply()
+                }
+                SettingsSwitchRow(
+                    "Голосовое оповещение SOS",
+                    "Фраза «Внимание! Внимание!»",
+                    sosVoice
+                ) {
+                    sosVoice = it
+                    prefs.edit().putBoolean("sos_voice_alert", it).apply()
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("ИИ-помощник Gemini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                SettingsSwitchRow(
+                    "Голосовые ответы Gemini",
+                    "Будет доступно после подключения серверного API",
+                    geminiVoice,
+                    enabled = false
+                ) { geminiVoice = it }
+                Text(
+                    "Серверный доступ к Gemini пока не подключён.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Конфиденциальность и разрешения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Геопозиция передаётся только после явного согласия. Разрешения Android можно изменить в настройках устройства.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Открыть разрешения приложения") }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Уведомления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (notificationsGranted) "Уведомления разрешены."
+                    else "Разрешите уведомления, чтобы получать важные сигналы.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
+                    OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) {
+                        Text("Разрешить уведомления")
+                    }
+                }
+            }
+        }
+
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Работа в фоне", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (batteryExempt) "Ограничение батареи для приложения отключено."
+                    else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (!batteryExempt) {
+                    OutlinedButton(
+                        onClick = {
+                            val request = Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            runCatching { context.startActivity(request) }
+                                .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Разрешить работу без ограничений батареи") }
+                }
+                Text(
+                    "На телефонах Huawei дополнительно проверьте автозапуск и работу приложения в фоне.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
         Text(
-            if (batteryExempt) "Ограничение батареи для приложения отключено."
-            else "Чтобы телефон не останавливал передачу геопозиции, разрешите работу без ограничений батареи.",
+            "Моя семья (FamilyTracker) · Android",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.labelSmall
         )
-        if (!batteryExempt) {
-            OutlinedButton(
-                onClick = {
-                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-                    runCatching { context.startActivity(request) }
-                        .onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Разрешить работу без ограничений батареи") }
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+            Text("Выйти из аккаунта")
         }
-        Text(
-            "На телефонах Huawei дополнительно проверьте разрешение автозапуска и работу приложения в фоне в настройках системы.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Выйти из аккаунта") }
     }
 }
 
