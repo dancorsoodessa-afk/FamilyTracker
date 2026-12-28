@@ -88,13 +88,13 @@ class GeofenceRegistration(private val context: Context) {
 internal object GeofenceRegistrationFingerprint {
     fun create(zones: List<SafeZoneEntity>, enabled: Boolean): String {
         val definition = buildString {
-            append(if (enabled) "enabled\\n" else "disabled\\n")
+            append(if (enabled) "enabled\n" else "disabled\n")
             zones.sortedBy { it.id }.forEach { zone ->
                 append(zone.id).append('|')
                 append(zone.familyId).append('|')
                 append(zone.latitude).append('|')
                 append(zone.longitude).append('|')
-                append(zone.radiusMeters).append('\\n')
+                append(zone.radiusMeters).append('\n')
             }
         }
         val digest = MessageDigest.getInstance("SHA-256")
