@@ -31,7 +31,7 @@ class PendingChatMessageWorker(
                 try {
                     backend.sendMessage(
                         conversationId = message.conversationId,
-                        body = message.body,
+                        body = LocalDataCipher.decrypt(message.body),
                         clientMessageId = message.clientMessageId
                     )
                     dao.deletePendingChatMessage(message.clientMessageId)
