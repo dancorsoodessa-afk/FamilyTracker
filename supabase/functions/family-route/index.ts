@@ -39,6 +39,26 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Координаты начала или назначения указаны неверно." }, 400);
     }
     if (!costing.has(mode)) return json({ error: "Этот способ передвижения не поддерживается." }, 400);
+    const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
+    let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey && secretKeysRaw) {
+      try { serviceKey = JSON.parse(secretKeysRaw)["default"]; } catch { /* invalid fallback secret */ }
+    }
+    if (!serviceKey) return json({ error: "Серверная проверка лимитов не настроена." }, 503);
+    const admin = createClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: allowed, error: quotaError } = await admin.rpc("consume_family_api_quota", {
+      p_user_id: user.id,
+      p_action: "route",
+      p_limit: 30,
+      p_window: "hour",
+    });
+    if (quotaError) {
+      console.error("API quota check failed", quotaError.message);
+      return json({ error: "Не удалось проверить лимит запросов." }, 503);
+    }
+    if (allowed !== true) return json({ error: "Достигнут лимит запросов. Попробуйте позже." }, 429);
     const response = await fetch("https://valhalla1.openstreetmap.de/route", {
       method: "POST",
       headers: {
