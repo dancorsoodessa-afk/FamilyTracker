@@ -661,23 +661,27 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
-    LaunchedEffect(visualFlight?.id) {
-        while (true) {
-            val flight = visualFlight ?: break
-            if (flight.status == "read") break
-            runCatching {
-                val rows = backend.getMessages(flight.conversationId)
-                val row = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                    .firstOrNull { it.optString("id") == flight.messageId }
-                val nextStatus = when {
-                    row == null -> flight.status
-                    row.optString("read_at").isNotBlank() -> "read"
-                    row.optString("delivered_at").isNotBlank() -> "delivered"
-                    else -> "sent"
+    LaunchedEffect(visualFlight?.id, lifecycleOwner) {
+        val flightId = visualFlight?.id ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            for (attempt in 0 until 60) {
+                val flight = visualFlight ?: break
+                if (flight.id != flightId || flight.status == "read") break
+                runCatching {
+                    val rows = backend.getMessages(flight.conversationId)
+                    val row = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                        .firstOrNull { it.optString("id") == flight.messageId }
+                    val nextStatus = when {
+                        row == null -> flight.status
+                        row.optString("read_at").isNotBlank() -> "read"
+                        row.optString("delivered_at").isNotBlank() -> "delivered"
+                        else -> "sent"
+                    }
+                    if (nextStatus != flight.status) visualFlight = flight.copy(status = nextStatus)
                 }
-                if (nextStatus != flight.status) visualFlight = flight.copy(status = nextStatus)
+                if (visualFlight?.status == "read") break
+                delay(3000)
             }
-            delay(1500)
         }
     }
     LaunchedEffect(familyId, lifecycleOwner) {
