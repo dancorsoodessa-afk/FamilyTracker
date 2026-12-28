@@ -1813,7 +1813,6 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     return bitmap
 }
 
-@Composable
 private fun createDoveMarkerBitmap(context: Context): Bitmap {
     val density = context.resources.displayMetrics.density
     val size = (42f * density).toInt().coerceAtLeast(42)
