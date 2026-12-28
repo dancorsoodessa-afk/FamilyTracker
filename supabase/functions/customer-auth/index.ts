@@ -54,12 +54,26 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = body?.action;
-    const username = String(body?.username ?? "").trim().toLowerCase();
+    const identifier = String(body?.username ?? body?.email ?? "").trim().toLowerCase();
     const password = String(body?.password ?? "");
     const displayName = String(body?.display_name ?? "").trim();
+    const isEmail = identifier.length <= 254 &&
+      /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(identifier);
+    let username = identifier;
+    let email = "";
 
-    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-      return reply({ error: "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание" }, 400);
+    if (isEmail) {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identifier));
+      const hash = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0")
+      ).join("");
+      username = `email_${hash.slice(0, 24)}`;
+      email = identifier;
+    } else {
+      if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+        return reply({ error: "Введите логин (3–32 символа) или действующий адрес электронной почты" }, 400);
+      }
+      email = `user_${username}@accounts.familytracker.invalid`;
     }
     if (password.length < 8 || password.length > 128) {
       return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
@@ -68,16 +82,16 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const email = `user_${username}@accounts.familytracker.invalid`;
 
     if (action === "register") {
       if (displayName.length < 1 || displayName.length > 80) {
         return reply({ error: "Введите имя от 1 до 80 символов" }, 400);
       }
 
-      const { data: existing } = await admin
-        .from("customer_usernames").select("username").eq("username", username).maybeSingle();
-      if (existing) return reply({ error: "Этот логин уже занят" }, 409);
+      const { data: existing } = isEmail
+        ? await admin.from("customer_usernames").select("username").eq("email", identifier).maybeSingle()
+        : await admin.from("customer_usernames").select("username").eq("username", username).maybeSingle();
+      if (existing) return reply({ error: isEmail ? "Этот адрес уже используется" : "Этот логин уже занят" }, 409);
 
       let passwordIsPwned: boolean;
       try {
@@ -100,15 +114,18 @@ Deno.serve(async (req: Request) => {
       }
 
       const { error: mapError } = await admin.from("customer_usernames")
-        .insert({ username, auth_user_id: created.user.id });
+        .insert({ username, email: isEmail ? identifier : null, auth_user_id: created.user.id });
       if (mapError) {
         await admin.auth.admin.deleteUser(created.user.id);
         return reply({ error: mapError.code === "23505" ? "Этот логин уже занят" : "Не удалось сохранить логин" }, 409);
       }
     } else if (action === "login") {
-      const { data: account } = await admin.from("customer_usernames")
-        .select("auth_user_id").eq("username", username).maybeSingle();
+      const { data: account } = isEmail
+        ? await admin.from("customer_usernames").select("auth_user_id,email").eq("email", identifier).maybeSingle()
+        : await admin.from("customer_usernames").select("auth_user_id,email").eq("username", username).maybeSingle();
       if (!account) return reply({ error: "Неверный логин или пароль" }, 401);
+      if (isEmail && account.email) email = account.email;
+      if (!isEmail && account.email) email = account.email;
     } else {
       return reply({ error: "Неизвестное действие" }, 400);
     }
