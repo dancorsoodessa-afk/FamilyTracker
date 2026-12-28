@@ -12,6 +12,12 @@ import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.tasks.await
 
+internal fun isZoneAssignedToProfile(zone: SafeZoneEntity, profileId: String?): Boolean {
+    if (zone.targetProfileIds.isBlank()) return true
+    if (profileId.isNullOrBlank()) return false
+    return profileId in zone.targetProfileIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
 class GeofenceRegistration(private val context: Context) {
     private val client = LocationServices.getGeofencingClient(context)
 
@@ -34,10 +40,7 @@ class GeofenceRegistration(private val context: Context) {
 
         val ownProfileId = FamilyBackend(context).deviceProfileId()
         val geofences = zones.filter { zone ->
-            zone.enabled && (
-                zone.targetProfileIds.isBlank() ||
-                    (ownProfileId != null && ownProfileId in zone.targetProfileIds.split(","))
-            )
+            zone.enabled && isZoneAssignedToProfile(zone, ownProfileId)
         }.take(100).map { zone ->
             Geofence.Builder()
                 .setRequestId(zone.id)
