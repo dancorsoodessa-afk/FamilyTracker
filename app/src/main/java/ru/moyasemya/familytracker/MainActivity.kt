@@ -1765,6 +1765,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var conversationId by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
+    var translatedMessageBodies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var showingOriginalMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var draft by remember { mutableStateOf("") }
     var flyingDoveMessageId by remember { mutableStateOf<String?>(null) }
     var refreshMessages by remember { mutableIntStateOf(0) }
@@ -1772,6 +1774,26 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val ownProfileId = backend.deviceProfileId()
+    val interfaceLanguage = remember {
+        val preferences = context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+        FamilyLanguage.codeFor(preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)")
+    }
+    LaunchedEffect(messages, interfaceLanguage, ownProfileId) {
+        if (interfaceLanguage == "ru") {
+            translatedMessageBodies = emptyMap()
+            showingOriginalMessageIds = emptySet()
+        } else {
+            val translated = mutableMapOf<String, String>()
+            messages.filter { it.senderId != ownProfileId && it.body.isNotBlank() && it.body.length <= 500 }.forEach { message ->
+                val result = runCatching {
+                    FamilyLocalizer.translate(context, message.body, interfaceLanguage)
+                }.getOrDefault(message.body)
+                if (result != message.body) translated[message.id] = result
+            }
+            translatedMessageBodies = translated
+            showingOriginalMessageIds = emptySet()
+        }
+    }
     LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -1821,7 +1843,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        Text(message.body)
+                        val translatedBody = translatedMessageBodies[message.id]
+                        val showOriginal = message.id in showingOriginalMessageIds
+                        Text(if (showOriginal) message.body else translatedBody ?: message.body)
+                        if (translatedBody != null) {
+                            TextButton(onClick = {
+                                showingOriginalMessageIds = if (showOriginal) {
+                                    showingOriginalMessageIds - message.id
+                                } else {
+                                    showingOriginalMessageIds + message.id
+                                }
+                            }) {
+                                Text(tr(if (showOriginal) "Показать перевод" else "Показать оригинал"))
+                            }
+                        }
                         if (message.senderId == ownProfileId) {
                             DoveDeliveryIndicator(
                                 status = message.deliveryStatus,
