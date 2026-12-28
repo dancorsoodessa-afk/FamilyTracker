@@ -30,13 +30,15 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
  }
  override fun onMessageReceived(message: RemoteMessage) {
   super.onMessageReceived(message)
+  val language = getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getString("app_language", "ru") ?: "ru"
+  AppLocalization.initialize(this, language)
   val data=message.data
   val kind=data["type"] ?: "general"
   val sos=kind=="sos"
   val channel=if(sos) SOS_CHANNEL else CHAT_CHANNEL
   val manager=getSystemService(NotificationManager::class.java)
   if(Build.VERSION.SDK_INT>=26 && manager.getNotificationChannel(channel)==null) {
-   val ch=NotificationChannel(channel,if(sos) "Сигналы SOS" else "Сообщения семьи",if(sos) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
+   val ch=NotificationChannel(channel,AppLocalization.text(if(sos) "Сигналы SOS" else "Сообщения семьи"),if(sos) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
    ch.enableVibration(true)
    if(sos) ch.vibrationPattern=longArrayOf(0,500,250,500,250,800)
    ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),null)
@@ -48,8 +50,8 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
    if(!conversation.isNullOrBlank()) putExtra("push_conversation_id",conversation)
   }
   val pending=PendingIntent.getActivity(this,(conversation ?: kind).hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-  val title=data["title"] ?: message.notification?.title ?: "Моя семья"
-  val body=data["body"] ?: message.notification?.body ?: "У вас новое уведомление"
+  val title=data["title"] ?: message.notification?.title ?: AppLocalization.text("Моя семья")
+  val body=data["body"] ?: message.notification?.body ?: AppLocalization.text("У вас новое уведомление")
   val notification=Notification.Builder(this,channel)
    .setSmallIcon(android.R.drawable.ic_dialog_info)
    .setContentTitle(title.take(100)).setContentText(body.take(500))
@@ -60,7 +62,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   manager.notify((conversation ?: kind).hashCode(),notification)
   if (sos && !getSharedPreferences("family_runtime", Context.MODE_PRIVATE)
       .getBoolean("app_foreground", false)) {
-   SosVoiceAlert.speak(applicationContext)
+   SosVoiceAlert.speak(applicationContext, AppLocalization.text("Внимание! Внимание!"))
   }
  }
  companion object {
