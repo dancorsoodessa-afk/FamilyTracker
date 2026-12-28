@@ -524,7 +524,7 @@ private fun FamilyHome(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val signOutSafely = {
+    val signOutSafely: () -> Unit = {
         scope.launch {
             runCatching { backend.unregisterPushToken() }
             onSignOut()
@@ -2379,7 +2379,10 @@ private fun MapLibreMap(
                 path.map { it.latitude to it.longitude },
                 flightProgress
             )
-            doveScreenPoint = point?.let { map.projection.toScreenLocation(LatLng(it.first, it.second)) }
+            doveScreenPoint = point?.let {
+                val screen = map.projection.toScreenLocation(LatLng(it.first, it.second))
+                android.graphics.Point(screen.x.toInt(), screen.y.toInt())
+            }
         }
     }
     LaunchedEffect(cameraTarget, nativeMap.value) {
