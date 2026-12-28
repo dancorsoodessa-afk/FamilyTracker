@@ -517,10 +517,10 @@ private fun FamilyHome(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Профиль") })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text("Маршрут") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text("Безопасность") })
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
             }
         }
     ) { padding ->
@@ -535,17 +535,18 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                // Queue the spoken SOS warning locally before sending the network alert.
-                // FamilyGreeting prefers an available Russian female TTS voice.
-                if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
-                greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
-                scope.launch {
-                    runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                        .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
-                }
-            }, error = error)
-            1 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
-            2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
+                    if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
+                    greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                    scope.launch {
+                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                    }
+                },
+                error = error,
+                securityOnly = false,
+                onOpenRoute = { tab = 5 }
+            )
+            1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
                     if (enabled && !trackingGranted) {
                         pendingEnableSharing = true
@@ -553,7 +554,6 @@ private fun FamilyHome(
                     } else if (enabled) {
                         pendingEnableSharing = true
                     } else {
-                        // Stop local tracking immediately on opt-out; do not wait for the server.
                         sharing = false
                         stopTracking()
                         scope.launch {
@@ -563,19 +563,41 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            3 -> MoreScreen(
+            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
+            3 -> MapScreen(
+                Modifier.padding(padding), backend, familyId, trackingGranted, sharing, backgroundLocationGranted,
+                enableLocation = {
+                    pendingEnableSharing = true
+                    if (!trackingGranted) requestLocation()
+                },
+                requestBackgroundLocation = requestBackgroundLocation,
+                startZoneSelection = false,
+                onZoneSelectionHandled = {},
+                onSos = {
+                    if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
+                    greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                    scope.launch {
+                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                    }
+                },
+                error = error,
+                securityOnly = true,
+                onOpenRoute = { tab = 5 }
+            )
+            4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
-                requestNotifications, { activeConversationId = it }, { tab = 1 },
+                requestNotifications, { activeConversationId = it }, { tab = 2 },
                 { zoneSelectionRequested = true; tab = 0 }, onSignOut
             )
-            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
+            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, onBack = { tab = 0 })
         }
     }
 }
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -837,19 +859,31 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val mapHeight = maxHeight * 0.68f
         Column(Modifier.fillMaxSize()) {
-            Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
-                MapLibreMap(
-                    Modifier.fillMaxSize(),
-                    familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
-                    safeZones,
-                    onMapTap = { point ->
-                        if (selectingZonePoint) {
-                            selectedZonePoint = point
-                            showZoneDialog = true
-                            mapStatus = null
-                        }
+            if (securityOnly) {
+                Text("Безопасность", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onOpenRoute) {
+                        Icon(Icons.Default.Route, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Маршрут А–Б")
                     }
-                )
+                }
+                Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
+                    MapLibreMap(
+                        Modifier.fillMaxSize(),
+                        familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
+                        safeZones,
+                        onMapTap = { point ->
+                            if (selectingZonePoint) {
+                                selectedZonePoint = point
+                                showZoneDialog = true
+                                mapStatus = null
+                            }
+                        }
+                    )
+                }
             }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
