@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,6 +89,7 @@ fun FamilyGreetingScreen(
     var poemText by remember { mutableStateOf<String?>(null) }
     var poemLoading by remember { mutableStateOf(true) }
     var poemError by remember { mutableStateOf<String?>(null) }
+    var poemRetry by remember { mutableIntStateOf(0) }
     var hasSpokenGreeting by remember { mutableStateOf(false) }
     var hasSpokenPoem by remember { mutableStateOf(false) }
     var engine by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -123,7 +125,7 @@ fun FamilyGreetingScreen(
         }
     }
 
-    LaunchedEffect(poemNumber) {
+    LaunchedEffect(poemNumber, poemRetry) {
         poemLoading = true
         poemError = null
         val cacheKey = "daily_poem_cache_$poemNumber"
@@ -246,9 +248,12 @@ fun FamilyGreetingScreen(
                     poemText != null -> Text(poemText!!,
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center)
-                    else -> Text(poemError ?: "Стихотворение появится после подключения к интернету.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center)
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(poemError ?: "Стихотворение появится после подключения к интернету.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
+                        TextButton(onClick = { poemRetry++ }) { Text("Повторить загрузку") }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
