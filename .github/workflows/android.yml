@@ -1,9 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts, stitch-ui-integration-20261228 ]
   pull_request:
-    branches: [ main, device-profiles, build/customer-accounts, stitch-ui-integration-20261228 ]
   workflow_dispatch:
 
 
