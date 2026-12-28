@@ -79,8 +79,6 @@ private val Coral = FamilyDesign.LightTertiary
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class MapMessageFlight(val id: String, val from: LatLng, val to: LatLng, val recipient: String, val status: String = "sent")
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
-private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
-private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -1307,11 +1305,6 @@ private fun MoreScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
-    var greetingEnabled by remember { mutableStateOf(familyPreferences.getBoolean("greeting_enabled", true)) }
-    var greetingVolume by remember { mutableFloatStateOf(familyPreferences.getFloat("greeting_volume", 0.8f)) }
-    val greetingPreview = remember { FamilyGreeting(context) }
-    DisposableEffect(greetingPreview) { onDispose { greetingPreview.shutdown() } }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var familyChatMembers by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     var selectedDirectProfileId by remember { mutableStateOf("") }
