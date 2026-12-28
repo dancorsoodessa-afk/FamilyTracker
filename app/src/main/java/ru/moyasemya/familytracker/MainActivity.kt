@@ -781,7 +781,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 val maneuver = maneuvers.optJSONObject(index)
                                 val instruction = maneuver?.optString("instruction").orEmpty()
                                 if (instruction.isNotBlank()) {
-                                    Text("${index + 1}. $instruction", style = MaterialTheme.typography.bodySmall)
+                                    Text("${index + 1}. ${tr(instruction)}", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -870,7 +870,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         AlertDialog(
             onDismissRequest = { zoneToDelete = null },
             title = { Text(tr("Удалить безопасную зону?")) },
-            text = { Text("Зона «${target?.name.orEmpty()}» будет удалена с этого телефона.") },
+            text = { Text(tr("Зона «") + target?.name.orEmpty() + tr("» будет удалена с этого телефона.")) },
             confirmButton = {
                 TextButton(onClick = {
                     val zone = target ?: return@TextButton
@@ -903,7 +903,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         label = { Text(tr("Название: дом, школа, работа…")) },
                         singleLine = true
                     )
-                    Text("Радиус: ${zoneRadius.toInt()} м")
+                    Text(tr("Радиус: ") + zoneRadius.toInt() + tr(" м"))
                     Slider(
                         value = zoneRadius,
                         onValueChange = { zoneRadius = it },
@@ -1146,13 +1146,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         if (safeZones.isNotEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(10.dp)) {
-                    Text("Безопасные зоны (${safeZones.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(tr("Безопасные зоны") + " (${safeZones.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Column(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState())) {
                         safeZones.forEach { zone ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
                                     Text(zone.name, fontWeight = FontWeight.SemiBold)
-                                    Text("Радиус ${zone.radiusMeters.toInt()} м", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    Text(tr("Радиус ") + zone.radiusMeters.toInt() + tr(" м"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = {
                                     editingZone = zone
@@ -1173,7 +1173,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         }
         if (latestSos.isNotBlank()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
+                Text(tr("Сигнал SOS: ") + latestSos, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
             }
         }
         if (!granted) {
@@ -1262,7 +1262,7 @@ private fun FamilyScreen(
             }, modifier = Modifier.fillMaxWidth()) { Text(tr("Создать код приглашения")) }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
-                Text("Код: $inviteCode", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text(tr("Код: ") + inviteCode, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Text(tr("Ссылка для приглашения"), fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
