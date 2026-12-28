@@ -1150,7 +1150,9 @@ private suspend fun syncSafeZones(
                 enabled = row.optBoolean("enabled", true),
                 notifyOnEnter = row.optBoolean("notify_on_enter", true),
                 notifyOnExit = row.optBoolean("notify_on_exit", true),
-                createdAt = updatedAt
+                createdAt = updatedAt,
+                targetProfileIds = (row.optJSONArray("target_profile_ids") ?: JSONArray())
+                    .let { ids -> (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.joinToString(",") }
             )
         )
     }
