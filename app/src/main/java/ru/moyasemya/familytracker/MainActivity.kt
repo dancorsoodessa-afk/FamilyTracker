@@ -1859,10 +1859,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     // The screen is STARTED here, so incoming messages are now visible to the user.
                     backend.markMessagesRead(id)
                     if (targetLanguage != "ru") {
-                        loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
-                            it.id !in availableTranslations && it.id !in pendingTranslations &&
-                            it.id !in translationFailures
-                        }.forEach { message ->
+                        val untranslated = loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
+                            it.body.isNotBlank() && it.id !in availableTranslations &&
+                            it.id !in pendingTranslations && it.id !in translationFailures
+                        }
+                        untranslated.filter { it.body.length > 2000 }.forEach { message ->
                             pendingTranslations.add(message.id)
                             scope.launch {
                                 runCatching { backend.translateMessage(message.body, targetLanguage) }
@@ -1871,12 +1872,34 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                         translationPreferences.edit()
                                             .putString("message_${targetLanguage}_${message.id}", translated)
                                             .apply()
-                                        messages = messages.map {
-                                            if (it.id == message.id) it.copy(translatedBody = translated) else it
-                                        }
+                                        messages = messages.map { if (it.id == message.id) it.copy(translatedBody = translated) else it }
                                     }
                                     .onFailure { translationFailures = translationFailures + message.id }
                                 pendingTranslations.remove(message.id)
+                            }
+                        }
+                        untranslated.filter { it.body.length <= 2000 }.chunked(10).forEach { batch ->
+                            batch.forEach { pendingTranslations.add(it.id) }
+                            scope.launch {
+                                runCatching { backend.translateMessagesBatch(batch.map { it.body }, targetLanguage) }
+                                    .onSuccess { batchTranslations ->
+                                        val updates = batch.mapIndexedNotNull { index, message ->
+                                            batchTranslations.getOrNull(index)?.let { message.id to it }
+                                        }.toMap()
+                                        translations = translations + updates
+                                        updates.forEach { (messageId, translated) ->
+                                            translationPreferences.edit()
+                                                .putString("message_${targetLanguage}_${messageId}", translated)
+                                                .apply()
+                                        }
+                                        messages = messages.map { line ->
+                                            updates[line.id]?.let { line.copy(translatedBody = it) } ?: line
+                                        }
+                                    }
+                                    .onFailure {
+                                        translationFailures = translationFailures + batch.map { it.id }
+                                    }
+                                batch.forEach { pendingTranslations.remove(it.id) }
                             }
                         }
                     }
