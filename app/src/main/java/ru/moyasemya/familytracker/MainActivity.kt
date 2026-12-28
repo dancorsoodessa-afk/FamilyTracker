@@ -77,7 +77,7 @@ private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
@@ -1363,7 +1363,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
+    val ownProfileId = remember { backend.deviceProfileId() }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val id = conversationId
         if (uri != null && id != null) {
@@ -1385,7 +1385,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
                                     row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
-                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1415,7 +1416,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
                                     row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
-                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1459,7 +1461,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         if (familyId == null) Text("Сначала создайте семью или вступите по коду.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(messages, key = { it.id }) { message ->
-                val isMine = message.senderName == ownDisplayName
+                val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
@@ -1561,7 +1563,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("attachment_mime").takeIf { it.isNotBlank() },
                                     row.optString("created_at"),
                                     row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
-                                    row.optString("read_at").takeIf { it.isNotBlank() && it != "null" }
+                                    row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                         }
