@@ -1365,8 +1365,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     zoneRadius = zone.radiusMeters
                                     selectedZonePoint = LatLng(zone.latitude, zone.longitude)
                                     showZoneDialog = true
-                                }) { Icon(Icons.Default.Edit, contentDescription = "Изменить зону") }
-                                IconButton(onClick = { zoneToDelete = zone }) { Icon(Icons.Default.Delete, contentDescription = "Удалить зону", tint = MaterialTheme.colorScheme.error) }
+                                }) { Icon(Icons.Default.Edit, contentDescription = tr("Изменить зону")) }
+                                IconButton(onClick = { zoneToDelete = zone }) { Icon(Icons.Default.Delete, contentDescription = tr("Удалить зону"), tint = MaterialTheme.colorScheme.error) }
                             }
                         }
                     }
@@ -1954,7 +1954,7 @@ private fun MoreScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                Icon(Icons.Default.ArrowBack, contentDescription = tr("Назад"))
             }
             Text(tr("Настройки"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
