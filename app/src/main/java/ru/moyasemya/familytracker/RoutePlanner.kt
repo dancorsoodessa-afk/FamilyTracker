@@ -261,11 +261,22 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
             singleLine = true
         )
         Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FamilyRouteMode.entries.forEach { option ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = mode == option, onClick = { mode = option })
-                    Text(option.title, style = MaterialTheme.typography.bodySmall)
+        if (maxWidth < 380.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FamilyRouteMode.entries.forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mode == option, onClick = { mode = option })
+                        Text(option.title, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FamilyRouteMode.entries.forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mode == option, onClick = { mode = option })
+                        Text(option.title, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
