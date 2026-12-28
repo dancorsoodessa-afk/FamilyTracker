@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
     const type = String(body?.type ?? "");
     const profileId = String(body?.p_profile_id ?? "");
     const deviceKey = String(body?.p_device_key ?? "");
-    if (!profileId || deviceKey.length < 32 || !["message", "sos"].includes(type)) {
+    if (!profileId || deviceKey.length < 32 || !["message", "sos", "health"].includes(type)) {
       return reply({ error: "Некорректные данные уведомления" }, 400);
     }
 
@@ -99,6 +99,33 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    if (type === "health") {
+      const { data: members, error: membersError } = await userClient.rpc(
+        "device_list_members",
+        { p_profile_id: profileId, p_device_key: deviceKey },
+      );
+      if (membersError || !Array.isArray(members) ||
+          !members.some((member: { profile_id?: string }) => member.profile_id === profileId)) {
+        return reply({ error: "Профиль устройства не подтверждён" }, 403);
+      }
+      const [{ data: tokenRow, error: tokenError }] = await Promise.all([
+        admin.from("device_push_tokens").select("id").eq("profile_id", profileId)
+          .eq("auth_user_id", authData.user.id).maybeSingle(),
+      ]);
+      if (tokenError) return reply({ error: "Не удалось проверить регистрацию устройства" }, 503);
+      const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+      let serverConfigured = false;
+      if (accountRaw) {
+        try {
+          const account = JSON.parse(accountRaw);
+          serverConfigured = Boolean(account.project_id && account.client_email && account.private_key);
+        } catch {
+          serverConfigured = false;
+        }
+      }
+      return reply({ serverConfigured, deviceRegistered: Boolean(tokenRow) });
+    }
 
     let familyId = "";
     let recipientProfileIds: string[] = [];
@@ -211,7 +238,7 @@ Deno.serve(async (req: Request) => {
           message: {
             token: row.token,
             data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
-            android: { priority: type === "sos" ? "HIGH" : "NORMAL", ttl: type === "sos" ? "120s" : "60s" },
+            android: { priority: "HIGH", ttl: type === "sos" ? "120s" : "60s" },
           },
         }),
       });
