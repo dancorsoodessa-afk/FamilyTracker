@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
@@ -55,6 +56,7 @@ import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Marker
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -244,9 +246,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     }
                     lastAnnouncedStep = nextStep
                 }
-                if (nearestIndex >= route.points.lastIndex - 1 || nearestDistance < 18.0 &&
-                    routeDistanceMeters(point, route.points.last()) < 35.0
-                ) {
+                if (routeDistanceMeters(point, route.points.last()) < 35.0) {
                     navigationActive = false
                     navigationStatus = "Вы прибыли в пункт назначения"
                     if (voiceGuidanceEnabled) navigationVoice.speak("Вы прибыли в пункт назначения", 1.0f)
@@ -467,9 +467,11 @@ private fun RouteMap(points: List<LatLng>, modifier: Modifier, currentPosition: 
     val lifecycleOwner = LocalLifecycleOwner.current
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var nativeMap by remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    var currentMarker by remember { mutableStateOf<Marker?>(null) }
     LaunchedEffect(points, nativeMap) {
         val map = nativeMap ?: return@LaunchedEffect
         map.clear()
+        currentMarker = null
         map.addPolyline(PolylineOptions().addAll(points).color(AndroidColor.rgb(49, 94, 80)).width(6f))
         map.addMarker(MarkerOptions().position(points.first()).title("Начало маршрута"))
         map.addMarker(MarkerOptions().position(points.last()).title("Пункт назначения"))
@@ -478,8 +480,11 @@ private fun RouteMap(points: List<LatLng>, modifier: Modifier, currentPosition: 
     }
     LaunchedEffect(currentPosition, nativeMap) {
         val map = nativeMap ?: return@LaunchedEffect
+        currentMarker?.let { map.removeMarker(it) }
+        currentMarker = currentPosition?.let { point ->
+            map.addMarker(MarkerOptions().position(point).title("Вы здесь"))
+        }
         if (currentPosition != null) {
-            map.addMarker(MarkerOptions().position(currentPosition).title("Вы здесь"))
             map.cameraPosition = CameraPosition.Builder().target(currentPosition).zoom(15.0).build()
         }
     }
