@@ -67,7 +67,7 @@ internal object AppLocalization {
                     while (keys.hasNext()) {
                         val sourceTemplate = keys.next()
                         val translated = table.optString(sourceTemplate, sourceTemplate)
-                        val tokens = Regex("QZVAR(\\\\d+)QZ").findAll(sourceTemplate).toList()
+                        val tokens = Regex("QZVAR(\\d+)QZ").findAll(sourceTemplate).toList()
                         if (tokens.isEmpty()) {
                             exact[sourceTemplate] = translated
                         } else {
