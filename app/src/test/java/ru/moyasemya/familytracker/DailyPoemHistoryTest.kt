@@ -20,6 +20,11 @@ class DailyPoemHistoryTest {
     }
 
     @Test
+    fun historyStartsANewCycleAfterTheLastPoem() {
+        assertEquals(listOf(1), DailyPoemHistory.append((1..178).toList(), 1))
+    }
+
+    @Test
     fun historyDoesNotStoreDuplicates() {
         assertEquals(listOf(1, 2, 3), DailyPoemHistory.append(listOf(1, 2, 2), 3))
     }
