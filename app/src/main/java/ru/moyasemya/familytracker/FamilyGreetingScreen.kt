@@ -210,28 +210,29 @@ fun FamilyGreetingScreen(
 
 /** Speak the SOS phrase with the best available Russian voice on this device. */
 fun speakFamilySosAlert(context: Context) {
-    lateinit var speech: TextToSpeech
+    var speech: TextToSpeech? = null
     speech = TextToSpeech(context.applicationContext) { status ->
+        val engine = speech ?: return@TextToSpeech
         if (status == TextToSpeech.SUCCESS) {
-            val languageResult = speech.setLanguage(Locale("ru", "RU"))
-            val femaleVoice = speech.voices?.firstOrNull {
+            val languageResult = engine.setLanguage(Locale("ru", "RU"))
+            val femaleVoice = engine.voices?.firstOrNull {
                 it.locale.language == "ru" && it.name.contains("female", ignoreCase = true)
             }
-            if (femaleVoice != null) speech.voice = femaleVoice
+            if (femaleVoice != null) engine.voice = femaleVoice
             if (languageResult != TextToSpeech.LANG_MISSING_DATA &&
                 languageResult != TextToSpeech.LANG_NOT_SUPPORTED
             ) {
-                speech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) = speech.shutdown()
-                    override fun onError(utteranceId: String?) = speech.shutdown()
+                    override fun onDone(utteranceId: String?) = engine.shutdown()
+                    override fun onError(utteranceId: String?) = engine.shutdown()
                 })
-                speech.speak("Внимание! Внимание!", TextToSpeech.QUEUE_FLUSH, null, "family-sos-warning")
+                engine.speak("Внимание! Внимание!", TextToSpeech.QUEUE_FLUSH, null, "family-sos-warning")
             } else {
-                speech.shutdown()
+                engine.shutdown()
             }
         } else {
-            speech.shutdown()
+            engine.shutdown()
         }
     }
 }
