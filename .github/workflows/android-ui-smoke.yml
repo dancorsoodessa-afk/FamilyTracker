@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           API_LEVEL="${{ matrix.api-level }}"
           timeout 10s adb logcat -c
-          trap 'status=$?; timeout 10s adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; timeout 10s adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; timeout 10s adb shell screencap -p /sdcard/ui-smoke-screen.png >/dev/null 2>&1 && timeout 10s adb pull /sdcard/ui-smoke-screen.png ui-smoke-screen.png >/dev/null 2>&1 || true; exit "$status"' EXIT
+          trap 'status=$?; timeout 10s adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; timeout 10s adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; timeout 15s adb exec-out screencap -p > ui-smoke-screen.png 2>/dev/null || rm -f ui-smoke-screen.png; exit "$status"' EXIT
           timeout 60s adb install app/build/outputs/apk/debug/app-debug.apk
           # Android 13+ asks for notification permission before showing the app screen.
           if [[ "$API_LEVEL" -ge 33 ]]; then
