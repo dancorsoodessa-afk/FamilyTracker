@@ -11,5 +11,5 @@ appId: ru.moyasemya.familytracker
 - assertNotVisible: "Ваше имя"
 - assertVisible: "Создать семью"
 - tapOn: "У меня уже есть семейная учётная запись"
-- assertVisible: "Войдите в семейное пространство по почте"
+- assertVisible: "Войдите в семейное пространство по общей почте и паролю"
 - assertVisible: "Войти"
