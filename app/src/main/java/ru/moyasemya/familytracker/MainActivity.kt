@@ -77,7 +77,7 @@ private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
@@ -1492,6 +1492,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
+    var pendingChatMessages by remember { mutableStateOf(emptyList<PendingChatMessageEntity>()) }
     var draft by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -1499,6 +1500,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val ownProfileId = remember { backend.deviceProfileId() }
     val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
     val targetLanguage = remember {
@@ -1530,12 +1532,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 uploading = true
                 runCatching {
                     backend.uploadChatAttachment(id, uri)
-                    backend.markMessagesDelivered(id)
-                    backend.markMessagesRead(id)
                     var rows = backend.getMessages(id)
                     backend.markMessagesDelivered(id)
                     backend.markMessagesRead(id)
                     rows = backend.getMessages(id)
+                    pendingChatMessages = localDao.pendingChatMessages(id)
                     messages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
@@ -1548,7 +1549,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
-                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
+                                false,
+                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1582,7 +1585,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 runCatching {
-                    val rows = backend.getMessages(id)
+                    var rows = backend.getMessages(id)
+                    backend.markMessagesDelivered(id)
+                    backend.markMessagesRead(id)
+                    rows = backend.getMessages(id)
+                    pendingChatMessages = localDao.pendingChatMessages(id)
+                    if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
                     messages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
@@ -1595,7 +1603,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
-                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
+                                false,
+                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
                             )
                         }
                     }
@@ -1656,8 +1666,24 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall)
         }
+        val displayMessages = messages + pendingChatMessages
+            .filterNot { pending -> messages.any { it.clientMessageId == pending.clientMessageId } }
+            .map { pending ->
+                ChatLine(
+                    id = pending.clientMessageId,
+                    senderName = ownDisplayName,
+                    body = pending.body,
+                    attachmentPath = null,
+                    attachmentName = null,
+                    attachmentMime = null,
+                    createdAt = java.time.Instant.ofEpochMilli(pending.createdAt).toString(),
+                    senderProfileId = ownProfileId,
+                    isSending = true,
+                    clientMessageId = pending.clientMessageId
+                )
+            }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(messages, key = { it.id }) { message ->
+            items(displayMessages, key = { it.id }) { message ->
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1776,7 +1802,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
                 draft = ""
-                val pendingId = "pending-${System.currentTimeMillis()}"
+                val id = conversationId
+                if (id == null) {
+                    onError("Чат не выбран")
+                    return@Button
+                }
+                val pendingId = java.util.UUID.randomUUID().toString()
                 messages = messages + ChatLine(
                     id = pendingId,
                     senderName = ownDisplayName,
@@ -1786,12 +1817,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     attachmentMime = null,
                     createdAt = java.time.Instant.now().toString(),
                     senderProfileId = ownProfileId,
-                    isSending = true
+                    isSending = true,
+                    clientMessageId = pendingId
                 )
                 scope.launch {
                     runCatching {
-                        val id = conversationId ?: error("Чат не выбран")
-                        backend.sendMessage(id, text)
+                        backend.sendMessage(id, text, pendingId)
                         onMessageSent()
                         val rows = backend.getMessages(id)
                         messages = (0 until rows.length()).mapNotNull { index ->
@@ -1806,11 +1837,28 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     row.optString("created_at"),
                                     row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
                                     row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
-                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
+                                false,
+                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                         }
-                    }.onFailure { onError(it.message ?: "Не отправлено") }
+                    }.onFailure { sendError ->
+                        if (!hasValidatedInternetConnection(context) || sendError is java.io.IOException) {
+                            localDao.enqueueChatMessage(
+                                PendingChatMessageEntity(
+                                    clientMessageId = pendingId,
+                                    conversationId = id,
+                                    body = text
+                                )
+                            )
+                            pendingChatMessages = localDao.pendingChatMessages(id)
+                            schedulePendingChatMessageDelivery(context)
+                            onError("Нет связи. Сообщение сохранено на телефоне и отправится автоматически.")
+                        } else {
+                            onError(sendError.message ?: "Не удалось отправить сообщение")
+                        }
+                    }
                     messages = messages.filterNot { it.id == pendingId }
                 }
             }) { Icon(Icons.Default.Send, "Отправить") }
