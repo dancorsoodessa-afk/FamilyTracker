@@ -43,23 +43,39 @@ class FamilyGreeting(context: Context) : TextToSpeech.OnInitListener {
                 val tts = engine ?: return@execute
                 if (status != TextToSpeech.SUCCESS) return@execute
 
-            val locale = Locale("ru", "RU")
-            val languageStatus = runCatching { tts.setLanguage(locale) }
+            var locale = Locale.forLanguageTag(
+                preferences.getString("app_language", "ru") ?: "ru"
+            )
+            var languageStatus = runCatching { tts.setLanguage(locale) }
                 .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                locale = Locale.getDefault()
+                languageStatus = runCatching { tts.setLanguage(locale) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            }
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                locale = Locale.US
+                languageStatus = runCatching { tts.setLanguage(locale) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            }
             if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
             ) return@execute
 
-            val russianVoices = runCatching { tts.voices.orEmpty() }
+            val availableVoices = runCatching { tts.voices.orEmpty() }
                 .getOrDefault(emptySet())
-                .filter { it.locale.language == "ru" }
-            val preferredVoice = russianVoices.firstOrNull {
+                .filter { it.locale.language == locale.language }
+            val preferredVoice = availableVoices.firstOrNull {
                 it.name.contains("female", ignoreCase = true) ||
                     it.name.contains("woman", ignoreCase = true)
-            } ?: russianVoices.firstOrNull { !it.isNetworkConnectionRequired }
-                ?: russianVoices.firstOrNull()
+            } ?: availableVoices.firstOrNull { !it.isNetworkConnectionRequired }
+                ?: availableVoices.firstOrNull()
             if (preferredVoice != null) runCatching { tts.voice = preferredVoice }
-            // Prefer a softer, slightly higher voice when the device lacks an explicitly female Russian voice.
+            // Prefer a softer voice; use the selected language's locally installed voice when available.
             runCatching { tts.setPitch(1.08f) }
             runCatching { tts.setSpeechRate(0.90f) }
                 ready = true
