@@ -112,8 +112,8 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text("ИИ-помощник Gemini", fontWeight = FontWeight.Bold)
-                Text("Защищённое серверное подключение", style = MaterialTheme.typography.labelSmall,
+                Text(tr("ИИ-помощник Gemini"), fontWeight = FontWeight.Bold)
+                Text(tr("Защищённое серверное подключение"), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Default.Lock, contentDescription = "Защищённое подключение",
@@ -145,7 +145,7 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
                     }
                 }
             ) {
-                Text(if (checkingConnection) "Проверка…" else "Проверить подключение")
+                Text(tr(if (checkingConnection) "Проверка…" else "Проверить подключение"))
             }
         }
 
@@ -154,7 +154,7 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Конфиденциальность", fontWeight = FontWeight.Bold)
+                Text(tr("Конфиденциальность"), fontWeight = FontWeight.Bold)
                 Text(
                     "Gemini получает только текст вопроса, который вы отправили. Личные чаты и координаты семьи автоматически не передаются.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -179,9 +179,9 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
                             tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(22.dp))
                     }
                     Spacer(Modifier.height(16.dp))
-                    Text("Чем помочь вашей семье?", style = MaterialTheme.typography.titleLarge,
+                    Text(tr("Чем помочь вашей семье?"), style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text("Задайте вопрос текстом. Ответ придёт от Gemini через защищённый сервер.",
+                    Text(tr("Задайте вопрос текстом. Ответ придёт от Gemini через защищённый сервер."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             } else {
@@ -215,13 +215,13 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
             }
         }
 
-        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        if (error != null) Text(tr(error!!), color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
             value = prompt,
             onValueChange = { prompt = it.take(4000); error = null },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Спросите Gemini…") },
+            placeholder = { Text(tr("Спросите Gemini…")) },
             trailingIcon = {
                 IconButton(
                     enabled = !busy && prompt.isNotBlank(),
@@ -277,6 +277,6 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
             enabled = !busy && prompt.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
             shape = CircleShape
-        ) { Text(if (busy) "Ожидайте ответ…" else "Отправить") }
+        ) { Text(tr(if (busy) "Ожидайте ответ…" else "Отправить")) }
     }
 }
