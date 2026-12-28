@@ -370,6 +370,9 @@ fun speakFamilyText(context: Context, text: String, languageCode: String) {
 
 /** Speak the SOS phrase with the best available Russian voice on this device. */
 fun speakFamilySosAlert(context: Context) {
+    val preferences = context.applicationContext.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+    if (!preferences.getBoolean("sos_voice_alert", true)) return
+
     var speech: TextToSpeech? = null
     speech = TextToSpeech(context.applicationContext) { status ->
         val engine = speech ?: return@TextToSpeech
