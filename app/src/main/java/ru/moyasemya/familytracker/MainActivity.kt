@@ -249,6 +249,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     FamilyApp(
                     launchGreetingText = launchGreetingText,
+                    playSosWarning = {
+                        if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
+                        greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                    },
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
                     notificationsGranted = notificationsGranted,
@@ -287,6 +291,7 @@ class MainActivity : ComponentActivity() {
 @Suppress("LongParameterList")
 private fun FamilyApp(
     launchGreetingText: String?,
+    playSosWarning: () -> Unit,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
@@ -309,7 +314,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -451,6 +456,7 @@ private fun FamilyHome(
     stopTracking: () -> Unit,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
+    playSosWarning: () -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -537,8 +543,7 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                    if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
-                    greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                    playSosWarning()
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
@@ -577,8 +582,7 @@ private fun FamilyHome(
                 startZoneSelection = false,
                 onZoneSelectionHandled = {},
                 onSos = {
-                    if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
-                    greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                    playSosWarning()
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
