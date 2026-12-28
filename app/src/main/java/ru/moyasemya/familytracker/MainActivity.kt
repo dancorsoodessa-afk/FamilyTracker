@@ -503,6 +503,13 @@ private fun FamilyHome(
         }
     }
 
+    LaunchedEffect(familyId, familyLoaded) {
+        if (familyLoaded && familyId != null && backend.hasDeviceProfile()) {
+            runCatching { FamilyPushManager.registerCurrentToken(context, backend) }
+                .onFailure { error = it.message ?: "Не удалось зарегистрировать push-уведомления" }
+        }
+    }
+
     LaunchedEffect(joinCode, familyId, familyLoaded) {
         if (familyLoaded && joinCode.isNotBlank() && familyId == null) {
             runCatching { backend.joinFamily(joinCode) }
