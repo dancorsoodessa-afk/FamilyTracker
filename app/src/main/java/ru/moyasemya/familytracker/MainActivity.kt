@@ -534,7 +534,7 @@ private fun FamilyHome(
     ) { padding ->
         when (tab) {
             0 -> MapScreen(
-                Modifier.padding(padding), backend, familyId, trackingGranted, sharing, backgroundLocationGranted,
+                Modifier.padding(padding), backend, familyId, familyName, darkTheme, onDarkThemeChange, trackingGranted, sharing, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -573,7 +573,7 @@ private fun FamilyHome(
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
             2 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
             3 -> MapScreen(
-                Modifier.padding(padding), backend, familyId, trackingGranted, sharing, backgroundLocationGranted,
+                Modifier.padding(padding), backend, familyId, familyName, darkTheme, onDarkThemeChange, trackingGranted, sharing, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -605,7 +605,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -885,6 +885,30 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val mapHeight = maxHeight * 0.68f
         Column(Modifier.fillMaxSize()) {
+            if (!securityOnly) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(familyName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        val onlineCount = familyLocations.size + if (ownLocation != null) 1 else 0
+                        Text("На связи: $onlineCount", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
+                        Icon(
+                            if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (darkTheme) "Светлая тема" else "Тёмная тема"
+                        )
+                    }
+                    Button(
+                        onClick = { confirmSos = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) { Text("SOS SOS", color = Color.White) }
+                }
+            }
             if (securityOnly) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -1032,15 +1056,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (granted && !backgroundGranted) Text("Разрешение «Всегда» нужно только для автоматических безопасных зон.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                SmallFloatingActionButton(
-                    onClick = { confirmSos = true },
-                    containerColor = Coral,
-                    contentColor = Color.White
-                ) { Icon(Icons.Default.Sos, contentDescription = "Отправить сигнал SOS") }
-
             }
         }
     }
