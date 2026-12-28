@@ -659,6 +659,7 @@ private fun FamilyHome(
                 onMessageSent = { conversationId ->
                     scope.launch {
                         runCatching {
+                            val ownProfileId = backend.deviceProfileId()
                             val members = backend.loadConversationMembers(conversationId)
                             val recipientIds = (0 until members.length()).mapNotNull { index ->
                                 members.optJSONObject(index)?.optString("profile_id")
