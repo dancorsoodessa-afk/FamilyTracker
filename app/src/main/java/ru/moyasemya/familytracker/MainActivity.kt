@@ -522,8 +522,7 @@ private fun FamilyHome(
 
     LaunchedEffect(familyId, familyLoaded) {
         if (familyLoaded && familyId != null && backend.hasDeviceProfile()) {
-            runCatching { FamilyPushManager.registerCurrentToken(context, backend) }
-                .onFailure { error = it.message ?: "Не удалось зарегистрировать push-уведомления" }
+            FamilyPushManager.scheduleRegistration(context)
         }
     }
 
