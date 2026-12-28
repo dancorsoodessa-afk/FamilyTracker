@@ -350,6 +350,12 @@ class FamilyBackend(context: Context) {
             rpc("device_mark_messages_read", deviceArgs().put("p_conversation_id", conversationId)).optInt("value", 0)
         }
 
+    suspend fun dismissMessage(messageId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(messageId.isNotBlank()) { "Не выбрано сообщение" }
+            rpc("device_dismiss_message", deviceArgs().put("p_message_id", messageId))
+        }
+
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val rows = rpc("device_get_messages",
