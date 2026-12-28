@@ -6,15 +6,17 @@ import android.content.Context
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -208,7 +210,12 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
         }.onFailure { error = it.message ?: "Не удалось загрузить участников семьи" }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val routeMapHeight = if (maxHeight < 600.dp) 150.dp else 230.dp
+        Column(
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         Text("Мой маршрут", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = origin,
@@ -284,7 +291,7 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
                 "${formatRouteDistance(route.distanceMeters)} · ${formatRouteDuration(route.durationSeconds)}",
                 style = MaterialTheme.typography.titleMedium
             )
-            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp))
+            RouteMap(route.points, Modifier.fillMaxWidth().height(routeMapHeight))
             Text("Отправить маршрут участнику", style = MaterialTheme.typography.titleMedium)
             Box(Modifier.fillMaxWidth()) {
                 OutlinedButton(
@@ -331,8 +338,8 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
                 else Text("Отправить маршрут")
             }
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(route.steps) { step ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                route.steps.forEach { step ->
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
                             Text(step.instruction)
@@ -347,6 +354,7 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        }
     }
 }
 
