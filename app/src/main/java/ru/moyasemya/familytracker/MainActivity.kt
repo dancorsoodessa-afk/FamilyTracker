@@ -328,7 +328,8 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
         Text(
             "Добро пожаловать",
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             if (isRegistration) "Создайте общий логин и пароль для всей семьи."
