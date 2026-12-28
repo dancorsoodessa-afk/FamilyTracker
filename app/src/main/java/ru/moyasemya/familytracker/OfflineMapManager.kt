@@ -106,6 +106,7 @@ object OfflineMapManager {
         }
         try {
             configureRequests()
+            MapLibre.getInstance(context.applicationContext)
             val manager = OfflineManager.getInstance(context.applicationContext)
             manager.setOfflineMapboxTileCountLimit(MAX_TILES)
             val definition = OfflineTilePyramidRegionDefinition(
