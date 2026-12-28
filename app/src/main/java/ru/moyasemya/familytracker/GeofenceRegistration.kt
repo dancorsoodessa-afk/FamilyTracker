@@ -13,6 +13,7 @@ import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 
+/** Maintains a stable per-device geofence set across periodic syncs and process restarts. */
 class GeofenceRegistration(private val context: Context) {
     private val client = LocationServices.getGeofencingClient(context)
     private val prefs = context.getSharedPreferences("family_geofence_registration", Context.MODE_PRIVATE)
