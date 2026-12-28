@@ -167,6 +167,32 @@ class FamilyBackend(context: Context) {
             )
         }
 
+    suspend fun buildFamilyRoute(
+        originLatitude: Double,
+        originLongitude: Double,
+        destinationLatitude: Double,
+        destinationLongitude: Double,
+        mode: String = "auto"
+    ): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(originLatitude in -90.0..90.0 && destinationLatitude in -90.0..90.0 &&
+            originLongitude in -180.0..180.0 && destinationLongitude in -180.0..180.0) {
+            "Координаты маршрута указаны неверно"
+        }
+        require(mode in setOf("auto", "pedestrian", "bicycle")) {
+            "Неподдерживаемый способ передвижения"
+        }
+        request(
+            "POST",
+            "/functions/v1/family-route",
+            JSONObject()
+                .put("origin_lat", originLatitude)
+                .put("origin_lon", originLongitude)
+                .put("destination_lat", destinationLatitude)
+                .put("destination_lon", destinationLongitude)
+                .put("mode", mode)
+        )
+    }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
