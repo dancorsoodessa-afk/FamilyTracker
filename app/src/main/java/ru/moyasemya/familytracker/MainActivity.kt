@@ -67,6 +67,9 @@ import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.expressions.Expression
 
 private val Cream = FamilyDesign.LightBackground
 private val Forest = FamilyDesign.LightPrimary
@@ -665,6 +668,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var is3D by remember {
+        mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getBoolean("map_3d", false))
+    }
     var deviceLocationEnabled by remember {
         mutableStateOf(context.getSystemService(LocationManager::class.java).isLocationEnabled)
     }
@@ -1022,6 +1028,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         safeZones,
                         routes = familyRoutes,
                         doveFlights = doveFlights,
+                        is3D = is3D,
+                        onToggle3D = {
+                            is3D = !is3D
+                            context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                                .edit().putBoolean("map_3d", is3D).apply()
+                        },
                         onDoveFlightsFinished = onDoveFlightsFinished,
                         onMapTap = { point ->
                             if (selectingZonePoint) {
@@ -2193,6 +2205,8 @@ private fun MapLibreMap(
     zones: List<SafeZoneEntity> = emptyList(),
     routes: List<FamilyRoutePin> = emptyList(),
     doveFlights: List<DoveFlight> = emptyList(),
+    is3D: Boolean = false,
+    onToggle3D: () -> Unit = {},
     onDoveFlightsFinished: () -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
@@ -2281,6 +2295,16 @@ private fun MapLibreMap(
             )
         }
     }
+    LaunchedEffect(is3D, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val current = map.cameraPosition
+        map.cameraPosition = CameraPosition.Builder()
+            .target(current.target)
+            .zoom(if (is3D) maxOf(current.zoom, 14.5) else current.zoom)
+            .bearing(current.bearing)
+            .tilt(if (is3D) 60.0 else 0.0)
+            .build()
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     AndroidView(modifier = modifier, factory = { ctx ->
         MapLibre.getInstance(ctx)
@@ -2289,8 +2313,23 @@ private fun MapLibreMap(
             onCreate(null)
             getMapAsync { map ->
                 map.setStyle(OnlineMapConfig.STYLE_URL) { style ->
+                    if (style.getLayer("building-3d") == null && style.getSource("openmaptiles") != null) {
+                        val buildings = FillExtrusionLayer("building-3d", "openmaptiles").apply {
+                            sourceLayer = "building"
+                            minZoom = 14f
+                            setFilter(Expression.has("render_height"))
+                            setProperties(
+                                PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
+                                PropertyFactory.fillExtrusionBase(Expression.literal(0)),
+                                PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
+                                PropertyFactory.fillExtrusionOpacity(0.88f)
+                            )
+                        }
+                        style.addLayer(buildings)
+                    }
                     nativeMap.value = map
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233)).zoom(12.0).bearing(0.0).tilt(0.0).build()
+                    map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233))
+                        .zoom(if (is3D) 16.5 else 12.0).bearing(0.0).tilt(if (is3D) 60.0 else 0.0).build()
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
@@ -2298,6 +2337,13 @@ private fun MapLibreMap(
                 }
             }
         } })
+        Button(
+            onClick = onToggle3D,
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(if (is3D) "2D" else "3D")
+        }
     }
     DisposableEffect(lifecycleOwner) {
         val view = mapView.value
