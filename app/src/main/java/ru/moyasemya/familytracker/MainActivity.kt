@@ -1459,6 +1459,7 @@ private fun MoreScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
