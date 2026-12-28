@@ -1764,7 +1764,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     rows = backend.getMessages(id)
                     pendingChatMessages = localDao.pendingChatMessages(id)
                     if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
-                    messages = (0 until rows.length()).mapNotNull { i ->
+                    val loadedMessages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
                                 row.optString("id"),
@@ -1773,7 +1773,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 row.optString("attachment_path").takeIf { it.isNotBlank() },
                                 row.optString("attachment_name").takeIf { it.isNotBlank() },
                                 row.optString("attachment_mime").takeIf { it.isNotBlank() },
-                                    row.optString("created_at"),
+                                row.optString("created_at"),
                                 row.optString("delivered_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
@@ -1782,6 +1782,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                         }
                     }
+                    val newOutgoingIds = loadedMessages
+                        .filter { it.senderProfileId == ownProfileId }
+                        .map { it.clientMessageId ?: it.id }
+                        .filterNot { it in observedOutgoingMessageIds }
+                    if (initialMessagesLoaded && newOutgoingIds.isNotEmpty()) {
+                        onMessageSent(id)
+                    }
+                    observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
+                        .filter { it.senderProfileId == ownProfileId }
+                        .map { it.clientMessageId ?: it.id }
+                    initialMessagesLoaded = true
+                    messages = loadedMessages
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(45000)
             }
