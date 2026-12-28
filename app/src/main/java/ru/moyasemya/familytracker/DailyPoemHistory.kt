@@ -11,6 +11,8 @@ object DailyPoemHistory {
 
     fun append(history: List<Int>, poemNumber: Int): List<Int> {
         require(poemNumber in 1..CORPUS_SIZE)
-        return (history.filter { it in 1..CORPUS_SIZE } + poemNumber).distinct()
+        val validHistory = history.filter { it in 1..CORPUS_SIZE }.distinct()
+        if (validHistory.size >= CORPUS_SIZE) return listOf(poemNumber)
+        return (validHistory + poemNumber).distinct()
     }
 }
