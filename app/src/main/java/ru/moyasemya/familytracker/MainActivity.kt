@@ -1913,6 +1913,9 @@ private fun MoreScreen(
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     var directProfileCode by remember { mutableStateOf("") }
     var chatBusy by remember { mutableStateOf(false) }
+    var offlineAreaQuery by remember { mutableStateOf("Одесса, Украина") }
+    var offlineMapBusy by remember { mutableStateOf(false) }
+    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1980,6 +1983,51 @@ private fun MoreScreen(
             enabled = greetingEnabled,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Прослушать приветствие") }
+        Spacer(Modifier.height(18.dp))
+        Text("Офлайн-карты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "Скачайте Одессу или любую другую область по названию. Карта останется на телефоне и будет доступна без интернета.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(
+            value = offlineAreaQuery,
+            onValueChange = { offlineAreaQuery = it.take(100) },
+            label = { Text("Город или область") },
+            singleLine = true,
+            enabled = !offlineMapBusy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            enabled = !offlineMapBusy && offlineAreaQuery.trim().length >= 3,
+            onClick = {
+                scope.launch {
+                    offlineMapBusy = true
+                    offlineMapStatus = "Определяем границы области…"
+                    runCatching {
+                        OfflineMapManager.downloadArea(context, offlineAreaQuery) { progress ->
+                            scope.launch { offlineMapStatus = progress }
+                        }
+                    }.onSuccess {
+                        offlineMapStatus = "Карта «$offlineAreaQuery» сохранена на телефоне."
+                    }.onFailure {
+                        offlineMapStatus = "Не удалось скачать карту: ${it.message ?: "ошибка"}"
+                    }
+                    offlineMapBusy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту для офлайн-режима")
+        }
+        if (offlineMapStatus != null) {
+            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            "Бесплатный источник ограничивает размер одной загрузки; для большой области выберите город или район.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(Modifier.height(18.dp))
         Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
