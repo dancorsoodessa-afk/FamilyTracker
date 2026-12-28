@@ -280,6 +280,16 @@ class FamilyBackend(context: Context) {
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
         }
 
+    suspend fun markMessagesDelivered(conversationId: String): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_delivered", deviceArgs().put("p_conversation_id", conversationId)).optInt("value", 0)
+        }
+
+    suspend fun markMessagesRead(conversationId: String): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read", deviceArgs().put("p_conversation_id", conversationId)).optInt("value", 0)
+        }
+
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val rows = rpc("device_get_messages",
