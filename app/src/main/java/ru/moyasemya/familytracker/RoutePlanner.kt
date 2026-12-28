@@ -52,8 +52,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.PolylineOptions
+import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import java.net.HttpURLConnection
 import java.net.URLEncoder
@@ -79,7 +82,7 @@ private object FamilyRouteService {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 25000
-            setRequestProperty("User-Agent", "FamilyTracker/0.6.0 (Android)")
+            setRequestProperty("User-Agent", "FamilyTracker/0.7.2 (Android)")
             setRequestProperty("Accept-Language", "ru")
         }
         try {
@@ -94,7 +97,7 @@ private object FamilyRouteService {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 25000
-            setRequestProperty("User-Agent", "FamilyTracker/0.6.0 (Android)")
+            setRequestProperty("User-Agent", "FamilyTracker/0.7.2 (Android)")
             setRequestProperty("Accept-Language", "ru")
         }
         try {
@@ -356,9 +359,20 @@ private fun RouteMap(points: List<LatLng>, modifier: Modifier) {
     LaunchedEffect(points, nativeMap) {
         val map = nativeMap ?: return@LaunchedEffect
         map.clear()
-        map.addPolyline(PolylineOptions().addAll(points).color(AndroidColor.rgb(49, 94, 80)).width(6f))
-        val middle = points[points.size / 2]
-        map.cameraPosition = CameraPosition.Builder().target(middle).zoom(12.0).build()
+        map.addPolyline(PolylineOptions().addAll(points).color(AndroidColor.rgb(36, 133, 208)).width(6f))
+        map.addMarker(MarkerOptions().position(points.first()).title("Начало маршрута"))
+        map.addMarker(MarkerOptions().position(points.last()).title("Конец маршрута"))
+        val boundsBuilder = LatLngBounds.Builder()
+        points.forEach { boundsBuilder.include(it) }
+        val bounds = boundsBuilder.build()
+        val padding = (32 * context.resources.displayMetrics.density).toInt()
+        mapView?.post {
+            runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding)) }
+                .onFailure {
+                    val middle = points[points.size / 2]
+                    map.cameraPosition = CameraPosition.Builder().target(middle).zoom(12.0).build()
+                }
+        }
     }
     AndroidView(
         modifier = modifier,
