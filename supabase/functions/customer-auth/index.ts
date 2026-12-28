@@ -69,6 +69,7 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    let expectedAuthUserId: string | null = null;
 
     if (action === "register") {
       const { data: existing, error: lookupError } = await admin
@@ -99,6 +100,7 @@ Deno.serve(async (req: Request) => {
         return reply({ error: createError?.message ?? "Не удалось создать учётную запись" }, 400);
       }
 
+      expectedAuthUserId = created.user.id;
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
       const accountKey = "e_" + Array.from(new Uint8Array(digest)).slice(0, 15)
         .map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -116,6 +118,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (lookupError) return reply({ error: "Не удалось проверить адрес. Повторите попытку." }, 503);
       if (!account) return reply({ error: "Неверная почта или пароль" }, 401);
+      expectedAuthUserId = account.auth_user_id;
     } else if (action === "migrate") {
       if (!/^[a-z0-9._-]{3,32}$/.test(legacyUsername)) {
         return reply({ error: "Введите прежний логин семьи" }, 400);
@@ -130,6 +133,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (lookupError) return reply({ error: "Не удалось найти прежнюю семью" }, 503);
       if (!account) return reply({ error: "Прежняя семья не найдена" }, 404);
+      expectedAuthUserId = account.auth_user_id;
       if (account.email && account.email !== email) {
         return reply({ error: "Для этой семьи уже задан другой адрес" }, 409);
       }
@@ -142,7 +146,6 @@ Deno.serve(async (req: Request) => {
       const { error: updateError } = await admin.auth.admin.updateUserById(account.auth_user_id, {
         email,
         email_confirm: true,
-        user_metadata: { display_name: displayName },
       });
       if (updateError) return reply({ error: updateError.message }, 409);
       const { error: mapError } = await admin.from("customer_usernames")
@@ -154,7 +157,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email, password });
-    if (signError || !signed.session || !signed.user) {
+    if (signError || !signed.session || !signed.user ||
+        (expectedAuthUserId !== null && signed.user.id !== expectedAuthUserId)) {
       return reply({ error: action === "register"
         ? "Семейная учётная запись создана, но вход не выполнен. Попробуйте войти."
         : "Неверная почта или пароль" }, 401);
