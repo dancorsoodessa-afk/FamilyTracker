@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * Offline UI localization. All translated text is bundled in assets/localization.json;
+ * Offline UI localization. Translations are bundled offline in per-language assets;
  * user-generated chat messages, names, addresses and invite codes are never translated.
  */
 internal object AppLocalization {
@@ -53,37 +53,21 @@ internal object AppLocalization {
     @Synchronized
     fun initialize(context: Context, selectedLanguage: String) {
         if (exactTranslations.isEmpty()) {
-            runCatching {
-                val raw = context.applicationContext.assets.open("localization.json")
-                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val root = JSONObject(raw)
-                val languageRows = root.optJSONArray("languages")
-                val loadedLanguages = mutableListOf<Language>()
-                if (languageRows != null) {
-                    for (index in 0 until languageRows.length()) {
-                        val row = languageRows.optJSONObject(index) ?: continue
-                        val code = row.optString("code")
-                        val label = row.optString("label")
-                        if (code.isNotBlank() && label.isNotBlank()) {
-                            loadedLanguages += Language(code, label)
-                        }
-                    }
-                }
-
-                val exactByLanguage = mutableMapOf<String, Map<String, String>>()
-                val patternsByLanguage = mutableMapOf<String, List<Rule>>()
-                val all = root.optJSONObject("translations") ?: JSONObject()
-                val languageKeys = all.keys()
-                while (languageKeys.hasNext()) {
-                    val code = languageKeys.next()
-                    val table = all.optJSONObject(code) ?: continue
+            val exactByLanguage = mutableMapOf<String, Map<String, String>>()
+            val patternsByLanguage = mutableMapOf<String, List<Rule>>()
+            languages.filter { it.code != "ru" }.forEach { language ->
+                runCatching {
+                    val raw = context.applicationContext.assets
+                        .open("localization_${language.code}.json")
+                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val table = JSONObject(raw)
                     val exact = mutableMapOf<String, String>()
                     val rules = mutableListOf<Rule>()
                     val keys = table.keys()
                     while (keys.hasNext()) {
                         val sourceTemplate = keys.next()
                         val translated = table.optString(sourceTemplate, sourceTemplate)
-                        val tokens = Regex("QZVAR(\\d+)QZ").findAll(sourceTemplate).toList()
+                        val tokens = Regex("QZVAR(\\\\d+)QZ").findAll(sourceTemplate).toList()
                         if (tokens.isEmpty()) {
                             exact[sourceTemplate] = translated
                         } else {
@@ -99,13 +83,12 @@ internal object AppLocalization {
                             rules += Rule(Regex(pattern.toString()), translated)
                         }
                     }
-                    exactByLanguage[code] = exact
-                    patternsByLanguage[code] = rules.sortedByDescending { it.regex.pattern.length }
+                    exactByLanguage[language.code] = exact
+                    patternsByLanguage[language.code] = rules.sortedByDescending { it.regex.pattern.length }
                 }
-                exactTranslations = exactByLanguage
-                patternTranslations = patternsByLanguage
-                if (loadedLanguages.isNotEmpty()) languages = loadedLanguages
             }
+            exactTranslations = exactByLanguage
+            patternTranslations = patternsByLanguage
         }
         setLanguage(selectedLanguage)
     }
