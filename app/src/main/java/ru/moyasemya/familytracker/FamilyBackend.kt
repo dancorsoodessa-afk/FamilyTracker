@@ -131,12 +131,13 @@ class FamilyBackend(context: Context) {
         }
     }
 
-    suspend fun askGemini(prompt: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun askGemini(prompt: String, language: String = "ru"): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов" }
+        require(language in FamilyLanguage.supportedCodes) { "Язык Gemini не поддерживается" }
         val result = request(
             "POST",
             "/functions/v1/family-gemini",
-            JSONObject().put("prompt", prompt.trim())
+            JSONObject().put("prompt", prompt.trim()).put("language", language)
         )
         result.optString("answer").takeIf { it.isNotBlank() }
             ?: error("Gemini не вернул ответ")
