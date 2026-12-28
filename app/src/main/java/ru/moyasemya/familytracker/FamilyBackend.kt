@@ -218,6 +218,25 @@ class FamilyBackend(context: Context) {
                 ?: error("Перевод не получен")
         }
 
+    suspend fun translateUiBatch(texts: List<String>, targetLanguage: String): List<String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(texts.isNotEmpty() && texts.size <= 20) { "Пакет перевода должен содержать от 1 до 20 строк" }
+            require(texts.all { it.isNotBlank() && it.length <= 500 }) { "Одна из строк интерфейса слишком длинная" }
+            require(targetLanguage in FamilyLanguage.supportedCodes) { "Выбран неподдерживаемый язык" }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject()
+                    .put("texts", JSONArray(texts))
+                    .put("target_language", targetLanguage)
+            )
+            val translations = result.optJSONArray("translations") ?: error("Пакетный перевод не получен")
+            if (translations.length() != texts.size) error("Получено неполное число переводов")
+            (0 until translations.length()).map { index ->
+                translations.optString(index).takeIf { it.isNotBlank() } ?: texts[index]
+            }
+        }
+
     suspend fun dailyKhayyamPoem(poemNumber: Int, language: String = "ru"): JSONObject =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
