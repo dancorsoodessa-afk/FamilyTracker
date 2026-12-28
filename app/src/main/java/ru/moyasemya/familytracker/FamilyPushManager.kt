@@ -33,6 +33,11 @@ object FamilyPushManager {
         return FirebaseApp.getApps(context).isNotEmpty()
     }
 
+    fun cancelRegistration(context: Context) {
+        WorkManager.getInstance(context.applicationContext)
+            .cancelUniqueWork("family-push-token-registration")
+    }
+
     fun scheduleRegistration(context: Context): Boolean {
         if (!initialize(context)) return false
         val request = OneTimeWorkRequestBuilder<FamilyPushRegistrationWorker>()
