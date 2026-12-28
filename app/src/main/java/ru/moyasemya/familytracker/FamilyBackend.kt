@@ -172,6 +172,8 @@ class FamilyBackend(context: Context) {
                 .remove("last_latitude").remove("last_longitude").apply()
             runCatching { GeofenceRegistration(context).register(emptyList()) }
             runCatching { LocalFamilyDatabase.get(context).familyDao().cancelPendingEvents() }
+            // A route contains sensitive location intent; remove it when sharing is disabled.
+            runCatching { rpc("device_delete_family_route", deviceArgs()) }
         }
         rpc("device_set_sharing", deviceArgs().put("p_enabled", enabled))
         prefs.edit().putBoolean("sharing_enabled", enabled).apply()
