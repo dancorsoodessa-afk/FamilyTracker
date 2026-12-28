@@ -143,6 +143,25 @@ class FamilyBackend(context: Context) {
             ?: error("Gemini не вернул ответ")
     }
 
+    suspend fun familyGeminiKeyStatus(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        request("POST", "/functions/v1/family-gemini-key", JSONObject().put("action", "status"))
+    }
+
+    suspend fun saveFamilyGeminiKey(apiKey: String): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(apiKey.trim().length in 20..512 && !apiKey.any(Char::isWhitespace)) {
+            "Проверьте ключ Gemini: он должен быть одной строкой."
+        }
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject().put("action", "set").put("api_key", apiKey.trim())
+        )
+    }
+
+    suspend fun testFamilyGeminiKey(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        request("POST", "/functions/v1/family-gemini-key", JSONObject().put("action", "test"))
+    }
+
     suspend fun translateMessage(text: String, targetLanguage: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(text.isNotBlank() && text.length <= 5000) { "Текст для перевода должен содержать от 1 до 5000 символов" }
