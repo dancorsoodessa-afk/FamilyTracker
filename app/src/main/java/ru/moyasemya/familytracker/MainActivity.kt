@@ -77,7 +77,7 @@ private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
-private data class MapMessageFlight(val id: String, val from: LatLng, val to: LatLng, val recipient: String, val status: String = "sent")
+private data class MapMessageFlight(val id: String, val messageId: String, val conversationId: String, val from: LatLng, val to: LatLng, val recipient: String, val status: String = "sent")
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
@@ -537,7 +537,10 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, activeConversationId,
                 { activeConversationId = it }, error
             ) { error = it }
-            3 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted)
+            3 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend) { conversationId ->
+                activeConversationId = conversationId
+                tab = 2
+            }
             else -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, sharing, trackingGranted, backgroundLocationGranted,
                 requestLocation, requestBackgroundLocation, darkTheme, onDarkThemeChange, notificationsGranted,
@@ -652,6 +655,25 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
                 delay(60000)
             }
+        }
+    }
+    LaunchedEffect(visualFlight?.id) {
+        while (true) {
+            val flight = visualFlight ?: break
+            if (flight.status == "read") break
+            runCatching {
+                val rows = backend.getMessages(flight.conversationId)
+                val row = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == flight.messageId }
+                val nextStatus = when {
+                    row == null -> flight.status
+                    row.optString("read_at").isNotBlank() -> "read"
+                    row.optString("delivered_at").isNotBlank() -> "delivered"
+                    else -> "sent"
+                }
+                if (nextStatus != flight.status) visualFlight = flight.copy(status = nextStatus)
+            }
+            delay(1500)
         }
     }
     LaunchedEffect(familyId, lifecycleOwner) {
@@ -866,9 +888,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 scope.launch {
                                     runCatching {
                                         val conversation = backend.createDirectConversation(recipient.first)
-                                        backend.sendMessage(conversation, text)
-                                        visualFlight = MapMessageFlight(java.util.UUID.randomUUID().toString(),
-                                            LatLng(origin.latitude, origin.longitude),
+                                        val sent = backend.sendMessage(conversation, text)
+                                        val messageId = sent.optString("value")
+                                        check(messageId.isNotBlank()) { "Сервер не подтвердил отправку сообщения" }
+                                        visualFlight = MapMessageFlight(java.util.UUID.randomUUID().toString(), messageId,
+                                            conversation, LatLng(origin.latitude, origin.longitude),
                                             LatLng(target.latitude, target.longitude), recipient.second)
                                     }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
                                     sendingMapMessage = false
@@ -1189,6 +1213,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             )
                         }
                     }
+                    backend.markMessagesDelivered(id)
+                    delay(2500)
+                    backend.markMessagesRead(id)
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(45000)
             }
