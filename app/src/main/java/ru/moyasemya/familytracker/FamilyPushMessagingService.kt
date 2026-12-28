@@ -9,20 +9,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 class FamilyPushMessagingService : FirebaseMessagingService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        scope.launch {
-            runCatching { FamilyBackend(applicationContext).registerPushToken(token) }
-        }
+        FamilyPushManager.scheduleRegistration(applicationContext)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -69,11 +60,6 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
             (data["message_id"] ?: data["alert_id"] ?: System.currentTimeMillis().toString()).hashCode(),
             notification
         )
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
     }
 
     private fun ensureChannels(manager: NotificationManager) {
