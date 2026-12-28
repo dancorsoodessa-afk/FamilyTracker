@@ -1812,7 +1812,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     // The screen is STARTED here, so incoming messages are now visible to the user.
                     backend.markMessagesRead(id)
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(5000)
+                delay(45000)
             }
         }
     }
