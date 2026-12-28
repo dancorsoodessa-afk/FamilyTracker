@@ -575,7 +575,37 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error, onError = { error = it }, $callback)
+            2 -> ChatScreen(
+                Modifier.padding(padding), backend, familyId, activeConversationId,
+                { activeConversationId = it }, error, onError = { error = it },
+                onMessageSent = {
+                    scope.launch {
+                        runCatching {
+                            val rows = backend.loadFamilyLocations()
+                            val ownProfileId = backend.deviceProfileId()
+                            val ownRow = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                .firstOrNull { it.optString("profile_id") == ownProfileId }
+                            if (ownRow != null) {
+                                val fromLat = ownRow.optDouble("latitude", Double.NaN)
+                                val fromLon = ownRow.optDouble("longitude", Double.NaN)
+                                if (fromLat.isFinite() && fromLon.isFinite()) {
+                                    pendingDoveFlights = (0 until rows.length()).mapNotNull { index ->
+                                        val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                                        if (row.optString("profile_id") == ownProfileId) return@mapNotNull null
+                                        val toLat = row.optDouble("latitude", Double.NaN)
+                                        val toLon = row.optDouble("longitude", Double.NaN)
+                                        if (!toLat.isFinite() || !toLon.isFinite()) return@mapNotNull null
+                                        DoveFlight(
+                                            "${System.currentTimeMillis()}-$index",
+                                            fromLat, fromLon, toLat, toLon
+                                        )
+                                    }
+                                }
+                            }
+                        }.onFailure { error = it.message ?: "Не удалось подготовить анимацию доставки" }
+                    }
+                }
+            )
             3 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, familyName, darkTheme, onDarkThemeChange, trackingGranted, sharing, backgroundLocationGranted,
                 enableLocation = {
