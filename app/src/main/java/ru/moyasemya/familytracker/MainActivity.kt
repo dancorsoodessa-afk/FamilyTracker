@@ -313,7 +313,7 @@ private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        if (error != null) Text(tr(error!!), color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         Button(
             enabled = !busy && InputValidation.isDisplayNameValid(displayName),
@@ -425,7 +425,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
                     }
                 )
                 if (error != null) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(tr(error!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 Button(
                     enabled = !busy && username.length >= 3 && password.length >= 8 &&
@@ -1219,7 +1219,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
         Text(tr("Карта близких"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
+        if (mapStatus != null) Text(tr(mapStatus!!), color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp)) {
@@ -1405,7 +1405,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             modifier = Modifier.fillMaxWidth()
         ) { Text(tr(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту Одессы для офлайн-режима")) }
         if (offlineMapStatus != null) {
-            Text(offlineMapStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(tr(offlineMapStatus!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(
             onClick = {
@@ -1778,7 +1778,7 @@ private fun FamilyScreen(
                 }
             }
         }
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error != null) Text(tr(error), color = MaterialTheme.colorScheme.error)
     }
 }
 
