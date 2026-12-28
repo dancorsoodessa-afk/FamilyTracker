@@ -1977,10 +1977,11 @@ private fun MapLibreMap(
             }
         } })
         doveScreenPoint?.let { point ->
-            Text(
-                "🕊️🌿",
-                modifier = Modifier.offset { IntOffset(point.x - 20, point.y - 20) },
-                fontSize = 24.sp
+            DoveFlightIndicator(
+                label = "",
+                statusColor = Color.White,
+                isFlying = false,
+                modifier = Modifier.offset { IntOffset(point.x - 20, point.y - 20) }
             )
         }
         FilledTonalButton(
