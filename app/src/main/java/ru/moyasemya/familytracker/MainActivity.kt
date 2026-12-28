@@ -1300,9 +1300,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             Text(tr("Передача координат через активную службу работает без постоянного доступа. Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Button(onClick = { confirmSos = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert)) {
-            Icon(Icons.Default.Sos, null); Spacer(Modifier.width(8.dp)); Text(tr("SOS — нужна помощь"))
-        }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
 }
