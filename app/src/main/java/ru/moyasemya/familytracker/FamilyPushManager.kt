@@ -49,4 +49,5 @@ object FamilyPushManager {
             request
         )
         return true
-    }}
+    }
+}
