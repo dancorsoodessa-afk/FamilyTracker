@@ -54,6 +54,8 @@ fun FamilySafetyScreen(
     val context = LocalContext.current
     var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var geminiConfigured by remember { mutableStateOf<Boolean?>(null) }
+    var pushServerConfigured by remember { mutableStateOf<Boolean?>(null) }
+    var pushDeviceRegistered by remember { mutableStateOf<Boolean?>(null) }
     var loading by remember { mutableStateOf(true) }
     var showSosConfirmation by remember { mutableStateOf(false) }
     val locationEnabled = remember {
@@ -69,6 +71,10 @@ fun FamilySafetyScreen(
         zones = if (familyId.isNullOrBlank()) emptyList()
             else runCatching { LocalFamilyDatabase.get(context).familyDao().zones(familyId) }.getOrDefault(emptyList())
         geminiConfigured = runCatching { backend.familyGeminiKeyStatus().optBoolean("configured") }.getOrNull()
+        runCatching { backend.familyPushStatus() }.onSuccess {
+            pushServerConfigured = it.optBoolean("serverConfigured")
+            pushDeviceRegistered = it.optBoolean("deviceRegistered")
+        }
         loading = false
     }
 
@@ -150,6 +156,8 @@ fun FamilySafetyScreen(
                 StatusRow(tr("Уведомления Android"), notificationsGranted)
                 StatusRow(tr("Геолокация телефона"), locationEnabled)
                 StatusRow(tr("Передача местоположения"), locationSharingEnabled)
+                StatusRow(tr("Сервер фоновых уведомлений"), pushServerConfigured == true)
+                StatusRow(tr("Это устройство зарегистрировано"), pushDeviceRegistered == true)
                 OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("Открыть настройки"))
                 }
