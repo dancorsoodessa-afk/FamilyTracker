@@ -141,13 +141,12 @@ class FamilyBackend(context: Context) {
                 "Введите действующий адрес электронной почты"
             }
             require(password.length >= 8) { "Пароль должен содержать не менее 8 символов" }
-            if (register) require(InputValidation.isDisplayNameValid(displayName)) { "Введите имя от 1 до 80 символов" }
+            // The family account is shared by all members. A display name belongs
+            // to this device only and is entered on the following device-profile screen.
             val body = JSONObject().put("action", if (register) "register" else "login")
                 .put("email", email.trim().lowercase()).put("password", password)
-                .put("display_name", displayName)
             val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
-            acceptAuth(result, if (register) displayName else null)
-            if (register) prefs.edit().putString("pending_device_profile_name", displayName.trim()).apply()
+            acceptAuth(result, null)
         }
 
     suspend fun migrateExistingFamily(
