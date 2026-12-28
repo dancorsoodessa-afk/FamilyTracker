@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
     if (password.length < 8 || password.length > 128) {
       return reply({ error: "Пароль должен содержать от 8 до 128 символов" }, 400);
     }
-    const email = `user_${username}@accounts.familytracker.invalid`;
+    const authIdentity = `user_${username}@accounts.familytracker.invalid`;
 
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email,
+        email: authIdentity,
         password,
         email_confirm: true,
         user_metadata: { display_name: displayName },
@@ -122,7 +122,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Неизвестное действие" }, 400);
     }
 
-    const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email, password });
+    const { data: signed, error: signError } = await admin.auth.signInWithPassword({ email: authIdentity, password });
     if (signError || !signed.session || !signed.user) {
       return reply({ error: action === "register"
         ? "Учётная запись создана, но вход не выполнен. Попробуйте войти."
