@@ -625,6 +625,7 @@ private fun FamilyHome(
                 onOpenMap = { tab = 0 },
                 onOpenGemini = { showGemini = true },
                 onOpenSettings = { tab = 4; showSettings = true },
+                onRequestNotifications = requestNotifications,
                 onSendSos = {
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
