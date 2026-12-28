@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -673,15 +675,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
     var deviceLocationEnabled by remember {
         mutableStateOf(context.getSystemService(LocationManager::class.java).isLocationEnabled)
-    }
-    LaunchedEffect(familyId) {
-        if (familyId != null) {
-            runCatching { backend.loadFamilyMembers() }.onSuccess { members ->
-                val own = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
-                    .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == backend.deviceProfileId() }
-                avatarKey = own?.optString("avatar_key", "person") ?: avatarKey
-            }
-        }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2011,6 +2004,15 @@ private fun MoreScreen(
     var avatarSaving by remember { mutableStateOf(false) }
     var avatarStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    LaunchedEffect(familyId) {
+        if (familyId != null) {
+            runCatching { backend.loadFamilyMembers() }.onSuccess { members ->
+                val own = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
+                    .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == backend.deviceProfileId() }
+                avatarKey = own?.optString("avatar_key", "person") ?: avatarKey
+            }
+        }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
