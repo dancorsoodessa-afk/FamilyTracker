@@ -23,24 +23,38 @@ object SosVoiceAlert {
                         return@post
                     }
 
-                    val requestedLocale = Locale.forLanguageTag(languageTag)
-                    val language = runCatching { tts.setLanguage(requestedLocale) }
+                    var voiceLocale = Locale.forLanguageTag(languageTag)
+                    var languageStatus = runCatching { tts.setLanguage(voiceLocale) }
                         .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                    if (language == TextToSpeech.LANG_MISSING_DATA ||
-                        language == TextToSpeech.LANG_NOT_SUPPORTED
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        voiceLocale = Locale.getDefault()
+                        languageStatus = runCatching { tts.setLanguage(voiceLocale) }
+                            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    }
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        voiceLocale = Locale.US
+                        languageStatus = runCatching { tts.setLanguage(voiceLocale) }
+                            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    }
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
                     ) {
                         tts.shutdown()
                         return@post
                     }
 
-                    val russianVoices = runCatching { tts.voices.orEmpty() }
+                    val availableVoices = runCatching { tts.voices.orEmpty() }
                         .getOrDefault(emptySet())
-                        .filter { it.locale.language == requestedLocale.language }
-                    val femaleVoice = russianVoices.firstOrNull {
+                        .filter { it.locale.language == voiceLocale.language }
+                    val femaleVoice = availableVoices.firstOrNull {
                         it.name.contains("female", ignoreCase = true) ||
                             it.name.contains("woman", ignoreCase = true)
-                    } ?: russianVoices.firstOrNull { !it.isNetworkConnectionRequired }
-                        ?: russianVoices.firstOrNull()
+                    } ?: availableVoices.firstOrNull { !it.isNetworkConnectionRequired }
+                        ?: availableVoices.firstOrNull()
                     if (femaleVoice != null) runCatching { tts.voice = femaleVoice }
                     runCatching { tts.setPitch(1.08f) }
                     runCatching { tts.setSpeechRate(0.90f) }
