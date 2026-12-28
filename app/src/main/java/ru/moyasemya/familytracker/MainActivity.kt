@@ -578,6 +578,7 @@ private fun FamilyHome(
             0 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
                 onSelectRecipient = { profileId -> selectedChatProfileId = profileId; tab = 2 },
+                onOpenSettings = { tab = 4; showSettings = true },
                 enableLocation = {
                     pendingEnableSharing = true
                     if (!trackingGranted) requestLocation()
@@ -663,7 +664,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, onSelectRecipient: (String) -> Unit, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, backgroundGranted: Boolean, onSelectRecipient: (String) -> Unit, onOpenSettings: () -> Unit, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, onSos: () -> Unit, error: String?) {
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
