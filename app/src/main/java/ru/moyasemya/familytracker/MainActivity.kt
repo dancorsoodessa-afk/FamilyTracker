@@ -1775,7 +1775,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(45000)
+                delay(5000)
             }
         }
     }
