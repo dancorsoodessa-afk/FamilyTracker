@@ -1822,9 +1822,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 ) { state ->
                                     Text(
                                         when (state) {
-                                            "sending" -> "◷"
-                                            "read", "delivered" -> "✓✓"
-                                            else -> "✓"
+                                            "sending" -> "🕊"
+                                            "delivered" -> "🕊✓"
+                                            "read" -> "🕊✓✓"
+                                            else -> "🕊"
                                         },
                                         color = if (state == "read") Color(0xFF1E7D4B)
                                             else if (state == "delivered") MaterialTheme.colorScheme.primary
