@@ -319,6 +319,9 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
+    LaunchedEffect(signedIn, hasProfile) {
+        if (signedIn && hasProfile) runCatching { FirebasePushRegistrar.sync(context, backend) }
+    }
     Box(Modifier.fillMaxSize()) {
         if (!signedIn) {
             AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })

@@ -189,6 +189,12 @@ class FamilyBackend(context: Context) {
         }
     }
 
+    suspend fun registerPushToken(token: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(token.length in 100..4096 && token.none { it.isWhitespace() }) { "Недействительный токен уведомлений" }
+            rpc("device_register_push_token", deviceArgs().put("p_fcm_token", token))
+        }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
