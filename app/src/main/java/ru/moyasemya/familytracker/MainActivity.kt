@@ -1782,11 +1782,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 }
             ) { Text("Открыть общий семейный чат") }
         }
-        if (familyConversationId != null) {
-            Text("Автоперевод включён · язык получателя: ${targetLanguage.uppercase()}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall)
-        }
         val displayMessages = messages + pendingChatMessages
             .filterNot { pending -> messages.any { it.clientMessageId == pending.clientMessageId } }
             .map { pending ->
