@@ -39,9 +39,19 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => null);
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    const language = typeof body?.language === "string" ? body.language : "ru";
+    const languageNames: Record<string, string> = {
+      ru: "Russian", en: "English", uk: "Ukrainian", be: "Belarusian",
+      kk: "Kazakh", uz: "Uzbek", de: "German", fr: "French",
+      es: "Spanish", it: "Italian", pt: "Portuguese", pl: "Polish",
+      tr: "Turkish", ar: "Arabic", hi: "Hindi", zh: "Chinese",
+      ja: "Japanese", ko: "Korean", vi: "Vietnamese", id: "Indonesian",
+    };
     if (!prompt || prompt.length > 4000) {
       return json({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400);
     }
+    const responseLanguage = languageNames[language];
+    if (!responseLanguage) return json({ error: "Язык ответа не поддерживается." }, 400);
 
     const secretKeysRaw = Deno.env.get("SUPABASE_SECRET_KEYS");
     let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -74,7 +84,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           systemInstruction: {
             parts: [{
-              text: "Ты семейный помощник приложения «Моя семья». Отвечай по-русски, спокойно, ясно и кратко. Не утверждай, что выполнил действия на телефоне или получил доступ к геолокации, чатам, контактам или файлам, если эти данные явно не переданы в запросе. Не проси пароли, коды входа или секреты. Для действий, влияющих на безопасность, деньги, сообщения или настройки, сначала объясни действие и попроси явное подтверждение."
+              text: `Ты семейный помощник приложения «Моя семья». Отвечай на языке ${responseLanguage}, спокойно, ясно и кратко. Не утверждай, что выполнил действия на телефоне или получил доступ к геолокации, чатам, контактам или файлам, если эти данные явно не переданы в запросе. Не проси пароли, коды входа или секреты. Для действий, влияющих на безопасность, деньги, сообщения или настройки, сначала объясни действие и попроси явное подтверждение.`
             }]
           },
           contents: [{ role: "user", parts: [{ text: prompt }] }],
