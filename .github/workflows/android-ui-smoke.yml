@@ -2,9 +2,7 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
   pull_request:
-    branches: [ main, build/customer-accounts ]
   workflow_dispatch:
 
 permissions:
