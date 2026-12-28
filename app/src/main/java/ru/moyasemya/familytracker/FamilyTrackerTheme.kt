@@ -10,6 +10,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
+ * Semantic colors used by the Stitch design. Message status must be driven by
+ * confirmed server state; these tokens define presentation only.
+ */
+object FamilyTrackerTokens {
+    val DoveSending = Color(0xFFFFFFFF)
+    val DoveDelivered = Color(0xFF2563EB)
+    val DoveRead = Color(0xFF16A34A)
+    val DoveBranch = Color(0xFF16A34A)
+    val SafeZone = Color(0xFF16A34A)
+    val SosAlert = Color(0xFFDC2626)
+}
+
+/**
  * Visual foundation ported from the Google Stitch FamilyTracker design system.
  * Keep this file presentation-only: backend, location, chat and SOS behavior
  * remain in their existing feature code.
