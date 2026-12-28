@@ -1,14 +1,12 @@
 appId: ru.moyasemya.familytracker
 ---
-# The workflow installs a fresh APK and opens the deep link before Maestro.
-# Do not clear app data here: Android 15 can force-stop the app during pm clear.
 - assertVisible: "Моя семья"
-- assertVisible: "Логин"
+- assertVisible: "Логин семьи"
 - assertVisible: "Пароль"
-- tapOn: "Создать новую учётную запись"
-- assertVisible: "Создайте общий логин и пароль для всей семьи"
-- assertVisible: "Ваше имя"
-- assertVisible: "Создать учётную запись"
-- tapOn: "У меня уже есть логин"
-- assertVisible: "Введите общий логин и пароль семьи"
-- assertVisible: "Войти"
+- assertVisible: "Ваше отображаемое имя на устройстве"
+- tapOn: "Нет аккаунта? Создать семейный профиль"
+- assertVisible: "Создайте общий логин и пароль для всей семьи."
+- assertVisible: "Создать семейный профиль"
+- tapOn: "Уже есть семейный профиль? Войти"
+- assertVisible: "Войти по общему логину и паролю, чтобы видеть близких на карте и общаться."
+- assertVisible: "Войти в приложение"

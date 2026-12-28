@@ -233,7 +233,7 @@ private fun FamilyApp(
     } else if (showDailyGreeting) {
         FamilyGreetingScreen(
             onContinue = { showDailyGreeting = false },
-            onAskGemini = { showGeminiScreen = true }
+            onAskGemini = { showDailyGreeting = false; showGeminiScreen = true }
         )
     } else {
         FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
@@ -957,8 +957,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             Text("Ищем координаты этого телефона…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (latestSos.isNotBlank()) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
-                Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = Color(0xFF8A2D20), fontWeight = FontWeight.SemiBold)
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Text("Сигнал SOS: $latestSos", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
             }
         }
         if (!granted) {
