@@ -83,8 +83,6 @@ private data class SosAlert(val id: String, val displayName: String, val message
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 
 class MainActivity : ComponentActivity() {
-    private var launchGreetingText by mutableStateOf<String?>(null)
-    private var greetingPlayer: FamilyGreeting? = null
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
@@ -142,12 +140,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        greetingPlayer?.shutdown()
-        greetingPlayer = null
-        super.onDestroy()
-    }
-
     private fun launchLocationPermissionRequest() {
         // Request foreground access only. Background access is a separate,
         // optional step used exclusively by automatic safe-zone geofencing.
@@ -173,14 +165,6 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         captureInviteIntent(intent)
-        val familyPreferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
-        darkTheme = familyPreferences.getBoolean("dark_theme", false)
-        if (familyPreferences.getBoolean("greeting_enabled", true)) {
-            launchGreetingText = FamilyGreeting.textForCurrentTime()
-            greetingPlayer = FamilyGreeting(this).also {
-                it.speak(launchGreetingText.orEmpty(), familyPreferences.getFloat("greeting_volume", 0.8f))
-            }
-        }
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -259,7 +243,6 @@ class MainActivity : ComponentActivity() {
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
                 ) {
                     FamilyApp(
-                    launchGreetingText = launchGreetingText,
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
                     notificationsGranted = notificationsGranted,
@@ -297,7 +280,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyApp(
-    launchGreetingText: String?,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
@@ -326,36 +308,6 @@ private fun FamilyApp(
                     stopTracking()
                     backend.signOut()
                     signedIn = false
-                }
-            }
-        }
-        GreetingBanner(launchGreetingText)
-    }
-}
-
-@Composable
-private fun GreetingBanner(text: String?) {
-    var visible by remember(text) { mutableStateOf(!text.isNullOrBlank()) }
-    LaunchedEffect(text) {
-        if (!text.isNullOrBlank()) {
-            visible = true
-            delay(9000)
-            visible = false
-        }
-    }
-    if (visible && !text.isNullOrBlank()) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { visible = false }) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть приветствие")
                 }
             }
         }
@@ -1015,6 +967,14 @@ private fun formatChatTimestamp(value: String): String =
             .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
     }.getOrDefault(value)
 
+private fun formatMemberLastSeen(value: String?): String {
+    val timestamp = parseServerTime(value) ?: return "Недавно"
+    val age = System.currentTimeMillis() - timestamp
+    if (age > 24L * 60L * 60L * 1000L || age < -5L * 60L * 1000L) return "Недавно"
+    return java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+}
+
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyScreen(
@@ -1148,13 +1108,10 @@ private fun FamilyScreen(
                             val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
                             val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == profileId }
-                            val locationStatus = when {
-                                !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
-                                location == null -> "Местоположение пока не получено"
-                                location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
-                                isLocationStale(location.optString("recorded_at")) ->
-                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                            val locationStatus = if (!member.optBoolean("sharing_enabled", false)) {
+                                "Передача координат выключена"
+                            } else {
+                                "Последний раз: ${formatMemberLastSeen(location?.optString("recorded_at"))}"
                             }
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1356,10 +1313,27 @@ private fun MoreScreen(
     val greetingPreview = remember { FamilyGreeting(context) }
     DisposableEffect(greetingPreview) { onDispose { greetingPreview.shutdown() } }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    var directProfileCode by remember { mutableStateOf("") }
+    var familyChatMembers by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var selectedDirectProfileId by remember { mutableStateOf("") }
+    var directMemberMenuExpanded by remember { mutableStateOf(false) }
     var chatBusy by remember { mutableStateOf(false) }
     var confirmSos by remember { mutableStateOf(false) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    LaunchedEffect(familyId) {
+        if (familyId != null) runCatching {
+            val rows = backend.loadFamilyMembers()
+            val ownId = backend.deviceProfileId()
+            familyChatMembers = (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                val id = row.optString("profile_id")
+                val name = row.optString("display_name").ifBlank { "Участник" }
+                if (id.isBlank() || id == ownId) null else id to name
+            }
+            if (familyChatMembers.none { it.first == selectedDirectProfileId }) {
+                selectedDirectProfileId = familyChatMembers.firstOrNull()?.first.orEmpty()
+            }
+        }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -1473,35 +1447,6 @@ private fun MoreScreen(
             Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
         }
         Spacer(Modifier.height(18.dp))
-        Text("Голосовое приветствие", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Проигрывать при открытии приложения", fontWeight = FontWeight.SemiBold)
-                Text("По местному времени устройства. Навигация не озвучивается.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(
-                checked = greetingEnabled,
-                onCheckedChange = {
-                    greetingEnabled = it
-                    familyPreferences.edit().putBoolean("greeting_enabled", it).apply()
-                }
-            )
-        }
-        Text("Громкость: ${(greetingVolume * 100).toInt()}%")
-        Slider(
-            value = greetingVolume,
-            onValueChange = {
-                greetingVolume = it
-                familyPreferences.edit().putFloat("greeting_volume", it).apply()
-            },
-            valueRange = 0f..1f
-        )
-        OutlinedButton(
-            onClick = { greetingPreview.speak(FamilyGreeting.textForCurrentTime(), greetingVolume) },
-            enabled = greetingEnabled,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Прослушать приветствие") }
         Spacer(Modifier.height(18.dp))
         Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -1512,21 +1457,33 @@ private fun MoreScreen(
         }
         Spacer(Modifier.height(18.dp))
         Text("Личный чат", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = directProfileCode,
-            onValueChange = { directProfileCode = it.trim().take(80) },
-            label = { Text("Код профиля участника") },
-            singleLine = true,
-            enabled = familyId != null,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                enabled = familyChatMembers.isNotEmpty() && !chatBusy,
+                onClick = { directMemberMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(familyChatMembers.firstOrNull { it.first == selectedDirectProfileId }?.second
+                    ?: "Выберите участника семьи")
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ArrowDropDown, contentDescription = "Выбрать участника")
+            }
+            DropdownMenu(expanded = directMemberMenuExpanded, onDismissRequest = { directMemberMenuExpanded = false }) {
+                familyChatMembers.forEach { member ->
+                    DropdownMenuItem(text = { Text(member.second) }, onClick = {
+                        selectedDirectProfileId = member.first
+                        directMemberMenuExpanded = false
+                    })
+                }
+            }
+        }
         OutlinedButton(
-            enabled = familyId != null && directProfileCode.isNotBlank() && !chatBusy,
+            enabled = familyId != null && selectedDirectProfileId.isNotBlank() && !chatBusy,
             onClick = {
                 scope.launch {
                     chatBusy = true
-                    runCatching { backend.createDirectConversation(directProfileCode.trim()) }
-                        .onSuccess { onSelectConversation(it); onOpenChats(); directProfileCode = "" }
+                    runCatching { backend.createDirectConversation(selectedDirectProfileId) }
+                        .onSuccess { onSelectConversation(it); onOpenChats() }
                         .onFailure { android.widget.Toast.makeText(context, it.message ?: "Не удалось открыть личный чат", android.widget.Toast.LENGTH_LONG).show() }
                     chatBusy = false
                 }
