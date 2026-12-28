@@ -411,13 +411,13 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("Моя семья", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(if (isRegistration) "Создайте общий логин и пароль для всей семьи" else "Введите общий логин и пароль семьи", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (isRegistration) "Создайте общий логин или адрес электронной почты и пароль" else "Введите общий логин или общий адрес электронной почты", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         if (isRegistration) {
             OutlinedTextField(displayName, { displayName = it }, label = { Text("Ваше имя") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Логин") },
+        OutlinedTextField(username, { username = it.trim().lowercase() }, label = { Text("Логин или e-mail") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(password, { password = it }, label = { Text("Пароль") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -440,7 +440,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) "Подождите…" else if (isRegistration) "Создать учётную запись" else "Войти") }
         TextButton(onClick = { isRegistration = !isRegistration; error = null }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (isRegistration) "У меня уже есть логин" else "Создать новую учётную запись")
+            Text(if (isRegistration) "У меня уже есть учётная запись" else "Создать учётную запись")
         }
         Text("Все участники одной семьи входят с одинаковыми логином и паролем. На каждом телефоне указывается своё имя.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
