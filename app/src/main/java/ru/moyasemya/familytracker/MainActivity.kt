@@ -1827,6 +1827,7 @@ private fun createDoveMarkerBitmap(context: Context): Bitmap {
     return bitmap
 }
 
+@Composable
 private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
