@@ -97,8 +97,8 @@ class LocationForegroundService : Service() {
 
     private fun notification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "family_location") else Notification.Builder(this)
-        return builder.setContentTitle("Моя семья")
-            .setContentText("Передача геопозиции включена")
+        return builder.setContentTitle(AppLocalization.text("Моя семья"))
+            .setContentText(AppLocalization.text("Передача геопозиции включена"))
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .build()
