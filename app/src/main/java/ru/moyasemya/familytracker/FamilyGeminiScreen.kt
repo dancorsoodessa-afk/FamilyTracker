@@ -9,13 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -27,42 +28,42 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
-/**
- * Stitch Gemini screen shell. The API is deliberately not simulated:
- * sending remains disabled until a protected server endpoint is configured.
- */
+private data class GeminiLine(val question: String, val answer: String? = null, val error: String? = null)
+
 @Composable
-fun FamilyGeminiScreen(onBack: () -> Unit) {
+fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val conversation = remember { mutableStateListOf<GeminiLine>() }
+    var prompt by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
     Column(
-        Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
-            }
-            Icon(
-                Icons.Default.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text("ИИ-помощник Gemini", fontWeight = FontWeight.Bold)
-                Text(
-                    "Серверный API · Доступ ограничен",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Text("Защищённое серверное подключение", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Default.Lock, contentDescription = "Доступ ограничен",
+            Icon(Icons.Default.Lock, contentDescription = "Защищённое подключение",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
@@ -70,75 +71,123 @@ fun FamilyGeminiScreen(onBack: () -> Unit) {
             shape = RoundedCornerShape(22.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Используемые данные семьи", fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Конфиденциальность", fontWeight = FontWeight.Bold)
                 Text(
-                    "Геолокация и безопасные зоны — только при разрешении пользователя.",
+                    "Gemini получает только текст вопроса, который вы отправили. Личные чаты и координаты семьи автоматически не передаются.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
-                Text("Личные чаты не передаются помощнику.", style = MaterialTheme.typography.bodySmall)
             }
         }
 
-        Spacer(Modifier.height(4.dp))
         Surface(
             modifier = Modifier.fillMaxWidth().weight(1f),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
-            Column(
-                Modifier.fillMaxSize().padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(22.dp)
-                    )
+            if (conversation.isEmpty()) {
+                Column(
+                    Modifier.fillMaxSize().padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(22.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("Чем помочь вашей семье?", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text("Задайте вопрос текстом. Ответ придёт от Gemini через защищённый сервер.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    "Gemini ещё не подключён",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Для работы нужен защищённый серверный адрес и ключ API. Ключ нельзя хранить внутри APK. Пока подключение не настроено, помощник не отправляет запросы и не показывает выдуманные ответы.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(conversation) { line ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Text(line.question, Modifier.fillMaxWidth().padding(12.dp),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        if (line.answer != null) {
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Text(line.answer, Modifier.fillMaxWidth().padding(12.dp))
+                            }
+                        }
+                        if (line.error != null) {
+                            Text(line.error, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (busy) item { Text("Gemini готовит ответ…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
         }
 
+        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
-            value = "",
-            onValueChange = {},
-            enabled = false,
+            value = prompt,
+            onValueChange = { prompt = it.take(4000); error = null },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Спросите Gemini о семье…") },
+            placeholder = { Text("Спросите Gemini…") },
             trailingIcon = {
-                Row {
-                    IconButton(onClick = {}, enabled = false) {
-                        Icon(Icons.Default.Mic, contentDescription = "Голосовой ввод")
+                IconButton(
+                    enabled = !busy && prompt.isNotBlank(),
+                    onClick = {
+                        val question = prompt.trim()
+                        prompt = ""
+                        conversation.add(GeminiLine(question))
+                        busy = true
+                        error = null
+                        scope.launch {
+                            runCatching { backend.askGemini(question) }
+                                .onSuccess { answer ->
+                                    val last = conversation.lastIndex
+                                    if (last >= 0) conversation[last] = GeminiLine(question, answer = answer)
+                                }
+                                .onFailure { failure ->
+                                    val message = failure.message ?: "Не удалось получить ответ"
+                                    val last = conversation.lastIndex
+                                    if (last >= 0) conversation[last] = GeminiLine(question, error = message)
+                                    error = message
+                                }
+                            busy = false
+                        }
                     }
-                    IconButton(onClick = {}, enabled = false) {
-                        Icon(Icons.Default.Send, contentDescription = "Отправить")
-                    }
-                }
-            }
+                ) { Icon(Icons.Default.Send, contentDescription = "Отправить вопрос") }
+            },
+            maxLines = 4
         )
         Button(
-            onClick = {},
-            enabled = false,
+            onClick = {
+                val question = prompt.trim()
+                if (question.isNotEmpty() && !busy) {
+                    prompt = ""
+                    conversation.add(GeminiLine(question))
+                    busy = true
+                    error = null
+                    scope.launch {
+                        runCatching { backend.askGemini(question) }
+                            .onSuccess { answer ->
+                                val last = conversation.lastIndex
+                                if (last >= 0) conversation[last] = GeminiLine(question, answer = answer)
+                            }
+                            .onFailure { failure ->
+                                val message = failure.message ?: "Не удалось получить ответ"
+                                val last = conversation.lastIndex
+                                if (last >= 0) conversation[last] = GeminiLine(question, error = message)
+                                error = message
+                            }
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy && prompt.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
             shape = CircleShape
-        ) { Text("Подключение ожидает настройки сервера") }
+        ) { Text(if (busy) "Ожидайте ответ…" else "Отправить") }
     }
 }
