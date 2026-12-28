@@ -24,4 +24,14 @@ class FamilyLanguageTest {
                 "pt", "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id")
         ))
     }
+
+    @Test
+    fun localizationCoveragePartitionsAllTwentyLanguages() {
+        assertEquals(18, FamilyLanguage.onDeviceTranslationCodes.size)
+        assertEquals(setOf("kk", "uz"), FamilyLanguage.serverTranslationCodes)
+        assertEquals(
+            FamilyLanguage.supportedCodes,
+            FamilyLanguage.onDeviceTranslationCodes + FamilyLanguage.serverTranslationCodes
+        )
+    }
 }
