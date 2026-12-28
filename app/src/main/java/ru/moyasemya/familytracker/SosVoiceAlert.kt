@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 object SosVoiceAlert {
-    fun speak(context: Context) {
+    fun speak(context: Context, phrase: String) {
         val holder = AtomicReference<TextToSpeech?>()
         val mainHandler = Handler(Looper.getMainLooper())
         val engine = runCatching {
@@ -57,7 +57,7 @@ object SosVoiceAlert {
                         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
                     }
                     val result = tts.speak(
-                        "Внимание! Внимание!",
+                        phrase,
                         TextToSpeech.QUEUE_FLUSH,
                         params,
                         "family-sos-background"
