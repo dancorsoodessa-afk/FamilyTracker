@@ -157,6 +157,16 @@ class FamilyBackend(context: Context) {
                 ?: error("Перевод не получен")
         }
 
+    suspend fun dailyKhayyamPoem(poemNumber: Int): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
+            request(
+                "POST",
+                "/functions/v1/family-daily-poem",
+                JSONObject().put("poem_number", poemNumber)
+            )
+        }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
