@@ -39,7 +39,7 @@ class GeofenceRegistration(private val context: Context) {
 
         val canRegister = sharing && (fineGranted || coarseGranted) && backgroundGranted
         val enabledZones = if (canRegister) zones.filter { it.enabled }.take(100) else emptyList()
-        val fingerprint = registrationFingerprint(enabledZones, canRegister)
+        val fingerprint = GeofenceRegistrationFingerprint.create(enabledZones, canRegister)
         if (!force && prefs.getString(KEY_FINGERPRINT, null) == fingerprint) return
 
         // Replace the complete set only when its effective definition changes.
@@ -69,22 +69,6 @@ class GeofenceRegistration(private val context: Context) {
         prefs.edit().putString(KEY_FINGERPRINT, fingerprint).apply()
     }
 
-    private fun registrationFingerprint(zones: List<SafeZoneEntity>, enabled: Boolean): String {
-        val definition = buildString {
-            append(if (enabled) "enabled\n" else "disabled\n")
-            zones.sortedBy { it.id }.forEach { zone ->
-                append(zone.id).append('|')
-                append(zone.familyId).append('|')
-                append(zone.latitude).append('|')
-                append(zone.longitude).append('|')
-                append(zone.radiusMeters).append('\n')
-            }
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(definition.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
     private fun receiverPendingIntent(): PendingIntent {
         val intent = Intent(context, GeofenceEventReceiver::class.java)
         // GeofencingClient must attach transition extras; MUTABLE is required here.
@@ -97,5 +81,24 @@ class GeofenceRegistration(private val context: Context) {
 
     private companion object {
         const val KEY_FINGERPRINT = "registered_geofence_fingerprint"
+    }
+}
+
+
+internal object GeofenceRegistrationFingerprint {
+    fun create(zones: List<SafeZoneEntity>, enabled: Boolean): String {
+        val definition = buildString {
+            append(if (enabled) "enabled\\n" else "disabled\\n")
+            zones.sortedBy { it.id }.forEach { zone ->
+                append(zone.id).append('|')
+                append(zone.familyId).append('|')
+                append(zone.latitude).append('|')
+                append(zone.longitude).append('|')
+                append(zone.radiusMeters).append('\\n')
+            }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(definition.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }
