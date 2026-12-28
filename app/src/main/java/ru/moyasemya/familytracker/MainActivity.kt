@@ -1152,7 +1152,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         onClick = { confirmSos = true },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) { Text(AppLocalization.text("SOS SOS"), color = Color.White) }
+                    ) { Text(AppLocalization.text("SOS"), color = Color.White) }
                 }
             }
             if (securityOnly) {
