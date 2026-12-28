@@ -544,7 +544,8 @@ private fun FamilyHome(
                 },
                 error = error,
                 securityOnly = false,
-                onOpenRoute = { tab = 5 }
+                onOpenRoute = { tab = 5 },
+                onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
             1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
@@ -583,7 +584,8 @@ private fun FamilyHome(
                 },
                 error = error,
                 securityOnly = true,
-                onOpenRoute = { tab = 5 }
+                onOpenRoute = { tab = 5 },
+                onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
@@ -597,7 +599,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -860,8 +862,16 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val mapHeight = maxHeight * 0.68f
         Column(Modifier.fillMaxSize()) {
             if (securityOnly) {
-                Text("Безопасность", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Безопасность", modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onCreateZone) {
+                        Icon(Icons.Default.AddLocationAlt, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Создать зону")
+                    }
+                }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onOpenRoute) {
