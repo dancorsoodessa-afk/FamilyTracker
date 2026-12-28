@@ -1823,6 +1823,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     Text(
                                         when (state) {
                                             "sending" -> "🕊"
+                                            "sent" -> "🕊·"
                                             "delivered" -> "🕊✓"
                                             "read" -> "🕊✓✓"
                                             else -> "🕊"
