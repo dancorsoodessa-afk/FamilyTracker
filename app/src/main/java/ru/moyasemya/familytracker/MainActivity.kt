@@ -57,6 +57,7 @@ import org.json.JSONArray
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.PolygonOptions
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
@@ -650,6 +651,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var selectedMember by remember { mutableStateOf<LocationPin?>(null) }
     var routeResult by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var routeBusy by remember { mutableStateOf(false) }
+    var routeMode by remember { mutableStateOf("auto") }
+    var routeCoordinates by remember { mutableStateOf(emptyList<LatLng>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
@@ -733,11 +736,16 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val summary = routeResult?.optJSONObject("summary")
         val maneuvers = routeResult?.optJSONArray("maneuvers") ?: JSONArray()
         AlertDialog(
-            onDismissRequest = { selectedMember = null; routeResult = null },
+            onDismissRequest = { selectedMember = null; routeResult = null; routeCoordinates = emptyList() },
             title = { Text(member.displayName) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Участник выбран на карте. Можно открыть личный чат или построить маршрут.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = routeMode == "auto", onClick = { routeMode = "auto" }, label = { Text("Авто") })
+                        FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text("Пешком") })
+                        FilterChip(selected = routeMode == "bicycle", onClick = { routeMode = "bicycle" }, label = { Text("Велосипед") })
+                    }
                     if (routeBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("Строим маршрут…", style = MaterialTheme.typography.bodySmall)
@@ -770,6 +778,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         val profileId = member.profileId ?: return@TextButton
                         selectedMember = null
                         routeResult = null
+                        routeCoordinates = emptyList()
                         onSelectRecipient(profileId)
                     }
                 ) { Text("Написать") }
@@ -788,9 +797,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     runCatching {
                                         backend.buildFamilyRoute(
                                             origin.latitude, origin.longitude,
-                                            member.latitude, member.longitude, "auto"
+                                            member.latitude, member.longitude, routeMode
                                         )
-                                    }.onSuccess { routeResult = it }
+                                    }.onSuccess {
+                                        routeResult = it
+                                        routeCoordinates = decodeValhallaGeometry(it.optJSONArray("geometry"))
+                                    }
                                         .onFailure { mapStatus = it.message ?: "Не удалось построить маршрут" }
                                     routeBusy = false
                                 }
@@ -799,7 +811,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     ) { Text(if (routeResult == null) "Маршрут" else "Обновить") }
                     if (routeResult != null) {
                         TextButton(onClick = {
-                            openFamilyTurnByTurnNavigation(context, member.latitude, member.longitude)
+                            openFamilyTurnByTurnNavigation(context, member.latitude, member.longitude, routeMode)
                         }) { Text("Навигация") }
                     }
                 }
@@ -1024,7 +1036,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.fillMaxSize(),
                 familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                 safeZones,
-                onMemberSelected = { pin -> selectedMember = pin; routeResult = null },
+                routeCoordinates = routeCoordinates,
+                onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList() },
                 onMapTap = { point ->
                     if (selectingZonePoint) {
                         selectedZonePoint = point
@@ -1744,6 +1757,37 @@ private fun MoreScreen(
     }
 }
 
+
+private fun decodeValhallaGeometry(geometry: JSONArray?): List<LatLng> {
+    if (geometry == null) return emptyList()
+    val result = ArrayList<LatLng>()
+    for (index in 0 until geometry.length()) {
+        val encoded = geometry.optString(index)
+        if (encoded.isBlank()) continue
+        var cursor = 0
+        var latitude = 0L
+        var longitude = 0L
+        fun readDelta(): Long {
+            var shift = 0
+            var value = 0L
+            var chunk: Int
+            do {
+                if (cursor >= encoded.length) return 0L
+                chunk = encoded[cursor++].code - 63
+                value = value or ((chunk and 0x1f).toLong() shl shift)
+                shift += 5
+            } while (chunk >= 0x20 && shift <= 60)
+            return if ((value and 1L) != 0L) -(value shr 1) - 1L else value shr 1
+        }
+        while (cursor < encoded.length) {
+            latitude += readDelta()
+            longitude += readDelta()
+            result.add(LatLng(latitude / 1_000_000.0, longitude / 1_000_000.0))
+        }
+    }
+    return result.distinct()
+}
+
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
     val angularDistance = radiusMeters.toDouble() / earthRadius
@@ -1768,6 +1812,7 @@ private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
+    routeCoordinates: List<LatLng> = emptyList(),
     onMemberSelected: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
@@ -1783,7 +1828,7 @@ private fun MapLibreMap(
     val currentOnMemberSelected by rememberUpdatedState(onMemberSelected)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
-    LaunchedEffect(locations, zones, nativeMap.value) {
+    LaunchedEffect(locations, zones, routeCoordinates, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
         locations.forEach { pin ->
@@ -1792,6 +1837,14 @@ private fun MapLibreMap(
                     .position(LatLng(pin.latitude, pin.longitude))
                     .title(pin.displayName)
                     .snippet(pin.profileId ?: "")
+            )
+        }
+        if (routeCoordinates.size >= 2) {
+            map.addPolyline(
+                PolylineOptions()
+                    .addAll(routeCoordinates)
+                    .color(android.graphics.Color.rgb(35, 125, 220))
+                    .width(5f)
             )
         }
         map.setOnMarkerClickListener { marker ->
