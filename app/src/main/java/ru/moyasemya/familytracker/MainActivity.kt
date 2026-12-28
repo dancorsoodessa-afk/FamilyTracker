@@ -540,8 +540,7 @@ private fun FamilyHome(
     }
 
     LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
-        val activeFamilyId = familyId ?: return@LaunchedEffect
-        if (!familyLoaded) return@LaunchedEffect
+        if (familyId == null || !familyLoaded) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 runCatching {
