@@ -346,7 +346,7 @@ private fun DoveFlightReceipt(
 ) {
     val progress = remember { Animatable(if (shouldFly) 0f else 1f) }
     val doveColor by animateColorAsState(
-        targetValue = if (isRead) Color(0xFF2586D6) else Color(0xFF929292),
+        targetValue = if (isRead && !shouldFly) Color(0xFF2586D6) else Color(0xFF929292),
         label = "dove-read-color"
     )
     LaunchedEffect(shouldFly) {
