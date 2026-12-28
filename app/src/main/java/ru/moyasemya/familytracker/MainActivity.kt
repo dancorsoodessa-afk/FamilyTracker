@@ -848,7 +848,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         )
                                     }.onSuccess {
                                         routeResult = it
-                                        routeCoordinates = decodeValhallaGeometry(it.optJSONArray("geometry"))
+                                        routeCoordinates = FamilyRouteGeometry.decodeGeometry(it.optJSONArray("geometry")?.let { shapes -> (0 until shapes.length()).map(shapes::optString) }.orEmpty()).map { LatLng(it.first, it.second) }
                                     }
                                         .onFailure { mapStatus = it.message ?: "Не удалось построить маршрут" }
                                     routeBusy = false
@@ -1808,36 +1808,6 @@ private fun MoreScreen(
 }
 
 
-private fun decodeValhallaGeometry(geometry: JSONArray?): List<LatLng> {
-    if (geometry == null) return emptyList()
-    val result = ArrayList<LatLng>()
-    for (index in 0 until geometry.length()) {
-        val encoded = geometry.optString(index)
-        if (encoded.isBlank()) continue
-        var cursor = 0
-        var latitude = 0L
-        var longitude = 0L
-        fun readDelta(): Long {
-            var shift = 0
-            var value = 0L
-            var chunk: Int
-            do {
-                if (cursor >= encoded.length) return 0L
-                chunk = encoded[cursor++].code - 63
-                value = value or ((chunk and 0x1f).toLong() shl shift)
-                shift += 5
-            } while (chunk >= 0x20 && shift <= 60)
-            return if ((value and 1L) != 0L) -(value shr 1) - 1L else value shr 1
-        }
-        while (cursor < encoded.length) {
-            latitude += readDelta()
-            longitude += readDelta()
-            result.add(LatLng(latitude / 1_000_000.0, longitude / 1_000_000.0))
-        }
-    }
-    return result.distinct()
-}
-
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
     val angularDistance = radiusMeters.toDouble() / earthRadius
@@ -1923,16 +1893,11 @@ private fun MapLibreMap(
             doveScreenPoint = null
         } else {
             val path = if (routeCoordinates.size >= 2) routeCoordinates else listOf(flightFrom, flightTo)
-            val scaled = flightProgress.coerceIn(0f, 1f) * (path.size - 1)
-            val segment = scaled.toInt().coerceIn(0, path.lastIndex - 1)
-            val fraction = scaled - segment
-            val start = path[segment]
-            val end = path[segment + 1]
-            val point = LatLng(
-                start.latitude + (end.latitude - start.latitude) * fraction,
-                start.longitude + (end.longitude - start.longitude) * fraction
+            val point = FamilyRouteGeometry.interpolate(
+                path.map { it.latitude to it.longitude },
+                flightProgress
             )
-            doveScreenPoint = map.projection.toScreenLocation(point)
+            doveScreenPoint = point?.let { map.projection.toScreenLocation(LatLng(it.first, it.second)) }
         }
     }
     LaunchedEffect(is3D, nativeMap.value) {
