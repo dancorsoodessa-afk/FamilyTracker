@@ -135,19 +135,40 @@ class FamilyBackend(context: Context) {
             .apply()
     }
 
-    suspend fun authenticate(username: String, password: String, register: Boolean, displayName: String) =
+    suspend fun authenticate(email: String, password: String, register: Boolean, displayName: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(username.matches(Regex("[a-z0-9._-]{3,32}"))) {
-                "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание"
+            require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")) && email.length <= 254) {
+                "Введите действующий адрес электронной почты"
             }
             require(password.length >= 8) { "Пароль должен содержать не менее 8 символов" }
+            if (register) require(InputValidation.isDisplayNameValid(displayName)) { "Введите имя от 1 до 80 символов" }
             val body = JSONObject().put("action", if (register) "register" else "login")
-                .put("username", username).put("password", password)
+                .put("email", email.trim().lowercase()).put("password", password)
                 .put("display_name", displayName)
             val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
             acceptAuth(result, if (register) displayName else null)
             if (register) prefs.edit().putString("pending_device_profile_name", displayName.trim()).apply()
         }
+
+    suspend fun migrateExistingFamily(
+        legacyUsername: String,
+        password: String,
+        email: String,
+        displayName: String
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(legacyUsername.matches(Regex("[a-z0-9._-]{3,32}"))) { "Введите прежний логин семьи" }
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")) && email.length <= 254) {
+            "Введите действующий адрес электронной почты"
+        }
+        require(InputValidation.isDisplayNameValid(displayName)) { "Введите имя от 1 до 80 символов" }
+        require(password.length >= 8) { "Пароль должен содержать не менее 8 символов" }
+        val body = JSONObject().put("action", "migrate")
+            .put("legacy_username", legacyUsername).put("email", email.trim().lowercase())
+            .put("password", password).put("display_name", displayName.trim())
+        val result = request("POST", "/functions/v1/customer-auth", body, authenticated = false)
+        acceptAuth(result, displayName)
+        prefs.edit().putString("pending_device_profile_name", displayName.trim()).apply()
+    }
 
     private fun acceptAuth(result: JSONObject, displayName: String?) {
         val token = result.optString("access_token")
