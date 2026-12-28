@@ -298,18 +298,23 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
-    Box(Modifier.fillMaxSize()) {
-        if (!signedIn) {
-            AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
-        } else if (!hasProfile) {
-            DeviceProfileScreen(backend) { hasProfile = true }
-        } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
-                scope.launch {
-                    runCatching { backend.setSharing(false) }
-                    stopTracking()
-                    backend.signOut()
-                    signedIn = false
+    // Адаптивная оболочка: на телефонах занимает всю ширину, на планшетах
+    // ограничивает чрезмерно широкие формы и панели, сохраняя центрирование.
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val adaptiveWidth = maxWidth.coerceAtMost(840.dp)
+        Box(Modifier.width(adaptiveWidth).fillMaxHeight()) {
+            if (!signedIn) {
+                AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
+            } else if (!hasProfile) {
+                DeviceProfileScreen(backend) { hasProfile = true }
+            } else {
+                FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+                    scope.launch {
+                        runCatching { backend.setSharing(false) }
+                        stopTracking()
+                        backend.signOut()
+                        signedIn = false
+                    }
                 }
             }
         }
