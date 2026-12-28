@@ -1784,6 +1784,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var refreshMessages by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val ownProfileId = backend.deviceProfileId()
     LaunchedEffect(conversationId, lifecycleOwner, refreshMessages) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
