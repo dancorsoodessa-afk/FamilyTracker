@@ -102,7 +102,7 @@ jobs:
           test -x "$BUILD_TOOLS_DIR/aapt"
           "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK"
-          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | grep -F "package: name='ru.moyasemya.familytracker' versionCode='7' versionName='0.7.0'"
+          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | grep -F "package: name='ru.moyasemya.familytracker' versionCode='8' versionName='0.7.1'"
       - name: Upload signed release APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
