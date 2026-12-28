@@ -63,7 +63,7 @@ class FamilyRouteGeometryTest {
     private fun encodeSigned(delta: Long, output: StringBuilder) {
         var value = if (delta < 0) (delta shl 1).inv() else delta shl 1
         while (value >= 0x20) {
-            output.append(((0x20 or (value and 0x1f)) + 63).toChar())
+            output.append(((0x20L or (value and 0x1fL)) + 63L).toInt().toChar())
             value = value shr 5
         }
         output.append((value + 63).toChar())
