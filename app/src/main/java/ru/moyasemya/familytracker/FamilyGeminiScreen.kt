@@ -28,9 +28,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -39,6 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private data class GeminiLine(val question: String, val answer: String? = null, val error: String? = null)
@@ -50,6 +56,44 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val voiceEnabled = remember {
+        context.getSharedPreferences("family_preferences", 0).getBoolean("gemini_voice", true)
+    }
+    var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    var speechReady by remember { mutableStateOf(false) }
+    var lastSpokenConversationSize by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(context) {
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                engine.language = Locale.getDefault()
+                speechReady = true
+            }
+        }
+        speechEngine = engine
+        onDispose {
+            speechReady = false
+            speechEngine = null
+            engine.stop()
+            engine.shutdown()
+        }
+    }
+
+    LaunchedEffect(busy, conversation.size, speechReady, voiceEnabled) {
+        val answer = conversation.lastOrNull()?.answer
+        if (!busy && voiceEnabled && speechReady && !answer.isNullOrBlank() &&
+            lastSpokenConversationSize != conversation.size) {
+            speechEngine?.speak(
+                answer,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "gemini-answer-${conversation.size}"
+            )
+            lastSpokenConversationSize = conversation.size
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp),
