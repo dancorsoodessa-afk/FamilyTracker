@@ -35,6 +35,7 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         )
         ensureChannels(manager, languageCode)
         val isSos = type == "sos"
+        if (isSos) speakFamilySosAlert(applicationContext)
         val messageId = data["message_id"]
         if (!isSos && !messageId.isNullOrBlank()) {
             val receiptWork = OneTimeWorkRequestBuilder<MessageDeliveryAckWorker>()
