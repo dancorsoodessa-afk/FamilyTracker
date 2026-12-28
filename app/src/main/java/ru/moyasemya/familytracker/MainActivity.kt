@@ -510,6 +510,7 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
+                    SosVoiceAlert.speakAttention(context)
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onFailure { error = it.message }
@@ -556,8 +557,25 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, sharing, trackingGranted, backgroundLocationGranted,
                 requestLocation, requestBackgroundLocation, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
+                onSharingChange = { enabled ->
+                    if (enabled && !trackingGranted) {
+                        pendingEnableSharing = true
+                        requestLocation()
+                    } else if (enabled) {
+                        pendingEnableSharing = true
+                    } else {
+                        pendingEnableSharing = false
+                        sharing = false
+                        stopTracking()
+                        scope.launch {
+                            runCatching { backend.setSharing(false) }
+                                .onFailure { error = it.message ?: "Не удалось выключить передачу геопозиции" }
+                        }
+                    }
+                },
                 { zoneSelectionRequested = true; tab = 0 },
                 onSos = {
+                    SosVoiceAlert.speakAttention(context)
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onFailure {
@@ -587,6 +605,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
     var zoneRadius by remember { mutableFloatStateOf(FamilyDesign.DefaultSafeZoneRadiusMeters) }
+    var zoneNotifyOnEnter by remember { mutableStateOf(true) }
+    var zoneNotifyOnExit by remember { mutableStateOf(true) }
     var selectedZonePoint by remember { mutableStateOf<LatLng?>(null) }
     var editingZone by remember { mutableStateOf<SafeZoneEntity?>(null) }
     var zoneToDelete by remember { mutableStateOf<SafeZoneEntity?>(null) }
@@ -609,6 +629,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 else -> {
                     editingZone = null
                     zoneName = ""
+                    zoneNotifyOnEnter = true
+                    zoneNotifyOnExit = true
                     selectingZonePoint = true
                     selectedZonePoint = null
                     mapStatus = "Нажмите на карту, чтобы выбрать место зоны"
@@ -742,10 +764,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         runCatching {
                             localDao.markZoneDeleted(zone.id, System.currentTimeMillis())
                             safeZones = localDao.zones(zone.familyId)
-                            GeofenceRegistration(context).register(safeZones)
                             backend.deleteSafeZone(zone.id)
                             localDao.hardDeleteZone(zone.id)
                             safeZones = localDao.zones(zone.familyId)
+                            runCatching { GeofenceRegistration(context).register(safeZones) }
                             zoneToDelete = null
                         }.onFailure {
                             mapStatus = "Удаление сохранено на телефоне и будет синхронизировано при восстановлении связи."
@@ -782,10 +804,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    Text(
-                        "Уведомлять при входе и выходе из зоны.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = zoneNotifyOnEnter, onCheckedChange = { zoneNotifyOnEnter = it })
+                        Text("Оповещать при входе")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = zoneNotifyOnExit, onCheckedChange = { zoneNotifyOnExit = it })
+                        Text("Оповещать при выходе")
+                    }
                 }
             },
             confirmButton = {
@@ -797,7 +823,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         scope.launch {
                             runCatching {
                                 val previous = editingZone
-                                val zone = if (previous == null) {
+                                val zone = (if (previous == null) {
                                     SafeZoneEditor.create(family, zoneName, point.latitude, point.longitude, zoneRadius)
                                 } else {
                                     previous.copy(
@@ -808,18 +834,26 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         createdAt = System.currentTimeMillis(),
                                         deletedAt = null
                                     )
-                                }
+                                }).copy(
+                                    notifyOnEnter = zoneNotifyOnEnter,
+                                    notifyOnExit = zoneNotifyOnExit
+                                )
+                                // Сохраняем зону независимо от доступности Android Geofencing.
                                 localDao.putZone(zone)
                                 safeZones = localDao.zones(family)
-                                GeofenceRegistration(context).register(safeZones)
-                                runCatching { backend.upsertSafeZone(zone) }
-                                    .onFailure {
-                                        mapStatus = "Зона сохранена на телефоне. Синхронизация с семьёй ожидает подключения к интернету."
-                                    }
                                 showZoneDialog = false
                                 selectingZonePoint = false
                                 editingZone = null
                                 zoneName = ""
+                                mapStatus = "Безопасная зона «${zone.name}» сохранена."
+                                runCatching { backend.upsertSafeZone(zone) }
+                                    .onFailure {
+                                        mapStatus = "Зона сохранена на телефоне. Синхронизация с семьёй повторится при подключении к интернету."
+                                    }
+                                runCatching { GeofenceRegistration(context).register(localDao.zones(family)) }
+                                    .onFailure {
+                                        mapStatus = "Зона сохранена, но контроль геозоны не включён: ${it.message ?: "ошибка службы геолокации"}"
+                                    }
                             }.onFailure {
                                 mapStatus = "Не удалось сохранить зону: ${it.message ?: "ошибка"}"
                             }
@@ -1351,7 +1385,8 @@ private fun MoreScreen(
     requestLocation: () -> Unit, requestBackgroundLocation: () -> Unit,
     darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
-    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSos: () -> Unit, onSignOut: () -> Unit
+    onOpenChats: () -> Unit, onSharingChange: (Boolean) -> Unit,
+    onAddSafeZone: () -> Unit, onSos: () -> Unit, onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1363,6 +1398,10 @@ private fun MoreScreen(
     var chatBusy by remember { mutableStateOf(false) }
     var confirmSos by remember { mutableStateOf(false) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    val zoneDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var sosVoiceEnabled by remember { mutableStateOf(familyPreferences.getBoolean("sos_voice_enabled", true)) }
+    var profileSafeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching {
             val rows = backend.loadFamilyMembers()
@@ -1376,6 +1415,27 @@ private fun MoreScreen(
             if (familyChatMembers.none { it.first == selectedDirectProfileId }) {
                 selectedDirectProfileId = familyChatMembers.firstOrNull()?.first.orEmpty()
             }
+        }
+    }
+    LaunchedEffect(familyId, lifecycleOwner) {
+        val id = familyId ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching { syncSafeZones(backend, zoneDao, id) }
+                profileSafeZones = zoneDao.allZones(id).filter { it.deletedAt == null }
+                delay(30_000)
+            }
+        }
+    }
+    fun saveProfileZone(zone: SafeZoneEntity) {
+        val id = familyId ?: return
+        scope.launch {
+            zoneDao.putZone(zone)
+            profileSafeZones = zoneDao.allZones(id).filter { it.deletedAt == null }
+            runCatching { backend.upsertSafeZone(zone) }
+                .onFailure { android.widget.Toast.makeText(context, "Изменение сохранено на телефоне; синхронизация повторится позже.", android.widget.Toast.LENGTH_LONG).show() }
+            runCatching { GeofenceRegistration(context).register(zoneDao.zones(id)) }
+                .onFailure { android.widget.Toast.makeText(context, "Зона сохранена, но контроль геозоны не включён: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -1429,14 +1489,12 @@ private fun MoreScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null,
-                        tint = if (sharing) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Передача координат семье", fontWeight = FontWeight.SemiBold)
                         Text(if (sharing) "Включена" else "Выключена",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
+                    Switch(checked = sharing, onCheckedChange = onSharingChange)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Place, contentDescription = null,
@@ -1456,18 +1514,43 @@ private fun MoreScreen(
                 }
                 if (!trackingGranted) {
                     OutlinedButton(onClick = requestLocation, modifier = Modifier.fillMaxWidth()) {
-                        Text("Разрешить геолокацию")
+                        Text("Разрешить доступ к геолокации")
                     }
                 }
-                if (sharing && !backgroundLocationGranted) {
+                if (!backgroundLocationGranted) {
                     OutlinedButton(onClick = requestBackgroundLocation, modifier = Modifier.fillMaxWidth()) {
-                        Text("Настроить безопасные зоны")
+                        Text("Разрешить геолокацию «Всегда» для безопасных зон")
+                    }
+                }
+                if (!notificationsGranted) {
+                    OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) {
+                        Text("Разрешить уведомления")
                     }
                 }
                 OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.AddLocationAlt, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Управлять безопасными зонами")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Голосовая тревога SOS", fontWeight = FontWeight.SemiBold)
+                        Text("При тревоге произносится: «Внимание! Внимание!»",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = sosVoiceEnabled,
+                        onCheckedChange = {
+                            sosVoiceEnabled = it
+                            familyPreferences.edit().putBoolean("sos_voice_enabled", it).apply()
+                        }
+                    )
+                }
+                OutlinedButton(onClick = { SosVoiceAlert.speakAttention(context, ignorePreference = true) },
+                    modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Проверить голосовое оповещение")
                 }
                 Button(
                     onClick = { confirmSos = true },
@@ -1493,7 +1576,36 @@ private fun MoreScreen(
         Spacer(Modifier.height(18.dp))
         Spacer(Modifier.height(18.dp))
         Text("Безопасные зоны", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text("Создание зоны с выбором места на карте.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("Здесь можно включать зоны и отдельно настраивать оповещения при входе и выходе.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if (profileSafeZones.isEmpty()) {
+            Text("Пока нет сохранённых зон.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        profileSafeZones.forEach { zone ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(zone.name, fontWeight = FontWeight.SemiBold)
+                            Text("Радиус: ${zone.radiusMeters.toInt()} м",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = zone.enabled,
+                            onCheckedChange = { saveProfileZone(zone.copy(enabled = it)) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Вход", modifier = Modifier.weight(1f))
+                        Switch(checked = zone.notifyOnEnter,
+                            onCheckedChange = { saveProfileZone(zone.copy(notifyOnEnter = it)) })
+                        Spacer(Modifier.width(12.dp))
+                        Text("Выход")
+                        Switch(checked = zone.notifyOnExit,
+                            onCheckedChange = { saveProfileZone(zone.copy(notifyOnExit = it)) })
+                    }
+                }
+            }
+        }
         OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.AddLocationAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
