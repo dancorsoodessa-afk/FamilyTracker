@@ -466,6 +466,7 @@ private fun FamilyHome(
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
     var inviteCode by remember { mutableStateOf("") }
@@ -530,7 +531,7 @@ private fun FamilyHome(
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text("Карта") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чаты") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ещё") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3; showSettings = false }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
             }
         }
     ) { padding ->
@@ -564,7 +565,42 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            else -> MoreScreen(Modifier.padding(padding), darkTheme, onDarkThemeChange, notificationsGranted, requestNotifications, onSignOut)
+            else -> if (showSettings) {
+                MoreScreen(
+                    Modifier.padding(padding),
+                    darkTheme,
+                    onDarkThemeChange,
+                    notificationsGranted,
+                    requestNotifications,
+                    onSignOut,
+                    onBack = { showSettings = false }
+                )
+            } else {
+                FamilyProfileScreen(
+                    modifier = Modifier.padding(padding),
+                    displayName = backend.deviceProfileName().orEmpty(),
+                    sharing = sharing,
+                    onSharingChange = { enabled ->
+                        if (enabled && !trackingGranted) {
+                            pendingEnableSharing = true
+                            requestLocation()
+                        } else if (enabled) {
+                            pendingEnableSharing = true
+                        } else {
+                            scope.launch {
+                                runCatching { backend.setSharing(false) }
+                                    .onSuccess {
+                                        sharing = false
+                                        stopTracking()
+                                    }
+                                    .onFailure { error = it.message }
+                            }
+                        }
+                    },
+                    onOpenSettings = { showSettings = true },
+                    onSignOut = onSignOut
+                )
+            }
         }
     }
 }
@@ -1202,7 +1238,8 @@ private fun MoreScreen(
     onDarkThemeChange: (Boolean) -> Unit,
     notificationsGranted: Boolean,
     requestNotifications: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1238,7 +1275,12 @@ private fun MoreScreen(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+            }
+            Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
 
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
