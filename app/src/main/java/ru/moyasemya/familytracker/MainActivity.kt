@@ -674,6 +674,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var deviceLocationEnabled by remember {
         mutableStateOf(context.getSystemService(LocationManager::class.java).isLocationEnabled)
     }
+    LaunchedEffect(familyId) {
+        if (familyId != null) {
+            runCatching { backend.loadFamilyMembers() }.onSuccess { members ->
+                val own = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
+                    .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == backend.deviceProfileId() }
+                avatarKey = own?.optString("avatar_key", "person") ?: avatarKey
+            }
+        }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -1223,6 +1232,17 @@ private suspend fun syncSafeZones(
     return dao.zones(familyId)
 }
 
+private fun avatarEmoji(key: String): String = when (key) {
+    "woman" -> "👩"
+    "man" -> "👨"
+    "child" -> "🧒"
+    "family" -> "👨‍👩‍👧‍👦"
+    "star" -> "⭐"
+    "heart" -> "💚"
+    "sun" -> "🌞"
+    else -> "👤"
+}
+
 private fun hasValidatedInternetConnection(context: Context): Boolean {
     val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
     val network = connectivity.activeNetwork ?: return false
@@ -1468,9 +1488,8 @@ private fun FamilyScreen(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Icon(Icons.Default.Person, contentDescription = null,
-                                modifier = Modifier.padding(18.dp).size(34.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(avatarEmoji(member.optString("avatar_key", "person")),
+                                modifier = Modifier.padding(12.dp), fontSize = 34.sp)
                         }
                         Text(member.optString("display_name", "Участник"),
                             style = MaterialTheme.typography.headlineSmall,
@@ -1988,6 +2007,9 @@ private fun MoreScreen(
     var offlineAreaQuery by remember { mutableStateOf("Одесса, Украина") }
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
+    var avatarKey by remember { mutableStateOf(backend.deviceProfileAvatar()) }
+    var avatarSaving by remember { mutableStateOf(false) }
+    var avatarStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -2003,8 +2025,7 @@ private fun MoreScreen(
         Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(14.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(avatarEmoji(avatarKey), modifier = Modifier.padding(10.dp), fontSize = 30.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
@@ -2014,6 +2035,41 @@ private fun MoreScreen(
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+        Text("Аватар участника", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("person", "woman", "man", "child", "family", "star", "heart", "sun").forEach { option ->
+                Surface(
+                    shape = CircleShape,
+                    color = if (avatarKey == option) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(48.dp).clickable(enabled = !avatarSaving) {
+                        scope.launch {
+                            avatarSaving = true
+                            runCatching { backend.updateDeviceProfileAvatar(option) }
+                                .onSuccess {
+                                    avatarKey = option
+                                    avatarStatus = "Аватар сохранён"
+                                }
+                                .onFailure {
+                                    avatarStatus = it.message ?: "Не удалось сохранить аватар"
+                                }
+                            avatarSaving = false
+                        }
+                    }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(avatarEmoji(option), fontSize = 25.sp)
+                    }
+                }
+            }
+        }
+        if (avatarStatus != null) {
+            Text(avatarStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
         }
         Text("Настройки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Геопозиция передаётся только после явного согласия.", color = MaterialTheme.colorScheme.onSurfaceVariant)
