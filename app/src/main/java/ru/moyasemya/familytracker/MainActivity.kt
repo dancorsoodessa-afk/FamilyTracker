@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
     private var darkTheme by mutableStateOf(true)
+    private var appLanguage by mutableStateOf("ru")
     private var pendingLocationServiceEnable = false
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
@@ -109,6 +111,15 @@ class MainActivity : ComponentActivity() {
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsGranted = granted
+    }
+
+    private fun applyAppLocale(languageCode: String) {
+        val locale = Locale.forLanguageTag(languageCode)
+        Locale.setDefault(locale)
+        val configuration = resources.configuration
+        configuration.setLocale(locale)
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(configuration, resources.displayMetrics)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -200,6 +211,9 @@ class MainActivity : ComponentActivity() {
         captureInviteIntent(intent)
         val familyPreferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
         darkTheme = familyPreferences.getBoolean("dark_theme", true)
+        appLanguage = familyPreferences.getString("app_language", "ru") ?: "ru"
+        AppLocalization.initialize(this, appLanguage)
+        applyAppLocale(appLanguage)
         if (familyPreferences.getBoolean("greeting_enabled", true)) {
             launchGreetingText = FamilyGreeting.textForCurrentTime()
             greetingPlayer = FamilyGreeting(this).also {
@@ -279,6 +293,14 @@ class MainActivity : ComponentActivity() {
                     launchGreetingText = launchGreetingText,
                     pushConversationId = pendingPushConversationId,
                     onPushConversationHandled = { pendingPushConversationId = null },
+                    languageCode = appLanguage,
+                    onLanguageChange = { code ->
+                        familyPreferences.edit().putString("app_language", code).apply()
+                        appLanguage = code
+                        AppLocalization.setLanguage(code)
+                        applyAppLocale(code)
+                        recreate()
+                    },
                     playSosWarning = {
                         if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
                         greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
