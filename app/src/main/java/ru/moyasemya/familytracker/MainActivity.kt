@@ -1119,8 +1119,50 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         }
     }
-    Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text(tr("Моя семья"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    if (showNotifications) {
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            title = { Text(tr("Уведомления")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (latestSos.isNotBlank()) {
+                        Text(tr("Последний сигнал SOS"))
+                        Text(latestSos)
+                    } else {
+                        Text(tr("Новых семейных тревог пока нет."))
+                    }
+                    Text(tr("Фоновые уведомления о сообщениях и SOS поступают на зарегистрированные устройства."))
+                }
+            },
+            confirmButton = { TextButton(onClick = { showNotifications = false }) { Text(tr("Закрыть")) } }
+        )
+    }
+    Column(modifier.fillMaxSize().padding(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).background(FamilyTrackerTokens.SafeZone, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Моя семья"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showNotifications = true }) {
+                    Icon(Icons.Default.Notifications, contentDescription = tr("Уведомления"))
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = tr("Настройки"))
+                }
+                Button(
+                    onClick = { confirmSos = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert),
+                    shape = CircleShape
+                ) { Text("SOS", color = Color.White) }
+            }
+        }
         Text(tr("Карта близких"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(14.dp))
