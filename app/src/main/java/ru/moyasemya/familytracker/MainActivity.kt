@@ -575,7 +575,9 @@ private fun FamilyHome(
                                 .onFailure { error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение." }
                         }
                     }
-                }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
+                }, onFamilyChanged = { familyId = backend.familyId() },
+                onSelectConversation = { activeConversationId = it; tab = 2 },
+                onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
             2 -> ChatScreen(
                 Modifier.padding(padding), backend, familyId, activeConversationId,
                 { activeConversationId = it }, error, onError = { error = it },
@@ -1230,7 +1232,9 @@ private fun formatChatTimestamp(value: String): String =
 private fun FamilyScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
     inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
-    sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit, error: String?, onError: (String) -> Unit
+    sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit,
+    onSelectConversation: (String) -> Unit, onOpenRoute: () -> Unit,
+    error: String?, onError: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1240,6 +1244,8 @@ private fun FamilyScreen(
     var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
     var manualInviteCode by remember { mutableStateOf("") }
     var nameBusy by remember { mutableStateOf(false) }
+    var selectedMemberId by remember { mutableStateOf<String?>(null) }
+    var openingMemberChat by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val scanned = result.contents
         if (!scanned.isNullOrBlank()) {
@@ -1366,7 +1372,7 @@ private fun FamilyScreen(
                                     "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                 else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
-                            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                                         Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp),
@@ -1400,6 +1406,83 @@ private fun FamilyScreen(
             }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+    selectedMemberId?.let { selectedId ->
+        val member = (0 until familyMembers.length()).mapNotNull { familyMembers.optJSONObject(it) }
+            .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == selectedId }
+        val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
+            .firstOrNull { it.optString("profile_id") == selectedId }
+        if (member != null) {
+            val sharingEnabled = member.optBoolean("sharing_enabled", false)
+            AlertDialog(
+                onDismissRequest = { if (!openingMemberChat) selectedMemberId = null },
+                title = { Text("Карточка участника") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Icon(Icons.Default.Person, contentDescription = null,
+                                modifier = Modifier.padding(18.dp).size(34.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Text(member.optString("display_name", "Участник"),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text(if (sharingEnabled) "Передача геопозиции включена" else "Передача геопозиции выключена",
+                            color = if (sharingEnabled) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Текущее местоположение", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    when {
+                                        !sharingEnabled -> "Участник отключил передачу координат."
+                                        location == null -> "Местоположение ещё не получено."
+                                        isLocationStale(location.optString("recorded_at")) ->
+                                            "Последнее известное местоположение: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                        else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (location != null) {
+                                    Text("Координаты: %.5f, %.5f".format(
+                                        location.optDouble("latitude"), location.optDouble("longitude")
+                                    ), style = MaterialTheme.typography.bodySmall)
+                                    if (!location.isNull("battery_percent")) {
+                                        Text("Заряд: ${location.optInt("battery_percent")}%",
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !openingMemberChat && selectedId != backend.deviceProfileId(), onClick = {
+                        openingMemberChat = true
+                        scope.launch {
+                            runCatching { backend.createDirectConversation(selectedId) }
+                                .onSuccess { conversationId ->
+                                    selectedMemberId = null
+                                    onSelectConversation(conversationId)
+                                }
+                                .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+                            openingMemberChat = false
+                        }
+                    }) { Text(if (openingMemberChat) "Открываем…" else "Написать") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { selectedMemberId = null; onOpenRoute() }) { Text("Маршрут") }
+                        TextButton(enabled = !openingMemberChat, onClick = { selectedMemberId = null }) { Text("Закрыть") }
+                    }
+                }
+            )
+        }
     }
 }
 
