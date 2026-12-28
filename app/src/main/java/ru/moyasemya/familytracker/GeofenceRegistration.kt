@@ -32,7 +32,13 @@ class GeofenceRegistration(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 29 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return
 
-        val geofences = zones.filter { it.enabled }.take(100).map { zone ->
+        val ownProfileId = FamilyBackend(context).deviceProfileId()
+        val geofences = zones.filter { zone ->
+            zone.enabled && (
+                zone.targetProfileIds.isBlank() ||
+                    (ownProfileId != null && ownProfileId in zone.targetProfileIds.split(","))
+            )
+        }.take(100).map { zone ->
             Geofence.Builder()
                 .setRequestId(zone.id)
                 .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters.coerceIn(25f, 1000f))
