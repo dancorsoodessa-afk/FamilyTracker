@@ -59,7 +59,9 @@ class FamilyGreeting(context: Context) : TextToSpeech.OnInitListener {
             } ?: russianVoices.firstOrNull { !it.isNetworkConnectionRequired }
                 ?: russianVoices.firstOrNull()
             if (preferredVoice != null) runCatching { tts.voice = preferredVoice }
-            runCatching { tts.setSpeechRate(0.94f) }
+            // Prefer a softer, slightly higher voice when the device lacks an explicitly female Russian voice.
+            runCatching { tts.setPitch(1.08f) }
+            runCatching { tts.setSpeechRate(0.90f) }
                 ready = true
                 speakPending()
             }
