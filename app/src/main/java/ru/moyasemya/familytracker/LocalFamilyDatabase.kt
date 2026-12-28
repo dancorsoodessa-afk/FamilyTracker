@@ -27,7 +27,9 @@ data class SafeZoneEntity(
     val notifyOnEnter: Boolean = true,
     val notifyOnExit: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    /** Empty means the zone applies to every member of the family. */
+    val targetProfileIds: String = ""
 )
 
 @Entity(tableName = "pending_events", indices = [Index("deliveryState"), Index("occurredAt")])
@@ -88,7 +90,7 @@ interface LocalFamilyDao {
     suspend fun pruneSent(before: Long)
 }
 
-@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class], version = 2, exportSchema = false)
+@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class], version = 3, exportSchema = false)
 abstract class LocalFamilyDatabase : RoomDatabase() {
     abstract fun familyDao(): LocalFamilyDao
 
@@ -101,13 +103,19 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE safe_zones ADD COLUMN targetProfileIds TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalFamilyDatabase::class.java,
                     "my-family-local.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }
