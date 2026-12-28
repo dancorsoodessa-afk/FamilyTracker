@@ -109,14 +109,14 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = tr("Назад")) }
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(tr("ИИ-помощник Gemini"), fontWeight = FontWeight.Bold)
                 Text(tr("Защищённое серверное подключение"), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Default.Lock, contentDescription = "Защищённое подключение",
+            Icon(Icons.Default.Lock, contentDescription = tr("Защищённое подключение"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(
@@ -246,7 +246,7 @@ fun FamilyGeminiScreen(backend: FamilyBackend, onBack: () -> Unit) {
                             busy = false
                         }
                     }
-                ) { Icon(Icons.Default.Send, contentDescription = "Отправить вопрос") }
+                ) { Icon(Icons.Default.Send, contentDescription = tr("Отправить вопрос")) }
             },
             maxLines = 4
         )
