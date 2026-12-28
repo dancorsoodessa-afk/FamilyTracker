@@ -1,6 +1,7 @@
 package ru.moyasemya.familytracker
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -79,6 +80,7 @@ import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
+import java.util.Locale
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val profileId: String? = null)
 private data class ChatLine(
@@ -103,6 +105,18 @@ class MainActivity : ComponentActivity() {
         pendingPushType = null
         intent?.removeExtra("family_push_conversation_id")
         intent?.removeExtra("family_push_type")
+    }
+
+    private fun applyInterfaceLocale() {
+        val preferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
+        val label = preferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+        val locale = Locale.forLanguageTag(FamilyLanguage.codeFor(label))
+        Locale.setDefault(locale)
+        val configuration = resources.configuration
+        configuration.setLocale(locale)
+        configuration.setLayoutDirection(locale)
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(configuration, resources.displayMetrics)
     }
 
     private var trackingGranted by mutableStateOf(false)
@@ -174,6 +188,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyInterfaceLocale()
         pendingPushConversationId = intent.getStringExtra("family_push_conversation_id")
         pendingPushType = intent.getStringExtra("family_push_type")
         openUpdateDownloadIfRequested(intent)
@@ -1986,6 +2001,7 @@ private fun MoreScreen(
                                     selectedLanguage = language
                                     prefs.edit().putString("interface_language", language).apply()
                                     languageMenu = false
+                                    (context as? Activity)?.recreate()
                                 }
                             )
                         }
