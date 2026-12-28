@@ -766,14 +766,46 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     }
     var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(greetingLanguage) {
-        repeat(12) {
-            val title = greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty()
-            val message = greetingPreferences.getString("daily_greeting_message_$greetingLanguage", "").orEmpty()
-            val poem = greetingPreferences.getString("daily_poem_text_$greetingLanguage", "").orEmpty()
-            if (title.isNotBlank()) greetingTitle = title
-            if (message.isNotBlank()) greetingMessage = message
-            if (poem.isNotBlank()) greetingPoem = poem
-            if (message.isNotBlank() && poem.isNotBlank()) return@LaunchedEffect
+        var title = greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty()
+        var message = greetingPreferences.getString("daily_greeting_message_$greetingLanguage", "").orEmpty()
+        var poem = greetingPreferences.getString("daily_poem_text_$greetingLanguage", "").orEmpty()
+        if (greetingLanguage != "ru") {
+            val sourceTitle = greetingPreferences.getString("daily_greeting_title_ru", "").orEmpty()
+            val sourceMessage = greetingPreferences.getString("daily_greeting_message_ru", "").orEmpty()
+            if (title.isBlank() && sourceTitle.isNotBlank()) {
+                title = runCatching { FamilyLocalizer.translate(context, sourceTitle, greetingLanguage) }.getOrDefault(sourceTitle)
+            }
+            if (message.isBlank() && sourceMessage.isNotBlank()) {
+                message = runCatching { FamilyLocalizer.translate(context, sourceMessage, greetingLanguage) }.getOrDefault(sourceMessage)
+            }
+        }
+        if (poem.isBlank()) {
+            val poemNumber = greetingPreferences.getInt("daily_poem_number", -1)
+            if (poemNumber in 1..DailyPoemHistory.CORPUS_SIZE) {
+                poem = runCatching { backend.dailyKhayyamPoem(poemNumber, greetingLanguage).optString("translation") }
+                    .getOrDefault("")
+            }
+        }
+        if (title.isNotBlank()) {
+            greetingTitle = title
+            greetingPreferences.edit().putString("daily_greeting_title_$greetingLanguage", title).apply()
+        }
+        if (message.isNotBlank()) {
+            greetingMessage = message
+            greetingPreferences.edit().putString("daily_greeting_message_$greetingLanguage", message).apply()
+        }
+        if (poem.isNotBlank()) {
+            greetingPoem = poem
+            greetingPreferences.edit().putString("daily_poem_text_$greetingLanguage", poem).apply()
+        }
+        repeat(8) {
+            val refreshedTitle = greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty()
+            val refreshedMessage = greetingPreferences.getString("daily_greeting_message_$greetingLanguage", "").orEmpty()
+            val refreshedPoem = greetingPreferences.getString("daily_poem_text_$greetingLanguage", "").orEmpty()
+            if (refreshedTitle.isNotBlank()) greetingTitle = refreshedTitle
+            if (refreshedMessage.isNotBlank()) greetingMessage = refreshedMessage
+            if (refreshedPoem.isNotBlank()) greetingPoem = refreshedPoem
+            if (refreshedMessage.isNotBlank() && refreshedPoem.isNotBlank()) return@LaunchedEffect
             delay(1000)
         }
     }
