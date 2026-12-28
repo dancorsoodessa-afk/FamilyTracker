@@ -1373,12 +1373,7 @@ private fun MoreScreen(
     var selectedLanguage by remember { mutableStateOf(prefs.getString("interface_language", "Русский (основной)") ?: "Русский (основной)") }
     var languageMenu by remember { mutableStateOf(false) }
 
-    val languages = listOf(
-        "Русский (основной)", "English", "Українська", "Беларуская", "Қазақша",
-        "Oʻzbekcha", "Deutsch", "Français", "Español", "Italiano", "Português",
-        "Polski", "Türkçe", "العربية", "हिन्दी", "中文", "日本語", "한국어",
-        "Tiếng Việt", "Indonesia"
-    )
+    val languages = FamilyLanguage.labelsToCodes.keys.toList()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
