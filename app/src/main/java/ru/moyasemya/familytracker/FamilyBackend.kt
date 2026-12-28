@@ -212,6 +212,44 @@ class FamilyBackend(context: Context) {
         rpc("device_list_safe_zones", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun loadFamilyRoutes(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_family_routes", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
+    suspend fun upsertFamilyRoute(
+        originLabel: String,
+        destinationLabel: String,
+        originLatitude: Double,
+        originLongitude: Double,
+        destinationLatitude: Double,
+        destinationLongitude: Double,
+        travelMode: String,
+        routePoints: JSONArray
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(originLabel.trim().length in 1..160 && destinationLabel.trim().length in 1..160) {
+            "Укажите начало и конец маршрута"
+        }
+        require(InputValidation.areCoordinatesValid(originLatitude, originLongitude) &&
+            InputValidation.areCoordinatesValid(destinationLatitude, destinationLongitude)) {
+            "Координаты маршрута некорректны"
+        }
+        require(travelMode in setOf("car", "foot", "bike")) { "Неизвестный способ передвижения" }
+        require(routePoints.length() in 2..1500) { "Маршрут содержит недопустимое число точек" }
+        rpc("device_upsert_family_route", deviceArgs()
+            .put("p_origin_label", originLabel.trim())
+            .put("p_destination_label", destinationLabel.trim())
+            .put("p_origin_latitude", originLatitude)
+            .put("p_origin_longitude", originLongitude)
+            .put("p_destination_latitude", destinationLatitude)
+            .put("p_destination_longitude", destinationLongitude)
+            .put("p_travel_mode", travelMode)
+            .put("p_route_points", routePoints))
+    }
+
+    suspend fun deleteFamilyRoute(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_delete_family_route", deviceArgs()).optBoolean("value", true)
+    }
+
     suspend fun upsertSafeZone(zone: SafeZoneEntity) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(zone.name.trim().length in 1..60) { "Название зоны: от 1 до 60 символов" }
         require(InputValidation.areCoordinatesValid(zone.latitude, zone.longitude)) { "Некорректная точка на карте" }
