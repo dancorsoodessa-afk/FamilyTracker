@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: "Подписать Release APK после выдачи отчёта"
+        required: true
+        type: boolean
+        default: false
 
 concurrency:
   group: deep-audit-${{ github.event.pull_request.number || github.ref }}
@@ -63,6 +69,7 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Configure persistent Android release signing
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -88,8 +95,10 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
       - name: Build optimized signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Verify release APK signature and package
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
         run: |
           set -euo pipefail
@@ -104,12 +113,14 @@ jobs:
           "$BUILD_TOOLS_DIR/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS_DIR/aapt" dump badging "$APK" | grep -F "package: name='ru.moyasemya.familytracker' versionCode='6' versionName='0.6.0'"
       - name: Upload signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FamilyTracker-release-signed
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
         run: |
           set -euo pipefail
@@ -324,7 +335,7 @@ jobs:
               raise SystemExit(f"APKLeaks found {suspicious_total} suspicious candidate(s). Release is blocked until reviewed.")
           PY
       - name: Upload redacted APKLeaks results
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.build_release == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: familytracker-apkleaks-redacted
