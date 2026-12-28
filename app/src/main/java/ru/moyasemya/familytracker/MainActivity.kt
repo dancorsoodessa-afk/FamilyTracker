@@ -87,7 +87,7 @@ private val Coral = FamilyDesign.LightTertiary
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
-private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
+private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String, val profileId: String? = null)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
 class MainActivity : ComponentActivity() {
@@ -713,6 +713,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val sosVoice = remember { FamilyGreeting(context) }
+    var announcedSosIds by remember { mutableStateOf(emptySet<String>()) }
+    DisposableEffect(sosVoice) { onDispose { sosVoice.shutdown() } }
     var is3D by remember {
         mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getBoolean("map_3d", false))
     }
@@ -807,14 +810,27 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             while (true) {
                 runCatching {
                     val alerts = backend.loadSosAlerts()
-                    sosAlerts = (0 until alerts.length()).mapNotNull { index ->
+                    val ownProfileId = backend.deviceProfileId()
+                    val loadedAlerts = (0 until alerts.length()).mapNotNull { index ->
                         alerts.optJSONObject(index)?.let { row ->
-                            SosAlert(row.optString("id"), row.optString("display_name", "Участник"),
-                                row.optString("message"), row.optString("created_at"))
+                            SosAlert(
+                                row.optString("id"),
+                                row.optString("display_name", "Участник"),
+                                row.optString("message"),
+                                row.optString("created_at"),
+                                row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
+                            )
                         }
                     }
+                    val incomingAlerts = loadedAlerts.filter {
+                        it.id !in announcedSosIds && it.profileId != ownProfileId
+                    }
+                    if (incomingAlerts.isNotEmpty()) {
+                        sosVoice.speak("Внимание! Внимание!", 1.0f)
+                    }
+                    announcedSosIds = announcedSosIds + loadedAlerts.map { it.id }
+                    sosAlerts = loadedAlerts
                     val rows = backend.loadFamilyLocations()
-                    val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)
                             // The backend returns the current device's real display name, not a fixed placeholder.
