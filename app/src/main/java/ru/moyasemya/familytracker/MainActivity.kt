@@ -1236,7 +1236,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text("Очистить диалог?") },
-            text = { Text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.") },
+            text = { Text("Вся переписка этого чата будет удалена у всех участников. Восстановить её нельзя.") },
             confirmButton = {
                 TextButton(enabled = !clearing, onClick = {
                     showClearDialog = false
