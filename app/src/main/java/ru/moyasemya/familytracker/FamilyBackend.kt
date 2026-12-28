@@ -216,6 +216,12 @@ class FamilyBackend(context: Context) {
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
         }
 
+    suspend fun markMessagesRead(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read",
+                deviceArgs().put("p_conversation_id", conversationId))
+        }
+
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             rpc("device_get_messages",
