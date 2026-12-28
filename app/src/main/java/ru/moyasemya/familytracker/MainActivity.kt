@@ -65,7 +65,37 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.expressions.Expression
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
-private data class ChatLine(val senderName: String, val body: String)
+private data class ChatLine(
+    val id: String,
+    val senderId: String,
+    val senderName: String,
+    val body: String,
+    val translatedBody: String? = null
+)
+
+private fun languageCodeFromLabel(label: String): String = when (label) {
+    "Русский (основной)" -> "ru"
+    "English" -> "en"
+    "Українська" -> "uk"
+    "Беларуская" -> "be"
+    "Қазақша" -> "kk"
+    "Oʻzbekcha" -> "uz"
+    "Deutsch" -> "de"
+    "Français" -> "fr"
+    "Español" -> "es"
+    "Italiano" -> "it"
+    "Português" -> "pt"
+    "Polski" -> "pl"
+    "Türkçe" -> "tr"
+    "العربية" -> "ar"
+    "हिन्दी" -> "hi"
+    "中文" -> "zh"
+    "日本語" -> "ja"
+    "한국어" -> "ko"
+    "Tiếng Việt" -> "vi"
+    "Indonesia" -> "id"
+    else -> "ru"
+}
 
 class MainActivity : ComponentActivity() {
     private var trackingGranted by mutableStateOf(false)
@@ -1149,7 +1179,16 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var targetUserId by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
+    var translations by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var translationFailures by remember { mutableStateOf(setOf<String>()) }
+    val pendingTranslations = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val targetLanguage = languageCodeFromLabel(
+        context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+    )
+    val ownProfileId = backend.deviceProfileId().orEmpty()
     LaunchedEffect(familyId) {
         if (familyId != null) runCatching { conversationId = backend.familyConversationId() }.onFailure { onError(it.message ?: "Чат недоступен") }
     }
@@ -1161,8 +1200,35 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             while (true) {
                 runCatching {
                     val rows = backend.getMessages(id)
-                    messages = (0 until rows.length()).mapNotNull { i ->
-                        rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
+                    val loaded = (0 until rows.length()).mapNotNull { i ->
+                        rows.optJSONObject(i)?.let {
+                            ChatLine(
+                                id = it.optString("id"),
+                                senderId = it.optString("sender_id"),
+                                senderName = it.optString("sender_name", "Участник"),
+                                body = it.optString("body")
+                            )
+                        }
+                    }
+                    messages = loaded.map { it.copy(translatedBody = translations[it.id]) }
+                    if (targetLanguage != "ru") {
+                        loaded.filter { it.senderId != ownProfileId && it.id.isNotBlank() &&
+                            it.id !in translations && it.id !in pendingTranslations &&
+                            it.id !in translationFailures
+                        }.forEach { message ->
+                            pendingTranslations.add(message.id)
+                            scope.launch {
+                                runCatching { backend.translateMessage(message.body, targetLanguage) }
+                                    .onSuccess { translated ->
+                                        translations = translations + (message.id to translated)
+                                        messages = messages.map {
+                                            if (it.id == message.id) it.copy(translatedBody = translated) else it
+                                        }
+                                    }
+                                    .onFailure { translationFailures = translationFailures + message.id }
+                                pendingTranslations.remove(message.id)
+                            }
+                        }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(45000)
@@ -1189,6 +1255,15 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         Text(message.body)
+                        if (message.translatedBody != null && message.translatedBody != message.body) {
+                            Text(message.translatedBody, color = MaterialTheme.colorScheme.primary)
+                        } else if (message.id in pendingTranslations) {
+                            Text("Перевод…", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall)
+                        } else if (message.id in translationFailures) {
+                            Text("Перевод сейчас недоступен", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
