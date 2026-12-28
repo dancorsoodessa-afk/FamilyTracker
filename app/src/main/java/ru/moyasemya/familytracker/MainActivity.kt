@@ -1119,6 +1119,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         Text(zone.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                                         Text("Радиус ${zone.radiusMeters.toInt()} м", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            if (zone.targetProfileIds.isBlank()) "Для всей семьи"
+                                            else "Участников: ${zone.targetProfileIds.split(",").filter { it.isNotBlank() }.size}",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
                                     }
                                     IconButton(onClick = {
                                         editingZone = zone
