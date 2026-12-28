@@ -15,8 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -1296,13 +1294,6 @@ private fun DoveDeliveryIndicator(
     deliveredCount: Int,
     readCount: Int
 ) {
-    val offset = remember { Animatable(if (isFlying) -54f else 0f) }
-    LaunchedEffect(isFlying) {
-        if (isFlying) {
-            offset.snapTo(-54f)
-            offset.animateTo(0f, animationSpec = tween(durationMillis = 1100))
-        }
-    }
     val tint = when (status) {
         "read" -> Color(0xFF36B56C)
         "delivered" -> Color(0xFF2586E8)
@@ -1313,18 +1304,16 @@ private fun DoveDeliveryIndicator(
         "delivered" -> "Доставлено"
         else -> "Отправлено"
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("🕊️🌿", modifier = Modifier.offset(x = offset.value.dp), color = tint)
-        Text(
-            when {
-                recipientCount > 1 && status == "read" -> "$label · $readCount/$recipientCount"
-                recipientCount > 1 && status == "delivered" -> "$label · $deliveredCount/$recipientCount"
-                else -> label
-            },
-            color = tint,
-            style = MaterialTheme.typography.labelSmall
-        )
+    val progressLabel = when {
+        recipientCount > 1 && status == "read" -> "$label · $readCount/$recipientCount"
+        recipientCount > 1 && status == "delivered" -> "$label · $deliveredCount/$recipientCount"
+        else -> label
     }
+    DoveFlightIndicator(
+        label = progressLabel,
+        statusColor = tint,
+        isFlying = isFlying
+    )
 }
 
 @Composable
