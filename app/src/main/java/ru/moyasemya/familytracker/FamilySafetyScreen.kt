@@ -66,6 +66,7 @@ fun FamilySafetyScreen(
     var loading by remember { mutableStateOf(true) }
     var showSosConfirmation by remember { mutableStateOf(false) }
     var memberNames by remember { mutableStateOf(emptyList<String>()) }
+    var latestSosMessage by remember { mutableStateOf("") }
     var holdingSos by remember { mutableStateOf(false) }
     var sosSent by remember { mutableStateOf(false) }
     val sosHoldProgress by animateFloatAsState(if (holdingSos) 1f else 0f, animationSpec = tween(3000), label = "sosHoldProgress")
@@ -87,6 +88,12 @@ fun FamilySafetyScreen(
                 members.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
             }.distinct()
         }.getOrDefault(emptyList())
+        latestSosMessage = runCatching {
+            val alerts = backend.loadSosAlerts()
+            alerts.optJSONObject(0)?.let {
+                it.optString("display_name", tr("Участник")) + ": " + it.optString("message")
+            }.orEmpty()
+        }.getOrDefault("")
         geminiConfigured = runCatching { backend.familyGeminiKeyStatus().optBoolean("configured") }.getOrNull()
         runCatching { backend.familyPushStatus() }.onSuccess {
             pushServerConfigured = it.optBoolean("serverConfigured")
@@ -121,6 +128,14 @@ fun FamilySafetyScreen(
             }
         }
 
+        if (latestSosMessage.isNotBlank()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tr("Последний сигнал SOS"), fontWeight = FontWeight.Bold, color = FamilyTrackerTokens.SosAlert)
+                    Text(latestSosMessage)
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
