@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.input.pointer.pointerInput
@@ -653,6 +657,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var routeBusy by remember { mutableStateOf(false) }
     var routeMode by remember { mutableStateOf("auto") }
     var routeCoordinates by remember { mutableStateOf(emptyList<LatLng>()) }
+    var messageDraft by remember { mutableStateOf("") }
+    var flightFrom by remember { mutableStateOf<LatLng?>(null) }
+    var flightTo by remember { mutableStateOf<LatLng?>(null) }
+    val doveProgress = remember { Animatable(0f) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
@@ -746,6 +754,15 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         FilterChip(selected = routeMode == "pedestrian", onClick = { routeMode = "pedestrian" }, label = { Text("Пешком") })
                         FilterChip(selected = routeMode == "bicycle", onClick = { routeMode = "bicycle" }, label = { Text("Велосипед") })
                     }
+                    OutlinedTextField(
+                        value = messageDraft,
+                        onValueChange = { messageDraft = it.take(5000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Сообщение этому участнику") },
+                        enabled = !routeBusy,
+                        minLines = 1,
+                        maxLines = 3
+                    )
                     if (routeBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("Строим маршрут…", style = MaterialTheme.typography.bodySmall)
@@ -772,6 +789,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             },
             confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(
                     enabled = !member.profileId.isNullOrBlank(),
                     onClick = {
@@ -781,7 +799,36 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         routeCoordinates = emptyList()
                         onSelectRecipient(profileId)
                     }
-                ) { Text("Написать") }
+                ) { Text("Открыть чат") }
+                Button(
+                    enabled = !routeBusy && !messageDraft.isBlank() && !member.profileId.isNullOrBlank() && ownLocation != null,
+                    onClick = {
+                        val profileId = member.profileId ?: return@Button
+                        val origin = ownLocation ?: return@Button
+                        val outgoing = messageDraft.trim()
+                        routeBusy = true
+                        scope.launch {
+                            runCatching {
+                                val conversation = backend.createDirectConversation(profileId)
+                                backend.sendMessage(conversation, outgoing)
+                            }.onSuccess {
+                                messageDraft = ""
+                                selectedMember = null
+                                routeResult = null
+                                flightFrom = LatLng(origin.latitude, origin.longitude)
+                                flightTo = LatLng(member.latitude, member.longitude)
+                                doveProgress.snapTo(0f)
+                                doveProgress.animateTo(1f, animationSpec = tween(2200))
+                                delay(250)
+                                flightFrom = null
+                                flightTo = null
+                                doveProgress.snapTo(0f)
+                            }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
+                            routeBusy = false
+                        }
+                    }
+                ) { Text("Отправить голубем") }
+                }
             },
             dismissButton = {
                 Row {
@@ -1037,7 +1084,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                 safeZones,
                 routeCoordinates = routeCoordinates,
-                onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList() },
+                flightFrom = flightFrom,
+                flightTo = flightTo,
+                flightProgress = doveProgress.value,
+                onMemberSelected = { pin -> selectedMember = pin; routeResult = null; routeCoordinates = emptyList(); messageDraft = "" },
                 onMapTap = { point ->
                     if (selectingZonePoint) {
                         selectedZonePoint = point
@@ -1813,6 +1863,9 @@ private fun MapLibreMap(
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
     routeCoordinates: List<LatLng> = emptyList(),
+    flightFrom: LatLng? = null,
+    flightTo: LatLng? = null,
+    flightProgress: Float = 0f,
     onMemberSelected: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
@@ -1826,6 +1879,7 @@ private fun MapLibreMap(
     }
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val currentOnMemberSelected by rememberUpdatedState(onMemberSelected)
+    var doveScreenPoint by remember { mutableStateOf<android.graphics.Point?>(null) }
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
     LaunchedEffect(locations, zones, routeCoordinates, nativeMap.value) {
@@ -1861,6 +1915,24 @@ private fun MapLibreMap(
                     .fillColor(android.graphics.Color.argb(82, 28, 145, 105))
                     .strokeColor(android.graphics.Color.rgb(18, 112, 82))
             )
+        }
+    }
+    LaunchedEffect(flightFrom, flightTo, flightProgress, routeCoordinates, nativeMap.value) {
+        val map = nativeMap.value
+        if (map == null || flightFrom == null || flightTo == null || flightProgress !in 0f..1f) {
+            doveScreenPoint = null
+        } else {
+            val path = if (routeCoordinates.size >= 2) routeCoordinates else listOf(flightFrom, flightTo)
+            val scaled = flightProgress.coerceIn(0f, 1f) * (path.size - 1)
+            val segment = scaled.toInt().coerceIn(0, path.lastIndex - 1)
+            val fraction = scaled - segment
+            val start = path[segment]
+            val end = path[segment + 1]
+            val point = LatLng(
+                start.latitude + (end.latitude - start.latitude) * fraction,
+                start.longitude + (end.longitude - start.longitude) * fraction
+            )
+            doveScreenPoint = map.projection.toScreenLocation(point)
         }
     }
     LaunchedEffect(is3D, nativeMap.value) {
@@ -1904,6 +1976,13 @@ private fun MapLibreMap(
                 }
             }
         } })
+        doveScreenPoint?.let { point ->
+            Text(
+                "🕊️🌿",
+                modifier = Modifier.offset { IntOffset(point.x - 20, point.y - 20) },
+                fontSize = 24.sp
+            )
+        }
         FilledTonalButton(
             onClick = { is3D = !is3D },
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
