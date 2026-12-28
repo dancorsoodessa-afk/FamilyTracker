@@ -5,6 +5,8 @@ appId: ru.moyasemya.familytracker
 - assertVisible: "Моя семья"
 - assertVisible: "Общий логин"
 - assertVisible: "Пароль"
+- assertNotVisible: "e-mail"
+- assertNotVisible: "электронной почты"
 - tapOn: "Создать учётную запись"
 - assertVisible: "Создайте общий логин и пароль для семьи"
 - assertVisible: "Ваше имя"
