@@ -588,6 +588,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(mapStatus) {
+        mapStatus?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(startZoneSelection) {
         if (startZoneSelection) {
@@ -917,8 +920,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                 }
-                if (mapStatus != null) Text(mapStatus!!, color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall)
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
