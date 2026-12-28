@@ -75,7 +75,8 @@ private val Ink = FamilyDesign.LightOnBackground
 private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
+private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
@@ -461,6 +462,7 @@ private fun FamilyHome(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
+    var pendingDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
     var zoneSelectionRequested by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
@@ -551,6 +553,8 @@ private fun FamilyHome(
                 },
                 error = error,
                 securityOnly = false,
+                doveFlights = pendingDoveFlights,
+                onDoveFlightsFinished = { pendingDoveFlights = emptyList() },
                 onOpenRoute = { tab = 5 },
                 onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
@@ -571,7 +575,7 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() }, error = error, onError = { error = it })
-            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error) { error = it }
+            2 -> ChatScreen(Modifier.padding(padding), backend, familyId, activeConversationId, { activeConversationId = it }, error, onError = { error = it }, $callback)
             3 -> MapScreen(
                 Modifier.padding(padding), backend, familyId, familyName, darkTheme, onDarkThemeChange, trackingGranted, sharing, backgroundLocationGranted,
                 enableLocation = {
@@ -590,6 +594,8 @@ private fun FamilyHome(
                 },
                 error = error,
                 securityOnly = true,
+                doveFlights = pendingDoveFlights,
+                onDoveFlightsFinished = { pendingDoveFlights = emptyList() },
                 onOpenRoute = { tab = 5 },
                 onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
@@ -605,7 +611,7 @@ private fun FamilyHome(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: () -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -939,6 +945,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                         safeZones,
                         routes = familyRoutes,
+                        doveFlights = doveFlights,
+                        onDoveFlightsFinished = onDoveFlightsFinished,
                         onMapTap = { point ->
                             if (selectingZonePoint) {
                                 selectedZonePoint = point
@@ -1314,7 +1322,7 @@ private fun FamilyScreen(
 
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: () -> Unit) {
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var draft by remember { mutableStateOf("") }
@@ -1509,6 +1517,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     runCatching {
                         val id = conversationId ?: error("Чат не выбран")
                         backend.sendMessage(id, text)
+                        onMessageSent()
                         val rows = backend.getMessages(id)
                         messages = (0 until rows.length()).mapNotNull { index ->
                             rows.optJSONObject(index)?.let { row ->
@@ -1775,18 +1784,60 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
 }
 
 @Composable
+private fun createDoveMarkerBitmap(context: Context): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val size = (42f * density).toInt().coerceAtLeast(42)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = 31f * density
+        typeface = Typeface.DEFAULT
+    }
+    canvas.drawText("🕊", size / 2f, size * 0.76f, paint)
+    return bitmap
+}
+
 private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
     routes: List<FamilyRoutePin> = emptyList(),
+    doveFlights: List<DoveFlight> = emptyList(),
+    onDoveFlightsFinished: () -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
+    LaunchedEffect(doveFlights, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        if (doveFlights.isEmpty()) return@LaunchedEffect
+        val factory = IconFactory.getInstance(context)
+        doveFlights.forEach { flight ->
+            val marker = map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(flight.fromLatitude, flight.fromLongitude))
+                    .icon(factory.fromBitmap(createDoveMarkerBitmap(context)))
+                    .title("Голубь доставляет сообщение")
+            )
+            val frames = 72
+            for (frame in 0..frames) {
+                val t = frame.toDouble() / frames
+                val eased = t * t * (3.0 - 2.0 * t)
+                val latitude = flight.fromLatitude + (flight.toLatitude - flight.fromLatitude) * eased
+                val longitude = flight.fromLongitude + (flight.toLongitude - flight.fromLongitude) * eased
+                val arc = kotlin.math.sin(Math.PI * t) * 0.0018
+                marker.position = LatLng(latitude + arc, longitude)
+                delay(35)
+            }
+            map.removeMarker(marker)
+        }
+        currentOnDoveFlightsFinished()
+    }
     LaunchedEffect(locations, zones, routes, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         map.clear()
