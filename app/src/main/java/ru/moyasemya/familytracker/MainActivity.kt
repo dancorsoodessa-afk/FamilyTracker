@@ -203,12 +203,42 @@ private fun FamilyApp(
     val context = LocalContext.current
     val backend = remember { FamilyBackend(context) }
     val scope = rememberCoroutineScope()
+    val greetingPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    val today = remember { java.time.LocalDate.now().toString() }
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
+    var showDailyGreeting by remember {
+        mutableStateOf(greetingPreferences.getString("daily_greeting_date", null) != today)
+    }
+    var showGeminiNotice by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showDailyGreeting, signedIn, hasProfile) {
+        if (signedIn && hasProfile && showDailyGreeting) {
+            // Mark the date as soon as the welcome screen is presented, so
+            // reopening the app cannot repeat the greeting that same day.
+            greetingPreferences.edit().putString("daily_greeting_date", today).apply()
+        }
+    }
+
     if (!signedIn) {
         AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
+    } else if (showDailyGreeting) {
+        FamilyGreetingScreen(
+            onContinue = { showDailyGreeting = false },
+            onAskGemini = { showGeminiNotice = true }
+        )
+        if (showGeminiNotice) {
+            AlertDialog(
+                onDismissRequest = { showGeminiNotice = false },
+                title = { Text("Gemini пока недоступен") },
+                text = { Text("В макете Stitch указан серверный API с ограниченным доступом. Подключение ИИ будет включено после настройки защищённого серверного доступа.") },
+                confirmButton = {
+                    TextButton(onClick = { showGeminiNotice = false }) { Text("Понятно") }
+                }
+            )
+        }
     } else {
         FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
