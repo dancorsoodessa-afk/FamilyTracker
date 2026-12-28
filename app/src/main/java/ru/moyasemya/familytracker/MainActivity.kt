@@ -2,6 +2,10 @@ package ru.moyasemya.familytracker
 
 import android.Manifest
 import android.content.Context
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationCallback
+import android.os.Looper
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
@@ -1386,6 +1390,182 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         }
         if (error != null) Text(tr(error), color = MaterialTheme.colorScheme.error)
     }
+    }
+}
+
+@Composable
+private fun FamilyRoutePreviewScreen(
+    modifier: Modifier,
+    route: org.json.JSONObject,
+    origin: LatLng?,
+    destination: LocationPin,
+    routeCoordinates: List<LatLng>,
+    routeMode: String,
+    onBack: () -> Unit,
+    onModeSelected: (String) -> Unit,
+    onStart: () -> Unit,
+    loading: Boolean
+) {
+    val summary = route.optJSONObject("summary")
+    val distanceKm = summary?.optDouble("length", 0.0) ?: 0.0
+    val durationSeconds = summary?.optDouble("time", 0.0) ?: 0.0
+    val durationMinutes = (durationSeconds / 60.0).toInt().coerceAtLeast(1)
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = tr("Назад")) }
+            Column(Modifier.weight(1f)) {
+                Text(tr("Маршрут А → Б"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(destination.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(FamilyTrackerTokens.SafeZone, CircleShape))
+                    Text(tr("Моё местоположение"), modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    Text(destination.displayName, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = routeMode == "auto", onClick = { onModeSelected("auto") }, label = { Text(tr("Авто")) })
+            FilterChip(selected = routeMode == "pedestrian", onClick = { onModeSelected("pedestrian") }, label = { Text(tr("Пешком")) })
+            FilterChip(selected = routeMode == "bicycle", onClick = { onModeSelected("bicycle") }, label = { Text(tr("Велосипед")) })
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(22.dp)) {
+                MapLibreMap(
+                    modifier = Modifier.fillMaxSize(),
+                    locations = listOfNotNull(
+                        origin?.let { LocationPin("Вы", it.latitude, it.longitude, null) },
+                        LocationPin(destination.displayName, destination.latitude, destination.longitude, destination.battery, destination.profileId)
+                    ),
+                    routeCoordinates = routeCoordinates,
+                    cameraTarget = origin
+                )
+            }
+            if (loading) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
+        }
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("%d мин · %.1f км".format(durationMinutes, distanceKm)),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(tr("Маршрут построен по дорожной сети."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = onStart, enabled = !loading && routeCoordinates.size >= 2, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Navigation, contentDescription = null)
+                    Text(tr("Начать маршрут"), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyNavigationScreen(
+    modifier: Modifier,
+    route: org.json.JSONObject,
+    destination: LocationPin,
+    initialLocation: LatLng?,
+    routeCoordinates: List<LatLng>,
+    onExit: () -> Unit
+) {
+    val context = LocalContext.current
+    var currentLocation by remember { mutableStateOf(initialLocation) }
+    val fusedClient = remember(context) { LocationServices.getFusedLocationProviderClient(context) }
+    val locationRequest = remember {
+        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
+            .setMinUpdateIntervalMillis(1500L)
+            .build()
+    }
+    val locationCallback = remember {
+        object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.lastLocation?.let { currentLocation = LatLng(it.latitude, it.longitude) }
+            }
+        }
+    }
+    DisposableEffect(fusedClient, locationCallback) {
+        val hasPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            fusedClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper())
+        }
+        onDispose { fusedClient.removeLocationUpdates(locationCallback) }
+    }
+
+    val path = remember(routeCoordinates) { routeCoordinates.map { it.latitude to it.longitude } }
+    val currentPair = currentLocation?.let { it.latitude to it.longitude }
+    val nearestIndex = currentPair?.let { FamilyRouteGeometry.nearestPointIndex(path, it) } ?: 0
+    val remainingKm = currentPair?.let { FamilyRouteGeometry.remainingDistanceKm(path, it) }
+        ?: (route.optJSONObject("summary")?.optDouble("length", 0.0) ?: 0.0)
+    val summary = route.optJSONObject("summary")
+    val totalKm = summary?.optDouble("length", 0.0) ?: 0.0
+    val totalSeconds = summary?.optDouble("time", 0.0) ?: 0.0
+    val remainingSeconds = if (totalKm > 0.0) totalSeconds * (remainingKm / totalKm).coerceIn(0.0, 1.0) else totalSeconds
+    val maneuvers = route.optJSONArray("maneuvers") ?: JSONArray()
+    val nextManeuver = (0 until maneuvers.length())
+        .mapNotNull { maneuvers.optJSONObject(it) }
+        .firstOrNull { it.optInt("end_shape_index", Int.MAX_VALUE) >= nearestIndex }
+        ?: maneuvers.optJSONObject(0)
+    val instruction = nextManeuver?.optString("instruction").orEmpty()
+    val maneuverMeters = (nextManeuver?.optDouble("length", 0.0) ?: 0.0) * 1000.0
+    val distanceLabel = if (maneuverMeters >= 1000) "%.1f км".format(maneuverMeters / 1000.0)
+        else "${maneuverMeters.toInt().coerceAtLeast(0)} м"
+    val progress = if (path.size > 1) nearestIndex.toFloat() / path.lastIndex else 0f
+    val languageCode = FamilyLanguage.codeFor(
+        context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+    )
+
+    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.TurnRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(tr("Через $distanceLabel"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(tr(instruction.ifBlank { "Продолжайте движение по маршруту" }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                IconButton(onClick = { speakFamilyText(context, instruction, languageCode) }) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = tr("Озвучить манёвр"))
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(22.dp)) {
+                MapLibreMap(
+                    modifier = Modifier.fillMaxSize(),
+                    locations = listOfNotNull(
+                        currentLocation?.let { LocationPin("Вы", it.latitude, it.longitude, null) },
+                        LocationPin(destination.displayName, destination.latitude, destination.longitude, destination.battery, destination.profileId)
+                    ),
+                    routeCoordinates = routeCoordinates,
+                    cameraTarget = currentLocation
+                )
+            }
+        }
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    tr("%d мин · %.1f км осталось".format((remainingSeconds / 60.0).toInt().coerceAtLeast(0), remainingKm)),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(tr("Пункт назначения: ") + destination.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                Button(
+                    onClick = onExit,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = FamilyTrackerTokens.SosAlert)
+                ) { Text(tr("Завершить маршрут")) }
+            }
+        }
     }
 }
 
