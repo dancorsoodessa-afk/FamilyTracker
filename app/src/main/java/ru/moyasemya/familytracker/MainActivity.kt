@@ -854,6 +854,44 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         )
                     }
                     Text(
+                        "Участники, для которых действует зона",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val allTargetMembers = (0 until zoneFamilyMembers.length()).mapNotNull { index ->
+                        zoneFamilyMembers.optJSONObject(index)?.let { member ->
+                            val id = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                            if (id.isBlank()) null else id to member.optString("display_name", "Участник")
+                        }
+                    }
+                    val activeTargetIds = if (zoneTargetProfileIds.isEmpty()) {
+                        allTargetMembers.map { it.first }.toSet()
+                    } else zoneTargetProfileIds
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())
+                    ) {
+                        allTargetMembers.forEach { (profileId, displayName) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = profileId in activeTargetIds,
+                                    onCheckedChange = { checked ->
+                                        val next = if (checked) activeTargetIds + profileId
+                                            else activeTargetIds - profileId
+                                        if (next.isNotEmpty()) {
+                                            zoneTargetProfileIds = if (next.size == allTargetMembers.size) emptySet() else next
+                                        }
+                                    }
+                                )
+                                Text(displayName, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        if (allTargetMembers.isEmpty()) {
+                            Text("Список участников пока не загружен. По умолчанию зона действует для всей семьи.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(
                         "Уведомлять при входе и выходе из зоны.",
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -868,7 +906,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         scope.launch {
                             runCatching {
                                 val previous = editingZone
-                                val zone = if (previous == null) {
+                                val zoneDraft = if (previous == null) {
                                     SafeZoneEditor.create(family, zoneName, point.latitude, point.longitude, zoneRadius)
                                 } else {
                                     previous.copy(
@@ -880,6 +918,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         deletedAt = null
                                     )
                                 }
+                                val zone = zoneDraft.copy(targetProfileIds = zoneTargetProfileIds.joinToString(","))
                                 localDao.putZone(zone)
                                 safeZones = localDao.zones(family)
                                 GeofenceRegistration(context).register(safeZones)
