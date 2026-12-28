@@ -62,6 +62,8 @@ class GeofenceRegistration(private val context: Context) {
         val intent = Intent(context, GeofenceEventReceiver::class.java)
         // GeofencingClient must attach transition extras; MUTABLE is required here.
         // The explicit intent targets our non-exported receiver, limiting its scope.
+        // GeofencingClient must append transition/location extras to this explicit broadcast PendingIntent.
+        // FLAG_MUTABLE is therefore required by the Play Services geofence contract, not an accidental omission.
         return PendingIntent.getBroadcast(
             context, 7319, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
