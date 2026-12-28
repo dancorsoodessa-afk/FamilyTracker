@@ -58,7 +58,7 @@ Deno.serve(async (req: Request) => {
     const password = String(body?.password ?? "");
     const displayName = String(body?.display_name ?? "").trim();
     const isEmail = identifier.length <= 254 &&
-      /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(identifier);
+      /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(identifier);
     let username = identifier;
     let email = "";
 
