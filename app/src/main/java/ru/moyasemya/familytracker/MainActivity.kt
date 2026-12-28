@@ -1595,28 +1595,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val ownProfileId = remember { backend.deviceProfileId() }
     val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
-    val targetLanguage = remember {
-        java.util.Locale.getDefault().language.takeIf {
-            com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(it) != null
-        } ?: "ru"
-    }
-    val translationService: MessageTranslationProvider = remember { MessageTranslationService() }
-    var translatedMessages by remember { mutableStateOf(emptyMap<String, String>()) }
-    var originalMessageIds by remember { mutableStateOf(emptySet<String>()) }
-    DisposableEffect(translationService) {
-        onDispose { translationService.close() }
-    }
-    LaunchedEffect(messages, targetLanguage) {
-        messages.forEach { message ->
-            val isIncoming = message.senderProfileId != null && message.senderProfileId != ownProfileId
-            if (isIncoming && message.body.isNotBlank() && !translatedMessages.containsKey(message.id)) {
-                val translated = runCatching {
-                    translationService.translate(message.body, targetLanguage)
-                }.getOrNull()
-                translatedMessages = translatedMessages + (message.id to translated.orEmpty())
-            }
-        }
-    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val id = conversationId
         if (uri != null && id != null) {
@@ -1851,23 +1829,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     Text(message.attachmentName)
                                 }
                             } else {
-                                val translatedBody = translatedMessages[message.id].orEmpty()
-                                val showOriginal = message.id in originalMessageIds
                                 Text(
-                                    if (!isMine && translatedBody.isNotBlank() && !showOriginal) translatedBody else message.body,
+                                    message.body,
                                     color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )
-                                if (!isMine && translatedBody.isNotBlank()) {
-                                    TextButton(
-                                        onClick = {
-                                            originalMessageIds = if (showOriginal) originalMessageIds - message.id
-                                            else originalMessageIds + message.id
-                                        },
-                                        contentPadding = PaddingValues(0.dp)
-                                    ) {
-                                        Text(if (showOriginal) "Показать перевод" else "Показать оригинал")
-                                    }
-                                }
                             }
                         }
                     }
