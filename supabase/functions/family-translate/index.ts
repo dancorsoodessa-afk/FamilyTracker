@@ -20,8 +20,7 @@ Deno.serve(async (req: Request) => {
   if (!token) return json({ error: "Требуется вход в семейный аккаунт" }, 401);
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!supabaseUrl || !anonKey || !geminiKey) return json({ error: "Сервис перевода ещё не настроен." }, 503);
+  if (!supabaseUrl || !anonKey) return json({ error: "Сервис перевода ещё не настроен." }, 503);
   try {
     const authClient = createClient(supabaseUrl, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data: { user }, error } = await authClient.auth.getUser(token);
