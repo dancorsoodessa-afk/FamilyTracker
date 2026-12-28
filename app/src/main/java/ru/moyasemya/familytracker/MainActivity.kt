@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
         AppLocalization.initialize(this, appLanguage)
         applyAppLocale(appLanguage)
         if (familyPreferences.getBoolean("greeting_enabled", true)) {
-            launchGreetingText = FamilyGreeting.textForCurrentTime()
+            launchGreetingText = AppLocalization.text(FamilyGreeting.textForCurrentTime())
             greetingPlayer = FamilyGreeting(this).also {
                 it.speak(launchGreetingText.orEmpty(), familyPreferences.getFloat("greeting_volume", 0.8f))
             }
@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
                     },
                     playSosWarning = {
                         if (greetingPlayer == null) greetingPlayer = FamilyGreeting(this@MainActivity)
-                        greetingPlayer?.speak("Внимание! Внимание!", 1.0f)
+                        greetingPlayer?.speak(AppLocalization.text("Внимание! Внимание!"), 1.0f)
                     },
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
@@ -2282,7 +2282,7 @@ private fun MoreScreen(
             valueRange = 0f..1f
         )
         OutlinedButton(
-            onClick = { greetingPreview.speak(FamilyGreeting.textForCurrentTime(), greetingVolume) },
+            onClick = { greetingPreview.speak(AppLocalization.text(FamilyGreeting.textForCurrentTime()), greetingVolume) },
             enabled = greetingEnabled,
             modifier = Modifier.fillMaxWidth()
         ) { Text(AppLocalization.text("Прослушать приветствие")) }
