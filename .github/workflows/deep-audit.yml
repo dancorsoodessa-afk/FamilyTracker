@@ -380,6 +380,15 @@ jobs:
           data = json.loads(report.read_text())
           suppressed = 0
           remaining = []
+          cipher_path = Path("app/src/main/java/ru/moyasemya/familytracker/LocalDataCipher.kt")
+          cipher_source = cipher_path.read_text() if cipher_path.exists() else ""
+          safe_gcm_config = all(token in cipher_source for token in (
+              'setRandomizedEncryptionRequired(true)',
+              'cipher.init(Cipher.ENCRYPT_MODE, secretKey())',
+              'val payload = cipher.iv + encrypted',
+              'GCMParameterSpec(128, iv)',
+              'AES/GCM/NoPadding',
+          ))
           for run in data.get("runs", []):
               kept = []
               for finding in run.get("results", []):
@@ -394,7 +403,12 @@ jobs:
                       and ".MainActivity" in snippet
                       and safe_launcher
                   )
-                  if expected_launcher_finding:
+                  verified_keystore_gcm = (
+                      rule == "kotlin.lang.security.gcm-detection.gcm-detection"
+                      and uri.endswith("LocalDataCipher.kt")
+                      and safe_gcm_config
+                  )
+                  if expected_launcher_finding or verified_keystore_gcm:
                       suppressed += 1
                       continue
                   kept.append(finding)
@@ -403,7 +417,7 @@ jobs:
 
           report.write_text(json.dumps(data, indent=2) + "\n")
           if suppressed:
-              print("Semgrep: verified and suppressed the required exported launcher/deep-link activity.")
+              print("Semgrep: suppressed only verified Android Keystore AES-GCM with per-message random IV, plus the required exported launcher/deep-link activity.")
           if remaining:
               for rule, message in remaining:
                   print(f"Semgrep finding [{rule}]: {message}")
