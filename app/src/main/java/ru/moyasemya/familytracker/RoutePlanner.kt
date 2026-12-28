@@ -442,7 +442,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             }
         }
         Text(
-            "Маршрут строится по данным OpenStreetMap. Для построения нужен интернет; GPS и голосовые подсказки доступны во время навигации. Точность дорог зависит от данных карты.",
+            "Маршрут строится по данным OpenStreetMap. Для построения нужен интернет; во время движения показываются только визуальные подсказки. Точность дорог зависит от данных карты.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
