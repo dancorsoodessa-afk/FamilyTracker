@@ -48,6 +48,8 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Primary target device Huawei YAL-L21 uses arm64-v8a; keep Release APK lean.
+            ndk { abiFilters += "arm64-v8a" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (!releaseStoreFile.isNullOrBlank() &&
                 !releaseStorePassword.isNullOrBlank() &&
