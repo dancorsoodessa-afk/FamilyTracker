@@ -185,22 +185,43 @@ class FamilyBackend(context: Context) {
     }
 
     suspend fun familyGeminiKeyStatus(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        request("POST", "/functions/v1/family-gemini-key", JSONObject().put("action", "status"))
+        val device = deviceArgs()
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject()
+                .put("action", "status")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+        )
     }
 
     suspend fun saveFamilyGeminiKey(apiKey: String): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(apiKey.trim().length in 20..512 && !apiKey.any(Char::isWhitespace)) {
             "Проверьте ключ Gemini: он должен быть одной строкой."
         }
+        val device = deviceArgs()
         request(
             "POST",
             "/functions/v1/family-gemini-key",
-            JSONObject().put("action", "set").put("api_key", apiKey.trim())
+            JSONObject()
+                .put("action", "set")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+                .put("api_key", apiKey.trim())
         )
     }
 
     suspend fun testFamilyGeminiKey(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        request("POST", "/functions/v1/family-gemini-key", JSONObject().put("action", "test"))
+        val device = deviceArgs()
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject()
+                .put("action", "test")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+        )
     }
 
     suspend fun translateMessage(text: String, targetLanguage: String): String =
