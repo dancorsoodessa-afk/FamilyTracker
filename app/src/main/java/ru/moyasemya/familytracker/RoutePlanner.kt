@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -172,7 +174,7 @@ private object FamilyRouteService {
 }
 
 @Composable
-fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false) {
+fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean = false, backend: FamilyBackend, onConversationOpened: (String) -> Unit) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
@@ -180,8 +182,27 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
     var loading by remember { mutableStateOf(false) }
     var locationLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var familyMembers by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var selectedProfileId by remember { mutableStateOf("") }
+    var memberMenuExpanded by remember { mutableStateOf(false) }
+    var sendingRoute by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    LaunchedEffect(backend) {
+        runCatching {
+            val rows = backend.loadFamilyMembers()
+            val ownId = backend.deviceProfileId()
+            familyMembers = (0 until rows.length()).mapNotNull { index ->
+                val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                val id = row.optString("profile_id")
+                val name = row.optString("display_name").ifBlank { "Участник" }
+                if (id.isBlank() || id == ownId) null else id to name
+            }
+            if (familyMembers.none { it.first == selectedProfileId }) {
+                selectedProfileId = familyMembers.firstOrNull()?.first.orEmpty()
+            }
+        }.onFailure { error = it.message ?: "Не удалось загрузить участников семьи" }
+    }
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Мой маршрут", style = MaterialTheme.typography.headlineMedium)
@@ -260,6 +281,52 @@ fun RoutePlannerScreen(modifier: Modifier = Modifier, locationGranted: Boolean =
                 style = MaterialTheme.typography.titleMedium
             )
             RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp))
+            Text("Отправить маршрут участнику", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(
+                        enabled = familyMembers.isNotEmpty() && !sendingRoute,
+                        onClick = { memberMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(familyMembers.firstOrNull { it.first == selectedProfileId }?.second ?: "Выберите участника")
+                    }
+                    DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }) {
+                        familyMembers.forEach { member ->
+                            DropdownMenuItem(text = { Text(member.second) }, onClick = {
+                                selectedProfileId = member.first
+                                memberMenuExpanded = false
+                            })
+                        }
+                    }
+                }
+                Button(
+                    enabled = selectedProfileId.isNotBlank() && !sendingRoute,
+                    onClick = {
+                        val recipient = familyMembers.firstOrNull { it.first == selectedProfileId } ?: return@Button
+                        sendingRoute = true
+                        scope.launch {
+                            runCatching {
+                                val conversation = backend.createDirectConversation(recipient.first)
+                                val body = buildString {
+                                    append("Маршрут для ${recipient.second}\n")
+                                    append("Откуда: ${origin.trim()}\n")
+                                    append("Куда: ${destination.trim()}\n")
+                                    append("Способ: ${mode.title}\n")
+                                    append("Расстояние: ${formatRouteDistance(route.distanceMeters)}\n")
+                                    append("Время в пути: ${formatRouteDuration(route.durationSeconds)}")
+                                }
+                                backend.sendMessage(conversation, body)
+                                onConversationOpened(conversation)
+                            }.onFailure { error = it.message ?: "Не удалось отправить маршрут" }
+                            sendingRoute = false
+                        }
+                    }
+                ) {
+                    if (sendingRoute) CircularProgressIndicator()
+                    else Text("Отправить")
+                }
+            }
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(route.steps) { step ->
