@@ -692,6 +692,33 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val greetingPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    val greetingLanguage = FamilyLanguage.codeFor(
+        greetingPreferences.getString("interface_language", "Русский (основной)") ?: "Русский (основной)"
+    )
+    var greetingPanelVisible by remember { mutableStateOf(true) }
+    var greetingTitle by remember {
+        mutableStateOf(greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty())
+    }
+    var greetingMessage by remember {
+        mutableStateOf(greetingPreferences.getString("daily_greeting_message_$greetingLanguage", "").orEmpty())
+    }
+    var greetingPoem by remember {
+        mutableStateOf(greetingPreferences.getString("daily_poem_text_$greetingLanguage", "").orEmpty())
+    }
+    var showNotifications by remember { mutableStateOf(false) }
+    LaunchedEffect(greetingLanguage) {
+        repeat(12) {
+            val title = greetingPreferences.getString("daily_greeting_title_$greetingLanguage", "").orEmpty()
+            val message = greetingPreferences.getString("daily_greeting_message_$greetingLanguage", "").orEmpty()
+            val poem = greetingPreferences.getString("daily_poem_text_$greetingLanguage", "").orEmpty()
+            if (title.isNotBlank()) greetingTitle = title
+            if (message.isNotBlank()) greetingMessage = message
+            if (poem.isNotBlank()) greetingPoem = poem
+            if (message.isNotBlank() && poem.isNotBlank()) return@LaunchedEffect
+            delay(1000)
+        }
+    }
     LaunchedEffect(familyId, backgroundGranted) {
         val id = familyId ?: return@LaunchedEffect
         safeZones = localDao.zones(id)
