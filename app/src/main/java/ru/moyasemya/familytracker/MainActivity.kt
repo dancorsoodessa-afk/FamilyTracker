@@ -1429,10 +1429,11 @@ private fun MoreScreen(
     }
     fun saveProfileZone(zone: SafeZoneEntity) {
         val id = familyId ?: return
+        val updatedZone = zone.copy(createdAt = System.currentTimeMillis())
         scope.launch {
-            zoneDao.putZone(zone)
+            zoneDao.putZone(updatedZone)
             profileSafeZones = zoneDao.allZones(id).filter { it.deletedAt == null }
-            runCatching { backend.upsertSafeZone(zone) }
+            runCatching { backend.upsertSafeZone(updatedZone) }
                 .onFailure { android.widget.Toast.makeText(context, "Изменение сохранено на телефоне; синхронизация повторится позже.", android.widget.Toast.LENGTH_LONG).show() }
             runCatching { GeofenceRegistration(context).register(zoneDao.zones(id)) }
                 .onFailure { android.widget.Toast.makeText(context, "Зона сохранена, но контроль геозоны не включён: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
