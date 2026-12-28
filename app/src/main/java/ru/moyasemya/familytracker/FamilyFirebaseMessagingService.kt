@@ -58,6 +58,10 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
    .setCategory(if(sos) Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
    .setPriority(if(sos) Notification.PRIORITY_HIGH else Notification.PRIORITY_DEFAULT).build()
   manager.notify((conversation ?: kind).hashCode(),notification)
+  if (sos && !getSharedPreferences("family_runtime", Context.MODE_PRIVATE)
+      .getBoolean("app_foreground", false)) {
+   SosVoiceAlert.speak(applicationContext)
+  }
  }
  companion object {
   private const val PREFS="firebase_push"
