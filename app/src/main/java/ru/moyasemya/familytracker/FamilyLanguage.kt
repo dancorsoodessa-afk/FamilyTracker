@@ -30,5 +30,14 @@ object FamilyLanguage {
 
     val supportedCodes: Set<String> = labelsToCodes.values.toSet()
 
+    // ML Kit has offline models for these 18 configured languages.
+    val onDeviceTranslationCodes: Set<String> = setOf(
+        "ru", "en", "uk", "be", "de", "fr", "es", "it", "pt",
+        "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id"
+    )
+
+    // Kazakh and Uzbek use the authenticated family Gemini translation endpoint.
+    val serverTranslationCodes: Set<String> = setOf("kk", "uz")
+
     fun codeFor(label: String): String = labelsToCodes[label] ?: "ru"
 }
