@@ -209,16 +209,26 @@ jobs:
               if not isinstance(expressions, list):
                   expressions = [expressions]
               compiled_patterns.append((name, [re.compile(expression) for expression in expressions]))
-          matches_by_pattern = {name: set() for name, _ in compiled_patterns}
+          matches_by_pattern = {name: [] for name, _ in compiled_patterns}
+          seen_matches = {name: set() for name, _ in compiled_patterns}
           for path in files:
+              relative_path = str(path.relative_to(root))
               content = path.read_text(encoding="utf-8", errors="replace")
-              for line in content.splitlines():
+              for line_number, line in enumerate(content.splitlines(), start=1):
                   for name, expressions in compiled_patterns:
                       for expression in expressions:
                           for match in expression.finditer(line):
-                              matches_by_pattern[name].add(match.group())
+                              value = match.group()
+                              identity = (value, relative_path, line_number)
+                              if identity not in seen_matches[name]:
+                                  seen_matches[name].add(identity)
+                                  matches_by_pattern[name].append({
+                                      "value": value,
+                                      "file": relative_path,
+                                      "line": line_number,
+                                  })
           groups = [
-              {"name": name, "matches": sorted(matches)}
+              {"name": name, "matches": matches}
               for name, matches in matches_by_pattern.items()
               if matches
           ]
