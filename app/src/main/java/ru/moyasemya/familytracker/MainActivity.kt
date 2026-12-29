@@ -16,6 +16,7 @@ import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -45,6 +46,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -80,6 +84,10 @@ class MainActivity : ComponentActivity() {
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
     private var darkTheme by mutableStateOf(false)
     private var pendingLocationServiceEnable = false
+    private var locationEnabled by mutableStateOf(false)
+    private val locationSettingsResolution = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode != RESULT_OK) pendingLocationServiceEnable = false
+    }
     private val foregroundPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         trackingGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
@@ -124,11 +132,10 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (pendingLocationServiceEnable) {
+        locationEnabled = getSystemService(LocationManager::class.java).isLocationEnabled
+        if (pendingLocationServiceEnable && locationEnabled) {
             pendingLocationServiceEnable = false
-            if (getSystemService(LocationManager::class.java).isLocationEnabled && !trackingGranted) {
-                launchLocationPermissionRequest()
-            }
+            if (!trackingGranted) launchLocationPermissionRequest()
         }
     }
 
@@ -155,6 +162,7 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
         trackingGranted = foregroundGranted
+        locationEnabled = getSystemService(LocationManager::class.java).isLocationEnabled
         backgroundLocationGranted = Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         setContent {
@@ -191,6 +199,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     FamilyApp(
                     trackingGranted = trackingGranted,
+                    locationEnabled = locationEnabled,
                     backgroundLocationGranted = backgroundLocationGranted,
                     notificationsGranted = notificationsGranted,
                     requestNotifications = {
@@ -206,11 +215,41 @@ class MainActivity : ComponentActivity() {
                     darkTheme = darkTheme,
                     onDarkThemeChange = { enabled -> darkTheme = enabled; getSharedPreferences("family_preferences", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply() },
                     requestLocation = {
-                        if (!getSystemService(LocationManager::class.java).isLocationEnabled) {
+                        val locationManager = getSystemService(LocationManager::class.java)
+                        if (!locationManager.isLocationEnabled) {
                             pendingLocationServiceEnable = true
-                            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
+                                .setMinUpdateIntervalMillis(5_000L)
+                                .build()
+                            val settingsRequest = LocationSettingsRequest.Builder()
+                                .addLocationRequest(locationRequest)
+                                .setAlwaysShow(true)
+                                .build()
+                            LocationServices.getSettingsClient(this)
+                                .checkLocationSettings(settingsRequest)
+                                .addOnSuccessListener {
+                                    locationEnabled = true
+                                    pendingLocationServiceEnable = false
+                                    if (!trackingGranted) launchLocationPermissionRequest()
+                                }
+                                .addOnFailureListener { failure ->
+                                    if (failure is ResolvableApiException) {
+                                        try {
+                                            locationSettingsResolution.launch(
+                                                IntentSenderRequest.Builder(failure.resolution).build()
+                                            )
+                                        } catch (_: Exception) {
+                                            pendingLocationServiceEnable = false
+                                            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                        }
+                                    } else {
+                                        pendingLocationServiceEnable = false
+                                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                    }
+                                }
                         } else {
-                            launchLocationPermissionRequest()
+                            locationEnabled = true
+                            if (!trackingGranted) launchLocationPermissionRequest()
                         }
                     },
                     startTracking = {
@@ -228,6 +267,7 @@ class MainActivity : ComponentActivity() {
 @Suppress("LongParameterList")
 private fun FamilyApp(
     trackingGranted: Boolean,
+    locationEnabled: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
     requestNotifications: () -> Unit,
@@ -248,7 +288,7 @@ private fun FamilyApp(
     } else if (!hasProfile) {
         DeviceProfileScreen(backend) { hasProfile = true }
     } else {
-        FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
+        FamilyHome(backend, trackingGranted, locationEnabled, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange) {
             scope.launch {
                 runCatching { backend.setSharing(false) }
                 stopTracking()
@@ -350,6 +390,7 @@ private fun AuthScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
 private fun FamilyHome(
     backend: FamilyBackend,
     trackingGranted: Boolean,
+    locationEnabled: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
     requestNotifications: () -> Unit,
@@ -398,10 +439,10 @@ private fun FamilyHome(
                 }
         }
     }
-    LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
+    LaunchedEffect(sharing, trackingGranted, locationEnabled, pendingEnableSharing) {
         // A user-started location foreground service can continue after the app
         // is backgrounded. "Allow all the time" is reserved for geofencing.
-        if (pendingEnableSharing && trackingGranted) {
+        if (pendingEnableSharing && trackingGranted && locationEnabled) {
             runCatching { backend.setSharing(true) }
                 .onSuccess {
                     sharing = true
@@ -412,7 +453,7 @@ private fun FamilyHome(
                     pendingEnableSharing = false
                     error = it.message ?: "Не удалось включить передачу геопозиции"
                 }
-        } else if (sharing && trackingGranted) {
+        } else if (sharing && trackingGranted && locationEnabled) {
             startTracking()
         } else if (!sharing) {
             stopTracking()
@@ -435,7 +476,7 @@ private fun FamilyHome(
                 Modifier.padding(padding), backend, familyId, trackingGranted, backgroundLocationGranted,
                 enableLocation = {
                     pendingEnableSharing = true
-                    if (!trackingGranted) requestLocation()
+                    if (!trackingGranted || !locationEnabled) requestLocation()
                 },
                 requestBackgroundLocation = requestBackgroundLocation,
                 onSos = {
@@ -444,7 +485,7 @@ private fun FamilyHome(
             1 -> ChatScreen(Modifier.padding(padding), backend, familyId, error) { error = it }
             2 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
-                    if (enabled && !trackingGranted) {
+                    if (enabled && (!trackingGranted || !locationEnabled)) {
                         pendingEnableSharing = true
                         requestLocation()
                     } else if (enabled) {
