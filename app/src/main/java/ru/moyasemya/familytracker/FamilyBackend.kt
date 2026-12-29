@@ -22,9 +22,10 @@ object SupabaseConfig {
 class FamilyBackend(context: Context) {
     private val context = context.applicationContext
     private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
+    private val securePrefs = SecurePrefs(context)
 
-    fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
-    fun accessToken(): String? = prefs.getString("access_token", null)
+    fun hasSession(): Boolean = !securePrefs.getString("access_token").isNullOrBlank()
+    fun accessToken(): String? = securePrefs.getString("access_token")
 
     /** Refresh the JWT before opening a Realtime socket; the socket outlives short-lived access tokens. */
     fun realtimeAccessToken(): String? = runCatching {
@@ -38,7 +39,7 @@ class FamilyBackend(context: Context) {
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
-            !prefs.getString("device_profile_key", null).isNullOrBlank()
+            !securePrefs.getString("device_profile_key").isNullOrBlank()
 
     fun pendingDeviceProfileName(): String =
         prefs.getString("pending_device_profile_name", null).orEmpty()
@@ -71,7 +72,7 @@ class FamilyBackend(context: Context) {
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
             ?: error("Сначала укажите имя этого телефона")
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePrefs.getString("device_profile_key")
             ?: error("Не найден ключ этого телефона. Зарегистрируйте профиль заново.")
         return JSONObject().put("p_profile_id", profileId).put("p_device_key", deviceKey)
     }
@@ -82,9 +83,9 @@ class FamilyBackend(context: Context) {
     suspend fun registerDeviceProfile(name: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
-            val key = prefs.getString("device_profile_key", null)
+            val key = securePrefs.getString("device_profile_key")
                 ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
-                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+                    .also { securePrefs.putString("device_profile_key", it) }
             val result = rpc("register_device_profile",
                 JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
             val profileId = result.optString("value").ifBlank { result.optString("id") }
@@ -98,13 +99,15 @@ class FamilyBackend(context: Context) {
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     fun signOut() {
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePrefs.getString("device_profile_key")
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
+        securePrefs.remove("access_token")
+        securePrefs.remove("refresh_token")
+        securePrefs.putString("device_profile_key", deviceKey)
         prefs.edit()
-            .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
@@ -132,9 +135,9 @@ class FamilyBackend(context: Context) {
         if (token.isBlank() || id.isBlank()) {
             error("Сервер не выдал данные для входа. Повторите попытку.")
         }
+        securePrefs.putString("access_token", token)
+        securePrefs.putString("refresh_token", result.optString("refresh_token"))
         prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", result.optString("refresh_token"))
             .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
             .putString("user_id", id)
             .apply()
@@ -291,13 +294,14 @@ class FamilyBackend(context: Context) {
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
-        val refresh = prefs.getString("refresh_token", null) ?: return
+        val refresh = securePrefs.getString("refresh_token") ?: return
         val result = request("POST", "/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refresh), authenticated = false)
         val token = result.optString("access_token")
         if (token.isNotBlank()) {
-            prefs.edit().putString("access_token", token)
-                .putString("refresh_token", result.optString("refresh_token", refresh))
+            securePrefs.putString("access_token", token)
+            securePrefs.putString("refresh_token", result.optString("refresh_token", refresh))
+            prefs.edit()
                 .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
                 .apply()
         }
