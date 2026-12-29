@@ -2,7 +2,7 @@ name: Deep Android Audit
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main, build/customer-accounts, feature/dove-flight-animation ]
   pull_request:
     branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
   workflow_dispatch:
