@@ -266,5 +266,10 @@
   "Не удалось проверить состояние уведомлений.": "Bildirim durumu kontrol edilemedi.",
   "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "SOS sinyali sunucuya kaydedilecek. Bildirimler Firebase yapılandırmasına ve aile cihazlarının kaydedilmesine bağlıdır.",
   "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "SOS sinyali kaydedildi ancak anlık bildirim gönderilmedi. Firebase durumunu ve cihaz kaydını kontrol edin.",
-  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "SOS sinyali yalnızca bazı cihazlara gönderildi; teslimat doğrulanmadı."
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "SOS sinyali yalnızca bazı cihazlara gönderildi; teslimat doğrulanmadı.",
+  "Путь": "Yol",
+  "Широта: %.5f": "Enlem: %.5f",
+  "Долгота: %.5f": "Boylam: %.5f",
+  "Время последней работы GPS неизвестно": "Son GPS etkinliğinin zamanı kullanılamıyor",
+  "Последняя работа GPS: QZVAR0QZ": "Son GPS etkinliği: QZVAR0QZ"
 }
