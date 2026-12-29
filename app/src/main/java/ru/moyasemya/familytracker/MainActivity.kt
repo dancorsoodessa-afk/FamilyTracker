@@ -3586,9 +3586,26 @@ private fun MapLibreMap(
         Button(
             onClick = onToggle3D,
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF182D54),
+                contentColor = Color.White
+            ),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
         ) {
             Text(if (is3D) "2D" else "3D")
+        }
+        IconButton(
+            onClick = {
+                currentLocations.lastOrNull()?.let { pin ->
+                    nativeMap.value?.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(LatLng(pin.latitude, pin.longitude), 16.0),
+                        700
+                    )
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(40.dp)
+        ) {
+            Text("Я", color = Color.Red, fontWeight = FontWeight.Black, fontSize = 18.sp)
         }
     }
     DisposableEffect(lifecycleOwner) {
