@@ -191,7 +191,13 @@ internal object LocalDatabaseEncryption {
         val header = ByteArray(SQLITE_HEADER.length)
         return runCatching {
             FileInputStream(file).use { input ->
-                input.read(header) == header.size &&
+                var offset = 0
+                while (offset < header.size) {
+                    val count = input.read(header, offset, header.size - offset)
+                    if (count < 0) break
+                    offset += count
+                }
+                offset == header.size &&
                     header.contentEquals(SQLITE_HEADER.toByteArray(Charsets.US_ASCII))
             }
         }.getOrDefault(false)
