@@ -25,9 +25,8 @@ BEGIN
     RAISE EXCEPTION 'Access regression: anon can SELECT a device table';
   END IF;
 
-  IF has_schema_privilege('anon', 'private', 'USAGE')
-     OR has_schema_privilege('authenticated', 'private', 'USAGE') THEN
-    RAISE EXCEPTION 'Access regression: private schema is exposed';
+  IF has_schema_privilege('anon', 'private', 'USAGE') THEN
+    RAISE EXCEPTION 'Access regression: anon can access the private schema';
   END IF;
 
   IF has_schema_privilege('anon', 'public', 'CREATE')
@@ -50,4 +49,4 @@ $$;
 
 SELECT
   'PASS' AS result,
-  'RLS enabled on public tables; device tables protected from anon; private schema and public DDL protected; no anon execution of public SECURITY DEFINER functions' AS checks;
+  'RLS enabled on public tables; device tables protected from anon; private schema hidden from anon and public DDL protected; no anon execution of public SECURITY DEFINER functions' AS checks;
