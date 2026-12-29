@@ -252,5 +252,19 @@
   "Не удалось открыть страницу получения ключа.": "Pagina pentru obținerea cheii nu a putut fi deschisă.",
   "Не удалось проверить настройки Gemini.": "Setările Gemini nu au putut fi verificate.",
   "Ключ Gemini должен содержать от 20 до 512 символов.": "Cheia Gemini trebuie să aibă între 20 și 512 caractere.",
-  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Configurează mai întâi Gemini pentru a folosi asistentul și poezia zilei."
+  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Configurează mai întâi Gemini pentru a folosi asistentul și poezia zilei.",
+  "Состояние push-уведомлений": "Starea notificărilor push",
+  "Сервер Firebase": "Server Firebase",
+  "Это устройство": "Acest dispozitiv",
+  "Настроен": "Configurat",
+  "Не настроен": "Neconfigurat",
+  "Зарегистрировано": "Înregistrat",
+  "Не зарегистрировано": "Neînregistrat",
+  "Проверить снова": "Verifică din nou",
+  "Проверить голосовой сигнал SOS": "Testează alerta vocală SOS",
+  "Проверка голоса не отправляет сигнал SOS.": "Acest test vocal nu trimite un semnal SOS.",
+  "Не удалось проверить состояние уведомлений.": "Starea notificărilor nu a putut fi verificată.",
+  "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Semnalul SOS va fi salvat pe server. Notificările depind de configurarea Firebase și de înregistrarea dispozitivelor familiei.",
+  "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Semnalul SOS a fost salvat, dar notificarea push nu a fost trimisă. Verifică starea Firebase și înregistrarea dispozitivelor.",
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Semnalul SOS a fost trimis doar către unele dispozitive; livrarea nu este confirmată."
 }

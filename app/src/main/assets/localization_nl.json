@@ -252,5 +252,19 @@
   "Не удалось открыть страницу получения ключа.": "De pagina voor het ophalen van de sleutel kon niet worden geopend.",
   "Не удалось проверить настройки Gemini.": "Gemini-instellingen konden niet worden gecontroleerd.",
   "Ключ Gemini должен содержать от 20 до 512 символов.": "De Gemini-sleutel moet 20 tot 512 tekens bevatten.",
-  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Stel Gemini eerst in om de assistent en het gedicht van de dag te gebruiken."
+  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Stel Gemini eerst in om de assistent en het gedicht van de dag te gebruiken.",
+  "Состояние push-уведомлений": "Status pushmeldingen",
+  "Сервер Firebase": "Firebase-server",
+  "Это устройство": "Dit apparaat",
+  "Настроен": "Ingesteld",
+  "Не настроен": "Niet ingesteld",
+  "Зарегистрировано": "Geregistreerd",
+  "Не зарегистрировано": "Niet geregistreerd",
+  "Проверить снова": "Opnieuw controleren",
+  "Проверить голосовой сигнал SOS": "SOS-spraakmelding testen",
+  "Проверка голоса не отправляет сигнал SOS.": "Deze spraaktest verstuurt geen SOS-signaal.",
+  "Не удалось проверить состояние уведомлений.": "De meldingsstatus kon niet worden gecontroleerd.",
+  "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Het SOS-signaal wordt op de server opgeslagen. Meldingen zijn afhankelijk van de Firebase-configuratie en de registratie van gezinsapparaten.",
+  "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Het SOS-signaal is opgeslagen, maar de pushmelding is niet verzonden. Controleer de Firebase-status en apparaatregistratie.",
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Het SOS-signaal is slechts naar enkele apparaten verzonden; bezorging is niet bevestigd."
 }

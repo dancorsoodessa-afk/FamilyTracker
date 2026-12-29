@@ -252,5 +252,19 @@
   "Не удалось открыть страницу получения ключа.": "Không thể mở trang lấy khóa.",
   "Не удалось проверить настройки Gemini.": "Không thể kiểm tra cài đặt Gemini.",
   "Ключ Gemini должен содержать от 20 до 512 символов.": "Khóa Gemini phải có từ 20 đến 512 ký tự.",
-  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Hãy thiết lập Gemini trước để sử dụng trợ lý và bài thơ hôm nay."
+  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Hãy thiết lập Gemini trước để sử dụng trợ lý và bài thơ hôm nay.",
+  "Состояние push-уведомлений": "Trạng thái thông báo đẩy",
+  "Сервер Firebase": "Máy chủ Firebase",
+  "Это устройство": "Thiết bị này",
+  "Настроен": "Đã cấu hình",
+  "Не настроен": "Chưa cấu hình",
+  "Зарегистрировано": "Đã đăng ký",
+  "Не зарегистрировано": "Chưa đăng ký",
+  "Проверить снова": "Kiểm tra lại",
+  "Проверить голосовой сигнал SOS": "Thử cảnh báo giọng nói SOS",
+  "Проверка голоса не отправляет сигнал SOS.": "Bài kiểm tra giọng nói này không gửi tín hiệu SOS.",
+  "Не удалось проверить состояние уведомлений.": "Không thể kiểm tra trạng thái thông báo.",
+  "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Tín hiệu SOS sẽ được lưu trên máy chủ. Thông báo phụ thuộc vào cấu hình Firebase và việc đăng ký thiết bị của gia đình.",
+  "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Tín hiệu SOS đã được lưu nhưng thông báo đẩy chưa được gửi. Hãy kiểm tra trạng thái Firebase và đăng ký thiết bị.",
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Tín hiệu SOS chỉ được gửi đến một số thiết bị; chưa xác nhận việc gửi đến nơi."
 }

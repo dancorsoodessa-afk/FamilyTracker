@@ -252,5 +252,19 @@
   "Не удалось открыть страницу получения ключа.": "Anahtar alma sayfası açılamadı.",
   "Не удалось проверить настройки Gemini.": "Gemini ayarları denetlenemedi.",
   "Ключ Gemini должен содержать от 20 до 512 символов.": "Gemini anahtarı 20 ile 512 karakter arasında olmalıdır.",
-  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Asistanı ve günün şiirini kullanmak için önce Gemini'yi ayarlayın."
+  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Asistanı ve günün şiirini kullanmak için önce Gemini'yi ayarlayın.",
+  "Состояние push-уведомлений": "Anlık bildirim durumu",
+  "Сервер Firebase": "Firebase sunucusu",
+  "Это устройство": "Bu cihaz",
+  "Настроен": "Yapılandırıldı",
+  "Не настроен": "Yapılandırılmadı",
+  "Зарегистрировано": "Kayıtlı",
+  "Не зарегистрировано": "Kayıtlı değil",
+  "Проверить снова": "Yeniden kontrol et",
+  "Проверить голосовой сигнал SOS": "SOS sesli uyarısını dene",
+  "Проверка голоса не отправляет сигнал SOS.": "Bu ses testi SOS sinyali göndermez.",
+  "Не удалось проверить состояние уведомлений.": "Bildirim durumu kontrol edilemedi.",
+  "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "SOS sinyali sunucuya kaydedilecek. Bildirimler Firebase yapılandırmasına ve aile cihazlarının kaydedilmesine bağlıdır.",
+  "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "SOS sinyali kaydedildi ancak anlık bildirim gönderilmedi. Firebase durumunu ve cihaz kaydını kontrol edin.",
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "SOS sinyali yalnızca bazı cihazlara gönderildi; teslimat doğrulanmadı."
 }

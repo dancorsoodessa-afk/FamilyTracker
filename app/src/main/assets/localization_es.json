@@ -252,5 +252,19 @@
   "Не удалось открыть страницу получения ключа.": "No se pudo abrir la página para obtener la clave.",
   "Не удалось проверить настройки Gemini.": "No se pudo comprobar la configuración de Gemini.",
   "Ключ Gemini должен содержать от 20 до 512 символов.": "La clave de Gemini debe tener entre 20 y 512 caracteres.",
-  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Configura Gemini primero para usar el asistente y el poema del día."
+  "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня.": "Configura Gemini primero para usar el asistente y el poema del día.",
+  "Состояние push-уведомлений": "Estado de notificaciones push",
+  "Сервер Firebase": "Servidor Firebase",
+  "Это устройство": "Este dispositivo",
+  "Настроен": "Configurado",
+  "Не настроен": "No configurado",
+  "Зарегистрировано": "Registrado",
+  "Не зарегистрировано": "No registrado",
+  "Проверить снова": "Volver a comprobar",
+  "Проверить голосовой сигнал SOS": "Probar alerta de voz SOS",
+  "Проверка голоса не отправляет сигнал SOS.": "Esta prueba de voz no envía ninguna señal SOS.",
+  "Не удалось проверить состояние уведомлений.": "No se pudo comprobar el estado de las notificaciones.",
+  "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "La señal SOS se guardará en el servidor. Las notificaciones dependen de la configuración de Firebase y del registro de los dispositivos familiares.",
+  "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "La señal SOS se guardó, pero no se envió la notificación push. Comprueba el estado de Firebase y el registro de los dispositivos.",
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "La señal SOS solo se envió a algunos dispositivos; la entrega no está confirmada."
 }
