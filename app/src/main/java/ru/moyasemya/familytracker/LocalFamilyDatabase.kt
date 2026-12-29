@@ -161,9 +161,24 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                         "Локальная база повреждена; исходный файл сохранён."
                     }
                 }
-                plain.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
+                val checkpointComplete = plain.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                    cursor.moveToFirst() &&
+                        cursor.getInt(0) == 0 &&
+                        (cursor.getInt(1) < 0 || cursor.getInt(1) == cursor.getInt(2))
+                }
+                check(checkpointComplete) {
+                    "Не удалось сохранить все изменения локальной базы перед шифрованием."
+                }
             } finally {
                 plain.close()
+            }
+            check(!File(databaseFile.absolutePath + "-wal").exists() ||
+                File(databaseFile.absolutePath + "-wal").delete()) {
+                "Не удалось безопасно закрыть журнал локальной базы."
+            }
+            check(!File(databaseFile.absolutePath + "-shm").exists() ||
+                File(databaseFile.absolutePath + "-shm").delete()) {
+                "Не удалось безопасно закрыть служебный файл локальной базы."
             }
             check(databaseFile.renameTo(backup)) {
                 "Не удалось безопасно подготовить шифрование локальной базы."
@@ -183,12 +198,12 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                 } finally {
                     db.endTransaction()
                 }
-                check(backup.delete()) { "Не удалось удалить незашифрованную копию локальной базы." }
-                File(backup.absolutePath + "-wal").delete()
-                File(backup.absolutePath + "-shm").delete()
             } finally {
                 old.close()
             }
+            check(backup.delete()) { "Не удалось удалить незашифрованную копию локальной базы." }
+            File(backup.absolutePath + "-wal").delete()
+            File(backup.absolutePath + "-shm").delete()
         }
 
         private fun copyTable(old: PlainSQLiteDatabase, target: SupportSQLiteDatabase, table: String) {
