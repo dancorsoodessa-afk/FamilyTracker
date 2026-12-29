@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsTransit
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -120,6 +122,15 @@ private object FamilyRouteService {
         }
     }
 
+    suspend fun suggestions(query: String, city: String): List<String> = withContext(Dispatchers.IO) {
+        if (query.trim().length < 3 || city.trim().length < 2) return@withContext emptyList()
+        val scopedQuery = URLEncoder.encode("${query.trim()}, ${city.trim()}", "UTF-8")
+        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$scopedQuery&format=jsonv2&addressdetails=1&limit=5")
+        (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
+        }.distinct()
+    }
+
     suspend fun calculate(from: String, to: String, mode: FamilyRouteMode, city: String): FamilyRouteResult =
         withContext(Dispatchers.IO) {
             require(city.trim().length >= 2) { "Укажите город, чтобы не искать одноимённую улицу в другой стране." }
@@ -198,6 +209,8 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("Одесса, Украина") }
+    var originSuggestions by remember { mutableStateOf(emptyList<String>()) }
+    var destinationSuggestions by remember { mutableStateOf(emptyList<String>()) }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
     var result by remember { mutableStateOf<FamilyRouteResult?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -210,6 +223,21 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var navigationStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(origin, city) {
+        originSuggestions = emptyList()
+        if (origin.trim().length >= 3) {
+            delay(400)
+            originSuggestions = runCatching { FamilyRouteService.suggestions(origin, city) }.getOrDefault(emptyList())
+        }
+    }
+    LaunchedEffect(destination, city) {
+        destinationSuggestions = emptyList()
+        if (destination.trim().length >= 3) {
+            delay(400)
+            destinationSuggestions = runCatching { FamilyRouteService.suggestions(destination, city) }.getOrDefault(emptyList())
+        }
+    }
 
     LaunchedEffect(navigationActive, result) {
         val route = result ?: return@LaunchedEffect
@@ -301,13 +329,26 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
-        OutlinedTextField(
-            value = origin,
-            onValueChange = { origin = it },
-            label = { Text("Откуда — улица и номер дома") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = origin,
+                onValueChange = { origin = it },
+                label = { Text("Откуда — улица и номер дома") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            DropdownMenu(
+                expanded = originSuggestions.isNotEmpty(),
+                onDismissRequest = { originSuggestions = emptyList() }
+            ) {
+                originSuggestions.forEach { suggestion ->
+                    DropdownMenuItem(
+                        text = { Text(suggestion, maxLines = 2) },
+                        onClick = { origin = suggestion; originSuggestions = emptyList() }
+                    )
+                }
+            }
+        }
         OutlinedButton(
             enabled = locationGranted && !locationLoading && !loading,
             modifier = Modifier.fillMaxWidth(),
@@ -337,13 +378,26 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 }
             }
         ) { Text(if (locationLoading) "Определяем местоположение…" else "Начать от моего местоположения") }
-        OutlinedTextField(
-            value = destination,
-            onValueChange = { destination = it },
-            label = { Text("Куда — улица и номер дома") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = destination,
+                onValueChange = { destination = it },
+                label = { Text("Куда — улица и номер дома") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            DropdownMenu(
+                expanded = destinationSuggestions.isNotEmpty(),
+                onDismissRequest = { destinationSuggestions = emptyList() }
+            ) {
+                destinationSuggestions.forEach { suggestion ->
+                    DropdownMenuItem(
+                        text = { Text(suggestion, maxLines = 2) },
+                        onClick = { destination = suggestion; destinationSuggestions = emptyList() }
+                    )
+                }
+            }
+        }
         Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
         Row(
             modifier = Modifier.fillMaxWidth(),
