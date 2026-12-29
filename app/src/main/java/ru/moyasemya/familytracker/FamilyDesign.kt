@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
  */
 internal object FamilyDesign {
     // Bundled Google Fonts used by the Stitch design system; supports offline Cyrillic UI.
+    // SIL Open Font License notices are stored under app/src/main/assets/font_licenses/.
     private val Nunito = FontFamily(
         Font(R.font.nunito_variable, FontWeight.Bold),
         Font(R.font.nunito_variable, FontWeight.ExtraBold)
