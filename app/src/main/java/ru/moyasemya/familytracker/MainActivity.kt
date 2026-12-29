@@ -710,11 +710,9 @@ private fun FamilyHome(
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onSuccess { result ->
                                 error = when (result.optString("push_status")) {
-                                    "not_configured" -> AppLocalization.text("SOS сохранён, но Firebase не настроен; уведомление не отправлено.")
-                                    "no_recipients" -> AppLocalization.text("SOS сохранён, но нет зарегистрированных устройств для уведомлений.")
-                                    "partial" -> AppLocalization.text("SOS частично отправлен в Firebase; доставка не подтверждена.")
-                                    "failed" -> AppLocalization.text("SOS сохранён, но уведомление не отправлено.")
-                                    else -> null
+                                    "accepted" -> null
+                                    "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
+                                    else -> AppLocalization.text("Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.")
                                 }
                             }
                             .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS" }
