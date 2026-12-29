@@ -488,6 +488,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId == null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -519,7 +520,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         safeZones = localDao.zones(id)
         if (backgroundGranted) runCatching { GeofenceRegistration(context).restore(id) }
     }
-    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(granted, lifecycleOwner) {
         if (!granted) {
             ownLocation = null
