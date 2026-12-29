@@ -2,9 +2,9 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ main, build/customer-accounts, familytracker-final-audit-v2 ]
+    branches: [ main, build/customer-accounts, familytracker-final-audit-v2, familytracker-gemini-voice-fix-20261229 ]
   pull_request:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main, build/customer-accounts, familytracker-final-audit-v2 ]
   workflow_dispatch:
 
 permissions:
