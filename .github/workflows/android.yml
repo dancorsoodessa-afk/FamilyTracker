@@ -70,6 +70,8 @@ jobs:
                           cursor += 1
                       cursor += 1
                       end = data.find(b"\\0", cursor)
+                      if end < 0:
+                          raise SystemExit(f"Malformed DEX string in {dex_name} at offset {offset}")
                       strings.append(data[cursor:end].decode("utf-8", "replace"))
 
                   types = [
