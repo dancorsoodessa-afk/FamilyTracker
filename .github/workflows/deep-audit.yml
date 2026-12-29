@@ -77,6 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           APK_INPUT="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "$APK_INPUT" ]; then APK_INPUT="app/build/outputs/apk/release/app-release-unsigned.apk"; fi
           APK_ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
           APK_SIGNED="app/build/outputs/apk/release/app-release-signed.apk"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
