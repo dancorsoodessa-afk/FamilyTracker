@@ -21,7 +21,7 @@ object SupabaseConfig {
 
 class FamilyBackend(context: Context) {
     private val context = context.applicationContext
-    private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
+    private val prefs = SecureSessionPreferences.get(context)
 
     fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
     fun accessToken(): String? = prefs.getString("access_token", null)
