@@ -2753,10 +2753,6 @@ private fun GeminiScreen(
     LaunchedEffect(poemNumber, languageCode, geminiConfigured) {
         poemLoading = true
         poemError = null
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Text(greetingText, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
-        }
-
         if (!geminiConfigured) {
             poemError = "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня."
             poemLoading = false
@@ -2799,6 +2795,10 @@ private fun GeminiScreen(
             IconButton(enabled = !poem.isNullOrBlank(), onClick = { poem?.let { speaker.speak(it) } }) {
                 Icon(Icons.Default.VolumeUp, contentDescription = AppLocalization.text("Озвучить"))
             }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Text(greetingText, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
         }
 
         if (!geminiConfigured) {
