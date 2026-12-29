@@ -223,7 +223,7 @@ jobs:
               "sources/androidx/compose/runtime/SnapshotStateKt__ProduceStateKt.java:5",
               "sources/androidx/compose/runtime/PrimitiveSnapshotStateKt__SnapshotFlowKt.java:5",
               "sources/androidx/compose/runtime/PrimitiveSnapshotStateKt__SnapshotMutationPolicyKt.java:5",
-              "sources/androidx/compose/runtime/SnapshotStateKt__SnapshotStateKt.java:5",
+              "sources/androidx/compose/runtime/PrimitiveSnapshotStateKt__SnapshotStateKt.java:5",
               "sources/com/google/android/gms/internal/nearby/zzpa.java:15",
               "sources/kotlin/collections/ArraysKt.java:4",
               "sources/kotlin/collections/GroupingKt.java:4",
