@@ -89,7 +89,7 @@ private val Ink = FamilyDesign.LightOnBackground
 private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null, val lastSeenAt: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false)
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
@@ -1197,7 +1197,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
                                     row.optString("recorded_at").takeIf { it.isNotBlank() && it != "null" },
-                                    row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
+                                    row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" },
+                                    row.optString("last_seen_at").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                     }
@@ -1392,7 +1393,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(familyName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        val onlineCount = familyLocations.size + if (ownLocation != null) 1 else 0
+                        val onlineCount = familyLocations.count { !isLocationStale(it.lastSeenAt ?: it.recordedAt) } +
+                            if (ownLocation != null) 1 else 0
                         Text(AppLocalization.text("На связи: $onlineCount"), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
