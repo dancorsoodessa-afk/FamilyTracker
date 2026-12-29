@@ -29,6 +29,65 @@ jobs:
           gradle-version: '8.9'
       - name: Clean build debug APK
         run: gradle clean assembleDebug --no-build-cache --stacktrace
+      - name: Locate Google Sign-In class origin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          needles = (
+              "com/google/android/gms/auth/api/signin/GoogleSignInAccount.class",
+              "com/google/android/gms/auth/api/signin/GoogleSignInOptions.class",
+              "com/google/android/gms/common/FirstPartyScopes.class",
+          )
+          roots = [
+              Path.home() / ".gradle/caches/modules-2/files-2.1",
+              Path.home() / ".gradle/caches/transforms-4",
+              Path("app/build/intermediates"),
+          ]
+          hits = []
+          scanned = 0
+
+          def inspect_archive(path, archive, prefix=""):
+              global scanned
+              try:
+                  for member in archive.namelist():
+                      normalized = member.replace("\\\\", "/")
+                      for needle in needles:
+                          if normalized.endswith(needle):
+                              hits.append((str(path), prefix + member, needle))
+                      if member.endswith(".jar") and "/" not in member:
+                          try:
+                              nested = zipfile.ZipFile(archive.open(member))
+                              inspect_archive(path, nested, prefix + member + "!")
+                              nested.close()
+                          except (OSError, zipfile.BadZipFile):
+                              pass
+              except (OSError, zipfile.BadZipFile):
+                  pass
+
+          for root in roots:
+              if not root.exists():
+                  continue
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix.lower() not in {".aar", ".jar"}:
+                      continue
+                  scanned += 1
+                  try:
+                      with zipfile.ZipFile(path) as archive:
+                          inspect_archive(path, archive)
+                  except (OSError, zipfile.BadZipFile):
+                      continue
+
+          print(f"Scanned {scanned} cached/build AAR and JAR archives.")
+          if hits:
+              for archive, member, needle in hits:
+                  print(f"ORIGIN: {needle} in {archive} [{member}]")
+          else:
+              print("No matching class in cached AAR/JAR archives or intermediates; investigate D8 inputs and transformed artifacts.")
+          PY
       - name: Verify APK excludes unused Google Sign-In SDK
         shell: bash
         run: |
