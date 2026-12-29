@@ -596,7 +596,7 @@ class FamilyBackend(context: Context) {
             }
         }
 
-    suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList()): String =
+    suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList(), attachment: JSONObject? = null): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
             val historyJson = JSONArray()
@@ -606,7 +606,7 @@ class FamilyBackend(context: Context) {
                 }
             }
             val response = request("POST", "/functions/v1/family-gemini",
-                JSONObject().put("prompt", prompt.trim()).put("language", languageCode).put("history", historyJson))
+                JSONObject().put("prompt", prompt.trim()).put("language", languageCode).put("history", historyJson).apply { if (attachment != null) put("attachment", attachment) })
             response.optString("answer").takeIf { it.isNotBlank() }
                 ?: error(response.optString("error").ifBlank { "Gemini не вернул ответ." })
         }
