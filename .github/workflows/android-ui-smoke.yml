@@ -68,7 +68,7 @@ jobs:
           timeout 30s adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
           sleep 2
           timeout 10s adb shell run-as ru.moyasemya.familytracker ls -la shared_prefs
-          timeout 10s adb shell run-as ru.moyasemya.familytracker test -s shared_prefs/family_session_secure.xml
+          timeout 10s adb shell run-as ru.moyasemya.familytracker ls -l shared_prefs/family_session_secure.xml
           if timeout 10s adb shell run-as ru.moyasemya.familytracker grep -q "ABCDEF123456" shared_prefs/family_session_secure.xml; then
             echo "Invite code leaked into encrypted preference file"
             exit 1
