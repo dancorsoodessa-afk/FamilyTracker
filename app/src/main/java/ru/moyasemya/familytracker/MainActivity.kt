@@ -411,7 +411,7 @@ private fun AuthScreen(backend: FamilyBackend, darkTheme: Boolean, onDarkThemeCh
         )
 
         Spacer(Modifier.height(34.dp))
-        Text(tr("Логин семьи"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(tr("Логин семьи"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = username,
@@ -427,7 +427,7 @@ private fun AuthScreen(backend: FamilyBackend, darkTheme: Boolean, onDarkThemeCh
         )
 
         Spacer(Modifier.height(14.dp))
-        Text(tr("Ваше отображаемое имя на устройстве"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(tr("Ваше отображаемое имя на устройстве"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = displayName,
@@ -443,7 +443,7 @@ private fun AuthScreen(backend: FamilyBackend, darkTheme: Boolean, onDarkThemeCh
         )
 
         Spacer(Modifier.height(14.dp))
-        Text(tr("Пароль"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(tr("Пароль"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = password,
