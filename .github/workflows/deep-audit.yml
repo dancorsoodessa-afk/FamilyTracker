@@ -306,6 +306,20 @@ jobs:
                               segment for segment in parsed_candidate.path.split("/")[:3]
                               if segment
                           )[:120],
+                          "path_segment_count": len([segment for segment in parsed_candidate.path.split("/") if segment]),
+                          "path_segment_lengths": [len(segment) for segment in parsed_candidate.path.split("/") if segment][:12],
+                          "path_suffix": parsed_candidate.path.rsplit(".", 1)[-1][:12] if "." in parsed_candidate.path.rsplit("/", 1)[-1] else "",
+                          "slash_count": str(value).count("/"),
+                          "dot_count": str(value).count("."),
+                          "has_colon": ":" in str(value),
+                          "has_at_sign": "@" in str(value),
+                          "has_whitespace": any(ch.isspace() for ch in str(value)),
+                          "character_classes": {
+                              "lowercase": sum(ch.islower() for ch in str(value)),
+                              "uppercase": sum(ch.isupper() for ch in str(value)),
+                              "digits": sum(ch.isdigit() for ch in str(value)),
+                              "symbols": sum(not ch.isalnum() and not ch.isspace() for ch in str(value))
+                          },
                           "has_query": bool(parsed_candidate.query),
                           "has_fragment": bool(parsed_candidate.fragment),
                           "entropy": round(entropy(str(value)), 3),
