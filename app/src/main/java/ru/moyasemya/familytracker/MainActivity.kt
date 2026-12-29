@@ -3531,6 +3531,25 @@ private fun MapLibreMap(
             )
         }
     }
+    LaunchedEffect(routes, nativeMap.value) {
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val routePoints = routes.flatMap { it.points }
+        if (routePoints.size >= 2) {
+            val north = routePoints.maxOf { it.latitude }
+            val south = routePoints.minOf { it.latitude }
+            val east = routePoints.maxOf { it.longitude }
+            val west = routePoints.minOf { it.longitude }
+            val latitudePadding = maxOf((north - south) * 0.12, 0.001)
+            val longitudePadding = maxOf((east - west) * 0.12, 0.001)
+            val bounds = LatLngBounds.from(
+                minOf(90.0, north + latitudePadding),
+                minOf(180.0, east + longitudePadding),
+                maxOf(-90.0, south - latitudePadding),
+                maxOf(-180.0, west - longitudePadding)
+            )
+            map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 110), 900)
+        }
+    }
     LaunchedEffect(is3D, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
         val current = map.cameraPosition
