@@ -75,7 +75,7 @@ private val Ink = Color(0xFF26352F)
 private val Muted = Color(0xFF7D8982)
 private val Coral = Color(0xFFD98270)
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val lastSeenAt: String?)
 private data class ChatLine(val senderName: String, val body: String)
 
 class MainActivity : ComponentActivity() {
@@ -614,7 +614,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optString("display_name").ifBlank { "Участник" },
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
-                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent")
+                                    if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                    familyMembers.firstOrNull { it.optString("profile_id") == row.optString("profile_id") }
+                                        ?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                     }
@@ -1073,7 +1075,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
     }
-    Column(modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier.fillMaxSize().imePadding().padding(16.dp)) {
         Text("Чаты", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         if (familyId != null) {
             OutlinedTextField(targetUserId, { targetUserId = it }, label = { Text("Код профиля участника для личного чата") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1098,7 +1100,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, enabled = conversationId != null)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(5000) },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(if (conversationId == null) "Подключаем чат…" else "Сообщение") },
+                enabled = true,
+                maxLines = 4
+            )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
                 val text = draft.trim(); draft = ""
                 scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
@@ -1208,7 +1217,12 @@ private fun MapLibreMap(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
                     .title(pin.displayName)
-                    .snippet(if (pin.battery != null) "Заряд: ${pin.battery}%" else "Геопозиция")
+                    .snippet(buildString {
+                        append(if (pin.battery != null) "Заряд батареи: ${pin.battery}%" else "Заряд батареи: нет данных")
+                        append("\n")
+                        append("Последний вход: ")
+                        append(pin.lastSeenAt?.let(::formatLastSeen) ?: "нет данных")
+                    })
             )
         }
         zones.forEach { zone ->
@@ -1344,3 +1358,10 @@ private fun MapLibreMap(
         }
     }
 }
+
+
+private fun formatLastSeen(value: String): String = runCatching {
+    val instant = java.time.Instant.parse(value)
+    java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+        .withZone(java.time.ZoneId.systemDefault()).format(instant)
+}.getOrDefault("нет данных")
