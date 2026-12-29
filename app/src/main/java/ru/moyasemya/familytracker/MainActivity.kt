@@ -538,15 +538,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId == null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val conversationId = runCatching { backend.familyConversationId() }.getOrNull()
-                ?: return@repeatOnLifecycle
-
-            // Recover the latest flight from family chat when a participant opens the map late.
-            runCatching { backend.getMessages(conversationId) }.getOrNull()?.let { messages ->
+            // Recover a recent flight if this participant opened the map after it was sent.
+            runCatching { backend.listDoveFlights() }.getOrNull()?.let { flights ->
                 val now = System.currentTimeMillis()
-                for (index in messages.length() - 1 downTo 0) {
-                    val body = messages.optJSONObject(index)?.optString("body").orEmpty()
-                    val flight = parseDoveFlightMessage(body) ?: continue
+                for (index in flights.length() - 1 downTo 0) {
+                    val record = flights.optJSONObject(index) ?: continue
+                    val senderId = record.optString("sender_profile_id")
+                    val recipientId = record.optString("recipient_profile_id")
+                    val flight = parseDoveFlightRecord(record, senderId, recipientId) ?: continue
                     val age = now - flight.sentAt
                     if (age in 0L..86_400_000L && lastPlayedFlightId != flight.id) {
                         lastPlayedFlightId = flight.id
@@ -556,8 +555,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             }
 
-            val realtime = FamilyMessageRealtime(backend, conversationId) { body ->
-                val flight = parseDoveFlightMessage(body) ?: return@FamilyMessageRealtime
+            val realtime = FamilyMessageRealtime(backend, familyId) { record ->
+                val flight = parseDoveFlightRecord(
+                    record,
+                    record.optString("sender_profile_id"),
+                    record.optString("recipient_profile_id")
+                ) ?: return@FamilyMessageRealtime
                 if (lastPlayedFlightId != flight.id) {
                     lastPlayedFlightId = flight.id
                     activeDoveFlight = flight.copy(sentAt = System.currentTimeMillis())
@@ -792,8 +795,25 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                                 toLongitude = location.longitude,
                                                 sentAt = System.currentTimeMillis()
                                             )
-                                            backend.sendMessage(backend.familyConversationId(), encodeDoveFlightMessage(flight))
-                                            activeDoveFlight = flight
+                                            val conversationId = backend.familyConversationId()
+                                            flight.copy(id = backend.addDoveFlight(
+                                                conversationId = conversationId,
+                                                recipientProfileId = recipient.optString("profile_id").ifBlank { recipient.optString("user_id") },
+                                                fromLatitude = origin.latitude,
+                                                fromLongitude = origin.longitude,
+                                                toLatitude = location.latitude,
+                                                toLongitude = location.longitude
+                                            )).also { savedFlight ->
+                                                // Keep a readable chat entry; the map animation itself is delivered
+                                                // through the dedicated, family-scoped realtime flight table.
+                                                runCatching {
+                                                    backend.sendMessage(
+                                                        conversationId,
+                                                        "🐦 Голубь отправлен: ${savedFlight.sender} → ${savedFlight.recipient}"
+                                                    )
+                                                }
+                                                activeDoveFlight = savedFlight
+                                            }
                                             showDoveDialog = false
                                         }.onFailure {
                                             mapStatus = "Не удалось отправить голубя: ${it.message ?: "ошибка"}"
