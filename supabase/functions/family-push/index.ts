@@ -226,36 +226,50 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     let failed = 0;
     let removed = 0;
+    let retryAttempts = 0;
 
     for (const row of tokens.slice(0, 500)) {
-      const response = await fetch(fcmUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: {
-            token: row.token,
-            data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
-            android: { priority: "HIGH", ttl: type === "sos" ? "120s" : "60s" },
-          },
-        }),
-      });
-      if (response.ok) {
+      let response: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          response = await fetch(fcmUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: {
+                token: row.token,
+                data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
+                android: { priority: "HIGH", ttl: type === "sos" ? "120s" : "60s" },
+              },
+            }),
+          });
+          if (response.ok || (response.status !== 429 && response.status < 500)) break;
+        } catch {
+          response = null;
+        }
+        if (attempt < 2) {
+          retryAttempts += 1;
+          await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
+        }
+      }
+
+      if (response?.ok) {
         sent += 1;
       } else {
         failed += 1;
-        const errorBody = await response.json().catch(() => ({}));
+        const errorBody = await response?.json().catch(() => ({})) ?? {};
         const errorCode = String(errorBody?.error?.details?.[0]?.errorCode ?? "");
-        if (response.status === 404 || errorCode === "UNREGISTERED") {
+        if (response?.status === 404 || errorCode === "UNREGISTERED") {
           await admin.from("device_push_tokens").delete().eq("token", row.token);
           removed += 1;
         }
       }
     }
 
-    return reply({ sent, failed, removed, truncated: tokens.length > 500 });
+    return reply({ sent, failed, removed, retryAttempts, truncated: tokens.length > 500 });
   } catch (_error) {
     return reply({ error: "Не удалось отправить семейное уведомление" }, 500);
   }
