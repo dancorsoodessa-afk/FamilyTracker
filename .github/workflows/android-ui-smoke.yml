@@ -2,7 +2,7 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main, build/customer-accounts, familytracker-final-audit-v2 ]
   pull_request:
     branches: [ main, build/customer-accounts ]
   workflow_dispatch:
