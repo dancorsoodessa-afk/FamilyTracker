@@ -125,17 +125,27 @@ jobs:
           for name, expressions in patterns.items():
               if not isinstance(expressions, list):
                   expressions = [expressions]
-              matches = set()
+              matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
                   with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line in source:
+                      for line_number, line in enumerate(source, start=1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
-                                  matches.add(match.group())
+                                  value = match.group()
+                                  # Preserve one source location per unique candidate;
+                                  # the downstream report redacts the matched value.
+                                  matches.setdefault(value, {
+                                      "value": value,
+                                      "file_path": path.relative_to(root).as_posix(),
+                                      "line": line_number,
+                                  })
               if matches:
-                  groups.append({"name": name, "matches": sorted(matches)})
+                  groups.append({
+                      "name": name,
+                      "matches": sorted(matches.values(), key=lambda item: (item["file_path"], item["line"], item["value"]))
+                  })
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
