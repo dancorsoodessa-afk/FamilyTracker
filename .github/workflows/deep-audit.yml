@@ -2,9 +2,9 @@ name: Deep Android Audit
 
 on:
   push:
-    branches: [ main, build/customer-accounts, familytracker-final-audit-v2 ]
+    branches: [ main, build/customer-accounts, familytracker-final-audit-v2, familytracker-full-assistant-map-20261229 ]
   pull_request:
-    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
+    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts, familytracker-final-audit-v2 ]
   workflow_dispatch:
     inputs:
       build_release:
