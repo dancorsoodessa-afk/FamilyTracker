@@ -62,10 +62,6 @@ android {
                 !releaseKeyPassword.isNullOrBlank()
             ) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
-                // Development-only fallback so CI can produce an installable test APK.
-                // Production releases must use the owner's private release keystore.
-                signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
