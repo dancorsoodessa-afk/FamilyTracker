@@ -91,7 +91,7 @@ private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String, val profileId: String? = null)
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
@@ -1068,7 +1068,6 @@ private fun SafeZonesListScreen(
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: () -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
-    var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var familyRoutes by remember { mutableStateOf(emptyList<FamilyRoutePin>()) }
@@ -1194,17 +1193,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 row.optString("created_at"),
                                 row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
                             )
-                        }
-                    }
-                    runCatching {
-                        val notifications = backend.loadFamilyNotifications()
-                        familyNotifications = (0 until notifications.length()).mapNotNull { index ->
-                            notifications.optJSONObject(index)?.let { row ->
-                                val id = row.optString("id")
-                                val message = row.optString("message").substringBefore(". Координаты:").trim()
-                                if (id.isBlank() || message.isBlank()) null
-                                else FamilyNotification(id, message, row.optString("occurred_at").ifBlank { row.optString("created_at") })
-                            }
                         }
                     }
                     val rows = backend.loadFamilyLocations()
@@ -1550,21 +1538,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
                 if (mapStatus != null) Text(AppLocalization.text(mapStatus!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                familyNotifications.forEach { notification ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(notification.message, modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                            IconButton(onClick = {
-                                scope.launch {
-                                    runCatching { backend.dismissFamilyNotification(notification.id) }
-                                        .onSuccess { familyNotifications = familyNotifications.filterNot { it.id == notification.id } }
-                                }
-                            }) { Icon(Icons.Default.Close, AppLocalization.text("Скрыть уведомление")) }
-                        }
-                    }
-                }
                 sosAlerts.forEach { alert ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
@@ -2046,6 +2019,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
+    var zoneNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var pendingChatMessages by remember { mutableStateOf(emptyList<PendingChatMessageEntity>()) }
     var draft by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -2144,6 +2118,19 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     rows = backend.getMessages(id)
                     pendingChatMessages = localDao.pendingChatMessages(id)
                     if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
+                    zoneNotifications = if (id == familyConversationId) {
+                        val notifications = backend.loadFamilyNotifications()
+                        (0 until notifications.length()).mapNotNull { index ->
+                            notifications.optJSONObject(index)?.let { row ->
+                                val notificationId = row.optString("id")
+                                val text = row.optString("message").substringBefore(". Координаты:").trim()
+                                if (notificationId.isBlank() || text.isBlank()) null
+                                else FamilyNotification(notificationId, text, row.optString("occurred_at").ifBlank {
+                                    row.optString("created_at").ifBlank { java.time.Instant.now().toString() }
+                                })
+                            }
+                        }
+                    } else emptyList()
                     val loadedMessages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
@@ -2228,7 +2215,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 }
             ) { Text(AppLocalization.text("Открыть общий семейный чат")) }
         }
-        val displayMessages = messages + pendingChatMessages
+        val displayMessages = (messages + pendingChatMessages
             .filterNot { pending -> messages.any { it.clientMessageId == pending.clientMessageId } }
             .map { pending ->
                 ChatLine(
@@ -2243,34 +2230,50 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     isSending = true,
                     clientMessageId = pending.clientMessageId
                 )
-            }
+            } + zoneNotifications.map { notification ->
+                ChatLine(
+                    id = notification.id,
+                    senderName = "",
+                    body = notification.message,
+                    attachmentPath = null,
+                    attachmentName = null,
+                    attachmentMime = null,
+                    createdAt = notification.createdAt,
+                    isSystem = true
+                )
+            }).sortedBy { it.createdAt }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(displayMessages, key = { it.clientMessageId ?: it.id }) { message ->
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
+                    horizontalAlignment = if (message.isSystem) Alignment.CenterHorizontally else if (isMine) Alignment.End else Alignment.Start
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                        horizontalArrangement = if (message.isSystem) Arrangement.Center else if (isMine) Arrangement.End else Arrangement.Start
                     ) {
                     Card(
                         Modifier.widthIn(max = 320.dp).padding(vertical = 4.dp),
                         shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = when {
+                                message.isSystem -> MaterialTheme.colorScheme.tertiaryContainer
+                                isMine -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
                         )
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(
-                                message.senderName,
-                                color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            if (!message.isSystem) {
+                                Text(
+                                    message.senderName,
+                                    color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
                             if (message.attachmentPath != null && message.attachmentName != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -2311,13 +2314,17 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             enabled = !clearing,
                             onClick = {
                                 scope.launch {
-                                    runCatching { backend.dismissMessage(message.id) }
-                                        .onSuccess { messages = messages.filterNot { it.id == message.id } }
-                                        .onFailure { onError(it.message ?: "Не удалось удалить сообщение") }
+                                    runCatching {
+                                        if (message.isSystem) backend.dismissFamilyNotification(message.id)
+                                        else backend.dismissMessage(message.id)
+                                    }.onSuccess {
+                                        if (message.isSystem) zoneNotifications = zoneNotifications.filterNot { it.id == message.id }
+                                        else messages = messages.filterNot { it.id == message.id }
+                                    }.onFailure { onError(it.message ?: "Не удалось удалить сообщение") }
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить сообщение"))
+                            Icon(Icons.Default.Delete, contentDescription = AppLocalization.text(if (message.isSystem) "Скрыть уведомление" else "Удалить сообщение"))
                         }
                     }
                 }
