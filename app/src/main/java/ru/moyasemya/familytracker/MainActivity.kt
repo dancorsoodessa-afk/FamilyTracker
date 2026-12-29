@@ -686,12 +686,12 @@ private fun FamilyHome(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(AppLocalization.text("Карта")) })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(AppLocalization.text("Семья")) })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(AppLocalization.text("Чат")) })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text(AppLocalization.text("Безопасность")) })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(AppLocalization.text("Профиль")) })
-                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, null) }, label = { Text("Gemini") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = null)
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = null)
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = null)
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = null)
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = null)
+                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, null) }, label = null)
             }
         }
     ) { padding ->
@@ -828,175 +828,65 @@ private fun SecurityOverviewScreen(
     onOpenZones: () -> Unit,
     onCreateZone: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val familyId = backend.familyId()
-    val dao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val dao = remember { LocalFamilyDatabase.get(LocalContext.current).familyDao() }
     var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
-    var confirmSos by remember { mutableStateOf(false) }
-    var pushHealth by remember { mutableStateOf<JSONObject?>(null) }
-    var pushHealthLoading by remember { mutableStateOf(true) }
-    var pushHealthError by remember { mutableStateOf<String?>(null) }
-
-    suspend fun refreshPushHealth() {
-        pushHealthLoading = true
-        pushHealthError = null
-        runCatching { backend.checkPushHealth() }
-            .onSuccess { pushHealth = it }
-            .onFailure {
-                pushHealth = null
-                pushHealthError = it.message ?: "Не удалось проверить состояние уведомлений."
-            }
-        pushHealthLoading = false
-    }
-
     LaunchedEffect(familyId) {
-        if (familyId.isNullOrBlank()) {
-            zones = emptyList()
-        } else {
-            zones = runCatching { syncSafeZones(backend, dao, familyId) }
-                .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
-        }
-        refreshPushHealth()
+        zones = if (familyId.isNullOrBlank()) emptyList()
+        else runCatching { syncSafeZones(backend, dao, familyId) }
+            .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
     }
-
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.headlineLarge)
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        zones.count { it.enabled }.toString() + " · " + AppLocalization.text("Безопасные зоны"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(AppLocalization.text("Активно: ${zones.count { it.enabled }}"),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("SOS", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Text("SOS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-                }
-                Button(
-                    onClick = { confirmSos = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("SOS") }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
+                    Text(AppLocalization.text("Состояние телефона"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(if (trackingGranted) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Уведомления"), modifier = Modifier.weight(1f))
+                    Icon(if (notificationsGranted) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                        tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
                     Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Text(zones.count { it.enabled }.toString(), style = FamilyDesign.TechnicalData)
-                    IconButton(onClick = onOpenZones) { Icon(Icons.Default.ChevronRight, contentDescription = AppLocalization.text("Безопасные зоны")) }
+                    IconButton(onClick = onOpenZones) { Icon(Icons.Default.ChevronRight, AppLocalization.text("Открыть зоны")) }
                 }
                 OutlinedButton(onClick = onCreateZone, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, contentDescription = null)
+                    Icon(Icons.Default.AddLocationAlt, null)
                     Spacer(Modifier.width(8.dp))
                     Text(AppLocalization.text("Добавить безопасную зону"))
                 }
             }
         }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Геопозиция"), modifier = Modifier.weight(1f))
-                    Icon(
-                        if (trackingGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
-                    )
-                }
-                HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Уведомления"), modifier = Modifier.weight(1f))
-                    Icon(
-                        if (notificationsGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
-                    )
-                }
-                HorizontalDivider()
-                Text(AppLocalization.text("Состояние push-уведомлений"), style = MaterialTheme.typography.titleSmall)
-                if (pushHealthLoading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else if (pushHealthError != null) {
-                    Text(AppLocalization.text("Не удалось проверить состояние уведомлений."),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLocalization.text("Сервер Firebase"), modifier = Modifier.weight(1f))
-                        Text(AppLocalization.text(if (pushHealth?.optBoolean("serverConfigured") == true) "Настроен" else "Не настроен"),
-                            color = if (pushHealth?.optBoolean("serverConfigured") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLocalization.text("Это устройство"), modifier = Modifier.weight(1f))
-                        Text(AppLocalization.text(if (pushHealth?.optBoolean("deviceRegistered") == true) "Зарегистрировано" else "Не зарегистрировано"),
-                            color = if (pushHealth?.optBoolean("deviceRegistered") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(enabled = !pushHealthLoading, onClick = { scope.launch { refreshPushHealth() } }) {
-                    Text(AppLocalization.text("Проверить снова"))
-                }
-                OutlinedButton(
-                    onClick = { SosVoiceAlert.speak(context, "Внимание! Внимание! Нужна помощь.", "ru") },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(AppLocalization.text("Проверить голосовой сигнал SOS"))
-                }
-                Text(AppLocalization.text("Проверка голоса не отправляет сигнал SOS."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            }
-        }
-    }
-
-    if (confirmSos) {
-        AlertDialog(
-            onDismissRequest = { confirmSos = false },
-            title = { Text("SOS") },
-            text = { Text(AppLocalization.text("Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.")) },
-            confirmButton = {
-                TextButton(onClick = { confirmSos = false; onSos() }) { Text(AppLocalization.text("Отправить")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSos = false }) { Text(AppLocalization.text("Отмена")) }
-            }
-        )
     }
 }
-
 @Composable
 private fun SafeZonesListScreen(
     modifier: Modifier,
@@ -1490,7 +1380,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = (maxHeight * 0.46f).coerceAtLeast(190.dp)
+        val mapHeight = (maxHeight * 0.54f).coerceAtLeast(220.dp)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -2343,16 +2233,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         if (cacheMessage != null) {
             Text(AppLocalization.text(cacheMessage!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("😀", "😂", "❤️", "👍", "🙏", "😢").forEach { emoji ->
-                TextButton(
-                    enabled = conversationId != null && !uploading && !clearing,
-                    onClick = { draft += emoji }
-                ) { Text(emoji) }
+        var emojiMenuExpanded by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { emojiMenuExpanded = true }) {
+                Icon(Icons.Default.EmojiEmotions, contentDescription = AppLocalization.text("Эмодзи"))
+            }
+            DropdownMenu(expanded = emojiMenuExpanded, onDismissRequest = { emojiMenuExpanded = false }) {
+                listOf("😀","😃","😄","😁","😆","😂","🤣","😊","😍","🥰","😘","😎","🤔","😢","😭","😡","🙏","👏","👍","👎","❤️","💙","💚","🎉","🎂","🏠","🚗","🕊").chunked(4).forEach { row ->
+                    DropdownMenuItem(text = { Text(row.joinToString("  ")) }, onClick = {
+                        draft += row.joinToString("")
+                        emojiMenuExpanded = false
+                    })
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2364,7 +2256,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение")) },
-                enabled = conversationId != null && !uploading && !clearing
+                enabled = conversationId != null && !uploading && !clearing,
+                minLines = 2,
+                maxLines = 4
             )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
@@ -2432,17 +2326,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = !uploading && !clearing, onClick = {
-                runCatching { backend.clearChatCache() }
-                    .onSuccess { cleared ->
-                        cacheMessage = if (cleared > 0) "Очищено временных файлов: ${android.text.format.Formatter.formatShortFileSize(context, cleared)}"
-                            else "Временный кэш вложений пуст."
-                    }
-                    .onFailure { onError(it.message ?: "Не удалось полностью очистить кэш") }
-            }) { Text(AppLocalization.text("Очистить кэш на этом телефоне")) }
-            if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
+        if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         if (error != null) Text(AppLocalization.text(error), color = MaterialTheme.colorScheme.error)
     }
 }
@@ -2768,189 +2652,90 @@ private fun GeminiScreen(
     val scope = rememberCoroutineScope()
     val speaker = remember(context) { FamilyGreeting(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
-
-    val greetingText = remember { AppLocalization.text(FamilyGreeting.textForCurrentTime()) }
     var messages by remember { mutableStateOf(emptyList<GeminiLine>()) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var poem by remember { mutableStateOf<String?>(null) }
-    var poemSource by remember { mutableStateOf<String?>(null) }
-    var poemLoading by remember { mutableStateOf(true) }
-    var poemError by remember { mutableStateOf<String?>(null) }
-    var news by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    var newsLoading by remember { mutableStateOf(true) }
     var geminiConfigured by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
     var keyDraft by remember { mutableStateOf("") }
     var keyBusy by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
-    val poemNumber = ((java.time.LocalDate.now().dayOfYear - 1) % 178) + 1
-
+    var attachedFile by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
+    var emojiExpanded by remember { mutableStateOf(false) }
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "Вложение"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Не удалось прочитать файл")
+                require(bytes.size in 1..10_485_760) { "Файл должен быть не больше 10 МБ" }
+                attachedFile = name to (mime to java.util.Base64.getEncoder().encodeToString(bytes))
+            }.onFailure { onError(it.message ?: "Не удалось прикрепить файл") }
+        }
+    }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            draft = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching { backend.isGeminiConfigured() }
             .onSuccess { geminiConfigured = it }
-            .onFailure { keyError = it.message ?: "Не удалось проверить настройки Gemini." }
+            .onFailure { keyError = it.message ?: "Не удалось проверить Gemini" }
     }
-
-    LaunchedEffect(languageCode) {
-        newsLoading = true
-        runCatching { backend.loadDailyNews(languageCode) }
-            .onSuccess { result ->
-                news = (0 until result.length()).mapNotNull { index ->
-                    val row = result.optJSONObject(index) ?: return@mapNotNull null
-                    val title = row.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    val link = row.optString("link").takeIf { it.startsWith("https://") } ?: return@mapNotNull null
-                    title to link
-                }
-            }
-            .onFailure { news = emptyList() }
-        newsLoading = false
-    }
-
-    LaunchedEffect(poemNumber, languageCode, geminiConfigured) {
-        poemLoading = true
-        poemError = null
-        if (!geminiConfigured) {
-            poemError = "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня."
-            poemLoading = false
-            return@LaunchedEffect
-        }
-        runCatching { backend.loadDailyPoem(poemNumber, languageCode) }
-            .onSuccess { result ->
-                poem = result.optString("translation").takeIf { it.isNotBlank() }
-                poemSource = result.optString("persian_text").takeIf { it.isNotBlank() }
-                if (poem.isNullOrBlank()) poemError = result.optString("error").ifBlank { "Стихотворение пока недоступно." }
-            }
-            .onFailure { poemError = it.message ?: "Не удалось загрузить стихотворение." }
-        poemLoading = false
-    }
-
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrBlank()) draft = spoken
-        }
-    }
-
-    Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Gemini", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(AppLocalization.text("Семейный помощник"), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            IconButton(enabled = !poem.isNullOrBlank(), onClick = { poem?.let { speaker.speak(it) } }) {
-                Icon(Icons.Default.VolumeUp, contentDescription = AppLocalization.text("Озвучить"))
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Text(greetingText, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
-        }
-
-        if (!geminiConfigured) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(AppLocalization.text("Подключите Gemini, чтобы пользоваться помощником и стихотворением дня."),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()), color = MaterialTheme.colorScheme.error)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { keyDialog = true }) { Text(AppLocalization.text("Настроить Gemini")) }
-                        TextButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                                .onFailure { onError(AppLocalization.text("Не удалось открыть страницу получения ключа.")) }
-                        }) { Text(AppLocalization.text("Получить ключ")) }
-                    }
-                }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(AppLocalization.text("Новости"), style = MaterialTheme.typography.titleMedium)
-                when {
-                    newsLoading -> Text(AppLocalization.text("Загрузка новостей…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    news.isEmpty() -> Text(AppLocalization.text("Новости временно недоступны."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> news.take(3).forEach { (headline, link) ->
-                        Text(headline, modifier = Modifier.fillMaxWidth().clickable {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                .onFailure { onError(AppLocalization.text("Не удалось открыть новость.")) }
-                        }.padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary, maxLines = 2)
-                    }
-                }
-            }
-        }
-
-
-
-        Card(modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Стихотворение дня"), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f))
-                    if (poemLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-                when {
-                    poemLoading -> Text(AppLocalization.text("Загрузка стихотворения…"))
-                    !poem.isNullOrBlank() -> {
-                        Text(poem.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        if (!poemSource.isNullOrBlank()) Text(poemSource.orEmpty(), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { poem?.let { speaker.speak(it) } }) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(AppLocalization.text("Прослушать"))
-                        }
-                    }
-                    else -> Text(AppLocalization.text(poemError ?: "Стихотворение пока недоступно."),
-                        color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-            items(messages) { message ->
-                Row(modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End) {
-                    Surface(shape = RoundedCornerShape(16.dp),
-                        color = if (message.fromAssistant) MaterialTheme.colorScheme.surfaceVariant
-                            else MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.widthIn(max = 320.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(AppLocalization.text(if (message.fromAssistant) "Gemini" else "Вы"),
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(message.text)
-                            if (message.fromAssistant) TextButton(onClick = { speaker.speak(message.text) }) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text(AppLocalization.text("Озвучить"))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
-            Text(AppLocalization.text("Gemini готовит ответ…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Gemini", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(enabled = !busy && messages.any { it.fromAssistant }, onClick = {
+                messages.lastOrNull { it.fromAssistant }?.let { speaker.speak(it.text) }
+            }) { Icon(Icons.Default.VolumeUp, AppLocalization.text("Озвучить ответ")) }
         }
-
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!geminiConfigured) {
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Нужно подключить Gemini"), modifier = Modifier.weight(1f))
+                    Button(onClick = { keyDialog = true }) { Text(AppLocalization.text("Подключить")) }
+                }
+            }
+        }
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+            items(messages) { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End) {
+                    Surface(shape = RoundedCornerShape(18.dp),
+                        color = if (message.fromAssistant) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.widthIn(max = 340.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(if (message.fromAssistant) "Gemini" else "Вы", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(message.text)
+                        }
+                    }
+                }
+            }
+            if (busy) item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(AppLocalization.text("Помощник отвечает…"))
+                }
+            }
+        }
+        attachedFile?.let { file ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AttachFile, null)
+                Text(file.first, modifier = Modifier.weight(1f), maxLines = 1)
+                IconButton(onClick = { attachedFile = null }) { Icon(Icons.Default.Close, AppLocalization.text("Убрать вложение")) }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(enabled = !busy, onClick = { attachmentPicker.launch("*/*") }) {
+                Icon(Icons.Default.AttachFile, AppLocalization.text("Прикрепить файл"))
+            }
             IconButton(enabled = !busy, onClick = {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -2959,48 +2744,63 @@ private fun GeminiScreen(
                 }
                 runCatching { speechLauncher.launch(intent) }
                     .onFailure { onError(AppLocalization.text("Голосовой ввод недоступен на этом телефоне.")) }
-            }) { Icon(Icons.Default.Mic, contentDescription = AppLocalization.text("Голосовой ввод")) }
+            }) { Icon(Icons.Default.Mic, AppLocalization.text("Голосовой ввод")) }
+            Box {
+                IconButton(enabled = !busy, onClick = { emojiExpanded = true }) {
+                    Icon(Icons.Default.EmojiEmotions, AppLocalization.text("Эмодзи"))
+                }
+                DropdownMenu(expanded = emojiExpanded, onDismissRequest = { emojiExpanded = false }) {
+                    listOf("😀","😂","❤️","👍","🙏","😢","😊","😍","🎉","🕊","🏠","🚗").chunked(3).forEach { group ->
+                        DropdownMenuItem(text = { Text(group.joinToString("  ")) }, onClick = {
+                            draft += group.joinToString("")
+                            emojiExpanded = false
+                        })
+                    }
+                }
+            }
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
                 modifier = Modifier.weight(1f), enabled = !busy,
-                placeholder = { Text(AppLocalization.text("Задайте вопрос…")) }, maxLines = 4)
-            IconButton(enabled = geminiConfigured && !busy && draft.isNotBlank(), onClick = {
-                val prompt = draft.trim()
-                val history = (listOf("model" to greetingText) + messages.takeLast(12).map { (if (it.fromAssistant) "model" else "user") to it.text }).takeLast(12)
+                placeholder = { Text(AppLocalization.text("Напишите или задайте вопрос…")) }, minLines = 2, maxLines = 5)
+            IconButton(enabled = geminiConfigured && !busy && (draft.isNotBlank() || attachedFile != null), onClick = {
+                val prompt = draft.trim().ifBlank { "Проанализируй приложенный файл и помоги мне." }
+                val file = attachedFile
+                val history = messages.takeLast(12).map { (if (it.fromAssistant) "model" else "user") to it.text }
+                val visiblePrompt = if (file != null) "$prompt\n\nВложение: ${file.first}" else prompt
+                messages = messages + GeminiLine(visiblePrompt, false)
                 draft = ""
-                messages = messages + GeminiLine(prompt, false)
+                attachedFile = null
                 busy = true
                 scope.launch {
-                    runCatching { backend.askGemini(prompt, languageCode, history) }
-                        .onSuccess { messages = messages + GeminiLine(it, true) }
+                    runCatching {
+                        backend.askGemini(prompt, languageCode, history,
+                            attachmentBase64 = file?.second?.second,
+                            attachmentMime = file?.second?.first,
+                            attachmentName = file?.first)
+                    }.onSuccess { messages = messages + GeminiLine(it, true) }
                         .onFailure { failure ->
                             val message = failure.message ?: "Gemini временно недоступен."
-                            messages = messages + GeminiLine(AppLocalization.text(message), true)
+                            messages = messages + GeminiLine(message, true)
                             onError(message)
                         }
                     busy = false
                 }
-            }) { Icon(Icons.Default.Send, contentDescription = AppLocalization.text("Отправить")) }
+            }) { Icon(Icons.Default.Send, AppLocalization.text("Отправить")) }
         }
-        Text(AppLocalization.text("Не отправляйте помощнику пароли и коды входа. Геопозиция и переписка не передаются автоматически."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-
     if (keyDialog) {
         AlertDialog(
-            onDismissRequest = { if (!keyBusy) { keyDialog = false; keyError = null } },
-            title = { Text(AppLocalization.text("Ключ Gemini")) },
+            onDismissRequest = { if (!keyBusy) keyDialog = false },
+            title = { Text(AppLocalization.text("Подключение Gemini")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(AppLocalization.text("Ключ сохранится в защищённом хранилище семьи и не останется на телефоне."))
                     OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it.take(512) },
-                        label = { Text(AppLocalization.text("Ключ Gemini")) }, singleLine = true, enabled = !keyBusy,
+                        label = { Text(AppLocalization.text("Ключ Gemini")) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth())
-                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()), color = MaterialTheme.colorScheme.error)
-                    TextButton(enabled = !keyBusy, onClick = {
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                    if (!keyError.isNullOrBlank()) Text(keyError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                            .onFailure { keyError = it.message ?: "Не удалось открыть страницу получения ключа." }
+                            .onFailure { keyError = it.message }
                     }) { Text(AppLocalization.text("Получить ключ")) }
                 }
             },
@@ -3008,21 +2808,17 @@ private fun GeminiScreen(
                 TextButton(enabled = !keyBusy && keyDraft.trim().length in 20..512, onClick = {
                     scope.launch {
                         keyBusy = true
-                        keyError = null
                         runCatching { backend.configureGeminiKey(keyDraft) }
                             .onSuccess { geminiConfigured = true; keyDialog = false; keyDraft = "" }
-                            .onFailure { keyError = it.message ?: "Не удалось сохранить ключ Gemini." }
+                            .onFailure { keyError = it.message ?: "Не удалось подключить Gemini" }
                         keyBusy = false
                     }
-                }) { Text(AppLocalization.text(if (keyBusy) "Сохраняем…" else "Сохранить ключ")) }
+                }) { Text(AppLocalization.text(if (keyBusy) "Подключаем…" else "Подключить")) }
             },
-            dismissButton = { TextButton(enabled = !keyBusy, onClick = { keyDialog = false; keyError = null }) {
-                Text(AppLocalization.text("Отмена"))
-            } }
+            dismissButton = { TextButton(onClick = { keyDialog = false }) { Text(AppLocalization.text("Отмена")) } }
         )
     }
 }
-
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
     val earthRadius = 6_371_000.0
     val angularDistance = radiusMeters.toDouble() / earthRadius
