@@ -1,6 +1,3 @@
--- Secure family-only read access for Realtime delivery of dedicated dove-flight events.
--- The app writes flights through SECURITY DEFINER RPCs; clients can only read rows
--- belonging to a family that contains one of their authenticated device profiles.
 create or replace function private.can_receive_family_dove_flight(p_family_id uuid)
 returns boolean
 language sql
@@ -41,8 +38,6 @@ begin
 end
 $$;
 
--- Return the participant IDs as well as coordinates so a device can replay the
--- latest family flight when its map was closed during the original broadcast.
 create or replace function private.device_list_dove_flights(p_profile_id uuid, p_device_key text)
 returns jsonb
 language plpgsql
