@@ -2354,6 +2354,15 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
+            TextButton(
+                enabled = familyConversationId != null && !uploading && !clearing,
+                onClick = {
+                    familyConversationId?.let {
+                        conversationId = it
+                        onConversationIdChange(it)
+                    }
+                }
+            ) { Text(AppLocalization.text("Активный чат")) }
             IconButton(
                 enabled = familyId != null && !uploading && !clearing && !openingSelectedMember,
                 onClick = {
