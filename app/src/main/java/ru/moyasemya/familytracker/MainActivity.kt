@@ -514,8 +514,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var confirmSos by remember { mutableStateOf(false) }
     var latestSos by remember { mutableStateOf("") }
     var mapStatus by remember { mutableStateOf<String?>(null) }
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var familyMembers by remember { mutableStateOf(emptyList<JSONObject>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
@@ -885,34 +883,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             )
         }
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(
-                enabled = familyId != null && !sendingDove,
-                onClick = { showDoveDialog = true },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            ) { Text(if (sendingDove) "Отправка…" else "🐦 Голубь", maxLines = 1) }
-            OutlinedButton(
-                enabled = !offlineMapBusy,
-                onClick = {
-                    scope.launch {
-                        offlineMapBusy = true
-                        offlineMapStatus = "Загрузка карты Одессы…"
-                        runCatching {
-                            OfflineMapManager.downloadOdesa(context) { progress ->
-                                scope.launch { offlineMapStatus = progress }
-                            }
-                        }.onSuccess {
-                            offlineMapStatus = "Офлайн-карта сохранена"
-                        }.onFailure {
-                            offlineMapStatus = "Ошибка загрузки: ${it.message ?: "неизвестно"}"
-                        }
-                        offlineMapBusy = false
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            ) { Text(if (offlineMapBusy) "Загрузка…" else "⬇ Офлайн-карта", maxLines = 1) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
@@ -946,9 +916,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Spacer(Modifier.width(4.dp))
                 Text("SOS", maxLines = 1)
             }
-        }
-        if (offlineMapStatus != null) {
-            Text(offlineMapStatus!!, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
         if (safeZones.isNotEmpty()) {
             TextButton(
