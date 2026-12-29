@@ -114,28 +114,32 @@ jobs:
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
-          files = sorted(path for path in root.rglob("*") if path.is_file())
+          text_suffixes = {".java", ".kt", ".xml", ".json", ".properties", ".txt", ".html", ".js", ".yml", ".yaml"}
+          files = sorted(path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in text_suffixes)
           if not files:
-              raise SystemExit("Independent JADX output contains no files")
+              raise SystemExit("Independent JADX output contains no scanable source/resource files")
           config = Path(apkleaks.__file__).resolve().parent.parent / "config" / "regexes.json"
           if not config.is_file():
               raise SystemExit("Pinned APKLeaks signature configuration is missing")
           patterns = json.loads(config.read_text(encoding="utf-8"))
-          groups = []
+          compiled_patterns = []
           for name, expressions in patterns.items():
               if not isinstance(expressions, list):
                   expressions = [expressions]
-              matches = set()
-              compiled = [re.compile(expression) for expression in expressions]
-              for path in files:
-                  with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line in source:
-                          for expression in compiled:
-                              match = expression.search(line)
-                              if match:
-                                  matches.add(match.group())
-              if matches:
-                  groups.append({"name": name, "matches": sorted(matches)})
+              compiled_patterns.append((name, [re.compile(expression) for expression in expressions]))
+          matches_by_pattern = {name: set() for name, _ in compiled_patterns}
+          for path in files:
+              content = path.read_text(encoding="utf-8", errors="replace")
+              for line in content.splitlines():
+                  for name, expressions in compiled_patterns:
+                      for expression in expressions:
+                          for match in expression.finditer(line):
+                              matches_by_pattern[name].add(match.group())
+          groups = [
+              {"name": name, "matches": sorted(matches)}
+              for name, matches in matches_by_pattern.items()
+              if matches
+          ]
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
@@ -151,7 +155,7 @@ jobs:
           python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
           import json, math, re, sys
           from pathlib import Path
-          from urllib.parse import urlsplit, parse_qsl
+          from urllib.parse import urlsplit, parse_qsl, urlencode, urlunsplit
 
           exit_code = int(sys.argv[1])
           jadx_exit = int(sys.argv[2])
@@ -166,6 +170,7 @@ jobs:
           jwt_re = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
           known_key_re = re.compile(r"(?:AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9_]{20,})")
           version_re = re.compile(r"^(?:androidGradlePluginVersion|version)=\d+(?:\.\d+){1,3}$")
+          kotlin_synthetic_path_re = re.compile(r"^/\$(?:i|this)\$[A-Za-z0-9_$.-]{10,}$")
 
           def entropy(value):
               if not value:
@@ -182,6 +187,34 @@ jobs:
                           return match[key]
               return None
 
+          def safe_preview(value):
+              if value is None:
+                  return None
+              text = str(value).strip().strip('"').strip("'")
+              parsed = urlsplit(text)
+              if parsed.scheme in {"http", "https"} or text.startswith("/"):
+                  safe_segments = []
+                  for segment in parsed.path.split("/"):
+                      if len(segment) >= 24 and entropy(segment) >= 3.5:
+                          safe_segments.append("<redacted-segment>")
+                      else:
+                          safe_segments.append(segment)
+                  safe_query = []
+                  for key, item in parse_qsl(parsed.query, keep_blank_values=True):
+                      if key.lower() in credential_query_keys or (len(item) >= 24 and entropy(item) >= 3.5):
+                          item = "<redacted>"
+                      safe_query.append((key, item))
+                  return urlunsplit((parsed.scheme, parsed.netloc, "/".join(safe_segments),
+                                     urlencode(safe_query), "<redacted>" if parsed.fragment else ""))
+              text = jwt_re.sub("<jwt-redacted>", text)
+              text = known_key_re.sub("<key-redacted>", text)
+              text = re.sub(
+                  r"(?<![A-Za-z0-9])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9])",
+                  lambda match: "<high-entropy-redacted>" if entropy(match.group()) >= 3.5 else match.group(),
+                  text
+              )
+              return text[:200]
+
           def is_benign(pattern_name, value):
               if value is None:
                   return False
@@ -191,6 +224,17 @@ jobs:
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
               if pattern_name == "LinkFinder":
+                  # JADX exposes dependency class names as slash-separated paths.
+                  # These are not network endpoints; only allow known library namespaces.
+                  if kotlin_synthetic_path_re.fullmatch(value):
+                      return True
+                  if value in {
+                      "application/x-www-form-urlencoded",
+                      "content://com.google.android.gsf.gservices/prefix",
+                  }:
+                      return True
+                  if re.fullmatch(r"(?:androidx|kotlin|kotlinx)/[A-Za-z0-9_$./-]+", value):
+                      return True
                   parsed = urlsplit(value)
                   if any(key.lower() in credential_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
                       return False
@@ -227,6 +271,8 @@ jobs:
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
                   location["candidate_length"] = len(value) if value is not None else None
                   location["classification"] = "known benign pattern" if benign else "requires review"
+                  if not benign:
+                      location["redacted_preview"] = safe_preview(value)
                   locations.append(location)
               benign_total += benign_count
               suspicious_total += suspicious_count

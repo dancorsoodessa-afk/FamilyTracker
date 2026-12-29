@@ -131,6 +131,70 @@ class FamilyBackend(context: Context) {
         }
     }
 
+    suspend fun askGemini(prompt: String, language: String = "ru"): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов" }
+        require(language in FamilyLanguage.supportedCodes) { "Язык Gemini не поддерживается" }
+        val result = request(
+            "POST",
+            "/functions/v1/family-gemini",
+            JSONObject().put("prompt", prompt.trim()).put("language", language)
+        )
+        result.optString("answer").takeIf { it.isNotBlank() }
+            ?: error("Gemini не вернул ответ")
+    }
+
+    suspend fun translateMessage(text: String, targetLanguage: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(text.isNotBlank() && text.length <= 5000) { "Текст для перевода должен содержать от 1 до 5000 символов" }
+            require(targetLanguage in setOf("ru", "en", "uk", "be", "kk", "uz", "de", "fr", "es", "it", "pt", "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id")) {
+                "Выбран неподдерживаемый язык"
+            }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject().put("text", text).put("target_language", targetLanguage)
+            )
+            result.optString("translation").takeIf { it.isNotBlank() }
+                ?: error("Перевод не получен")
+        }
+
+    suspend fun dailyKhayyamPoem(poemNumber: Int, language: String = "ru"): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
+            require(language in FamilyLanguage.supportedCodes) { "Язык стихотворения не поддерживается" }
+            request(
+                "POST",
+                "/functions/v1/family-daily-poem",
+                JSONObject().put("poem_number", poemNumber).put("language", language)
+            )
+        }
+
+    suspend fun buildFamilyRoute(
+        originLatitude: Double,
+        originLongitude: Double,
+        destinationLatitude: Double,
+        destinationLongitude: Double,
+        mode: String = "auto"
+    ): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(originLatitude in -90.0..90.0 && destinationLatitude in -90.0..90.0 &&
+            originLongitude in -180.0..180.0 && destinationLongitude in -180.0..180.0) {
+            "Координаты маршрута указаны неверно"
+        }
+        require(mode in setOf("auto", "pedestrian", "bicycle")) {
+            "Неподдерживаемый способ передвижения"
+        }
+        request(
+            "POST",
+            "/functions/v1/family-route",
+            JSONObject()
+                .put("origin_lat", originLatitude)
+                .put("origin_lon", originLongitude)
+                .put("destination_lat", destinationLatitude)
+                .put("destination_lon", destinationLongitude)
+                .put("mode", mode)
+        )
+    }
+
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
         val args = deviceArgs().put("p_name", name.trim())
@@ -188,6 +252,12 @@ class FamilyBackend(context: Context) {
             require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
             rpc("device_send_message",
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+        }
+
+    suspend fun markMessagesRead(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read",
+                deviceArgs().put("p_conversation_id", conversationId))
         }
 
     suspend fun getMessages(conversationId: String): JSONArray =
