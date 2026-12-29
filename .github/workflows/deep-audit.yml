@@ -165,7 +165,7 @@ jobs:
           APKLEAKS_EXIT=$?
           test -s apkleaks-report.json
           python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
-          import json, math, re, sys
+          import hashlib, json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
@@ -295,6 +295,22 @@ jobs:
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
                   location["candidate_length"] = len(value) if value is not None else None
                   location["classification"] = "known benign pattern" if benign else "requires review"
+                  # Export only non-secret structural metadata for unresolved LinkFinder
+                  # matches. Never include the candidate itself, URL query, or credentials.
+                  if not benign and pattern == "LinkFinder" and value is not None:
+                      parsed_candidate = urlsplit(str(value).strip().strip('"').strip("'"))
+                      location["candidate_metadata"] = {
+                          "scheme": parsed_candidate.scheme[:12],
+                          "hostname": (parsed_candidate.hostname or "")[:120],
+                          "path_prefix": "/".join(
+                              segment for segment in parsed_candidate.path.split("/")[:3]
+                              if segment
+                          )[:120],
+                          "has_query": bool(parsed_candidate.query),
+                          "has_fragment": bool(parsed_candidate.fragment),
+                          "entropy": round(entropy(str(value)), 3),
+                          "sha256": hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+                      }
                   locations.append(location)
               benign_total += benign_count
               suspicious_total += suspicious_count
