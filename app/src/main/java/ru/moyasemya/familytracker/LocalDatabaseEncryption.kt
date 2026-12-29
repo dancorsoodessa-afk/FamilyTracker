@@ -121,6 +121,11 @@ internal object LocalDatabaseEncryption {
             null
         )
         try {
+            source.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { checkpoint ->
+                check(checkpoint.moveToFirst() && checkpoint.getInt(0) == 0) {
+                    "Не удалось завершить запись локальной базы перед шифрованием"
+                }
+            }
             val sourceVersion = source.version
             source.rawExecSQL(
                 "ATTACH DATABASE ? AS encrypted KEY ?",
@@ -142,6 +147,23 @@ internal object LocalDatabaseEncryption {
 
         check(encryptedTemp.exists() && encryptedTemp.length() > 0L) {
             "Не удалось создать зашифрованную копию локальной базы"
+        }
+        val verification = SQLiteDatabase.openDatabase(
+            encryptedTemp.absolutePath,
+            passphrase.toByteArray(Charsets.UTF_8),
+            null,
+            SQLiteDatabase.OPEN_READONLY,
+            null,
+            null
+        )
+        try {
+            verification.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                check(cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)) {
+                    "Проверка целостности зашифрованной базы не пройдена"
+                }
+            }
+        } finally {
+            verification.close()
         }
         check(!backupFile.exists()) {
             "Найдена резервная копия локальной базы; автоматическая перезапись запрещена"
