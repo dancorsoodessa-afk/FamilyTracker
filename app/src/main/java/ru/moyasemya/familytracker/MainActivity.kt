@@ -601,6 +601,7 @@ private fun FamilyHome(
         }
     }
     var pendingDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
+    var seenDoveFlightIds by remember { mutableStateOf(emptySet<String>()) }
     var zoneSelectionRequested by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
@@ -643,6 +644,36 @@ private fun FamilyHome(
                     if (newIncomingAlerts.isNotEmpty()) playSosWarning()
                 }
                 delay(15000)
+            }
+        }
+    }
+
+    LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
+        if (familyId == null || !familyLoaded) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching {
+                    val rows = backend.loadDoveFlights()
+                    val incoming = (0 until rows.length()).mapNotNull { index ->
+                        val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                        val id = row.optString("id")
+                        if (id.isBlank() || id in seenDoveFlightIds) return@mapNotNull null
+                        val fromLat = row.optDouble("from_latitude", Double.NaN)
+                        val fromLon = row.optDouble("from_longitude", Double.NaN)
+                        val toLat = row.optDouble("to_latitude", Double.NaN)
+                        val toLon = row.optDouble("to_longitude", Double.NaN)
+                        if (!fromLat.isFinite() || !fromLon.isFinite() || !toLat.isFinite() || !toLon.isFinite() ||
+                            fromLat !in -90.0..90.0 || fromLon !in -180.0..180.0 ||
+                            toLat !in -90.0..90.0 || toLon !in -180.0..180.0
+                        ) return@mapNotNull null
+                        DoveFlight(id, fromLat, fromLon, toLat, toLon)
+                    }
+                    if (incoming.isNotEmpty()) {
+                        seenDoveFlightIds = seenDoveFlightIds + incoming.map { it.id }
+                        pendingDoveFlights = pendingDoveFlights + incoming
+                    }
+                }
+                delay(2000)
             }
         }
     }
@@ -747,16 +778,24 @@ private fun FamilyHome(
                             require(fromLat.isFinite() && fromLon.isFinite() && fromLat in -90.0..90.0 && fromLon in -180.0..180.0) {
                                 "Включите передачу геопозиции на этом телефоне"
                             }
-                            val flights = locationRows.mapNotNull { row ->
+                            val recipientLocations = locationRows.mapNotNull { row ->
                                 val recipientId = row.optString("profile_id")
                                 if (recipientId !in recipientIds) return@mapNotNull null
                                 val toLat = row.optDouble("latitude", Double.NaN)
                                 val toLon = row.optDouble("longitude", Double.NaN)
-                                if (!toLat.isFinite() || !toLon.isFinite() || toLat !in -90.0..90.0 || toLon !in -180.0..180.0) return@mapNotNull null
-                                DoveFlight(java.util.UUID.randomUUID().toString(), fromLat, fromLon, toLat, toLon)
+                                if (!toLat.isFinite() || !toLon.isFinite() ||
+                                    toLat !in -90.0..90.0 || toLon !in -180.0..180.0
+                                ) return@mapNotNull null
+                                Triple(recipientId, toLat, toLon)
                             }
-                            require(flights.isNotEmpty()) { "Сообщение отправлено, но у получателя нет доступной геопозиции" }
-                            pendingDoveFlights = pendingDoveFlights + flights
+                            require(recipientLocations.isNotEmpty()) {
+                                "Сообщение отправлено, но у получателя нет доступной геопозиции"
+                            }
+                            recipientLocations.forEach { (recipientId, toLat, toLon) ->
+                                backend.publishDoveFlight(
+                                    conversationId, recipientId, fromLat, fromLon, toLat, toLon
+                                )
+                            }
                             error = null
                         }.onFailure { error = it.message ?: "Не удалось подготовить полёт голубя" }
                     }
