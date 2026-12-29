@@ -101,13 +101,13 @@ class FamilyBackend(context: Context) {
         }
 
     fun consumePendingInviteCode(): String {
-        val code = prefs.getString("pending_invite_code", "").orEmpty()
+        val code = securePreference("pending_invite_code").orEmpty()
         prefs.edit().remove("pending_invite_code").apply()
         return code
     }
 
     fun savePendingInviteCode(code: String) {
-        if (code.isNotBlank()) prefs.edit().putString("pending_invite_code", code.trim()).apply()
+        if (code.isNotBlank()) saveSecurePreference("pending_invite_code", code.trim())
     }
 
     private fun deviceArgs(): JSONObject {
