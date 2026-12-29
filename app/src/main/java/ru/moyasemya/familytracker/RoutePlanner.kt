@@ -92,6 +92,16 @@ private data class FamilyRouteResult(
 )
 
 private object FamilyRouteService {
+    private var lastNominatimRequestAt = 0L
+
+    @Synchronized
+    private fun waitForNominatimSlot() {
+        val now = System.currentTimeMillis()
+        val waitMs = 1100L - (now - lastNominatimRequestAt)
+        if (waitMs > 0) Thread.sleep(waitMs)
+        lastNominatimRequestAt = System.currentTimeMillis()
+    }
+
     private fun getJson(url: String): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
@@ -125,6 +135,7 @@ private object FamilyRouteService {
     suspend fun suggestions(query: String, city: String): List<String> = withContext(Dispatchers.IO) {
         if (query.trim().length < 3 || city.trim().length < 2) return@withContext emptyList()
         val scopedQuery = URLEncoder.encode("${query.trim()}, ${city.trim()}", "UTF-8")
+        waitForNominatimSlot()
         val rows = getArray("https://nominatim.openstreetmap.org/search?q=$scopedQuery&format=jsonv2&addressdetails=1&limit=5")
         (0 until rows.length()).mapNotNull { index ->
             rows.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
@@ -135,8 +146,6 @@ private object FamilyRouteService {
         withContext(Dispatchers.IO) {
             require(city.trim().length >= 2) { "Укажите город, чтобы не искать одноимённую улицу в другой стране." }
             val origin = geocode(from, city)
-            // Nominatim's public service policy allows at most one request per second.
-            Thread.sleep(1100)
             val destination = geocode(to, city)
             val coordinates = "${origin.first},${origin.second};${destination.first},${destination.second}"
             val url = "https://routing.openstreetmap.de/routed-${mode.profile}/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true"
@@ -191,11 +200,13 @@ private object FamilyRouteService {
         require(query.trim().length >= 3) { "Введите полный адрес или название места" }
         val scopedQuery = "${query.trim()}, ${city.trim()}"
         val encoded = URLEncoder.encode(scopedQuery, "UTF-8")
+        waitForNominatimSlot()
         val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&addressdetails=1&limit=5")
         val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        val cityName = city.substringBefore(",").trim()
         val first = candidates.firstOrNull { candidate ->
-            candidate.optString("display_name").contains(city.trim(), ignoreCase = true)
-        } ?: candidates.firstOrNull() ?: error("Не удалось найти адрес «$query» в городе «$city». Уточните улицу или выберите другой город.")
+            candidate.optString("display_name").contains(cityName, ignoreCase = true)
+        } ?: error("Не удалось подтвердить адрес «$query» в выбранном городе «$city». Выберите улицу из подсказок или проверьте город.")
         val lat = first.optString("lat").toDoubleOrNull()
             ?: error("Не удалось определить широту: $query")
         val lon = first.optString("lon").toDoubleOrNull()
@@ -223,6 +234,19 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var navigationStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        val downloaded = runCatching { OfflineMapManager.listAreas(context) }.getOrDefault(emptyList())
+        val selectedArea = downloaded.firstOrNull { it.name.contains("Одес", ignoreCase = true) }
+            ?: downloaded.firstOrNull()
+        if (selectedArea != null) {
+            city = if (selectedArea.name.contains("Одес", ignoreCase = true)) {
+                "Одесса, Украина"
+            } else {
+                "${selectedArea.name}, Украина"
+            }
+        }
+    }
 
     LaunchedEffect(origin, city) {
         originSuggestions = emptyList()
