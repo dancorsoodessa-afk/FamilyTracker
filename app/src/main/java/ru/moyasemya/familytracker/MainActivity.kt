@@ -1800,6 +1800,68 @@ private fun avatarEmoji(key: String): String = when (key) {
     "star" -> "⭐"
     "heart" -> "💚"
     "sun" -> "🌞"
+    "cat" -> "🐱"
+    "dog" -> "🐶"
+    "fox" -> "🦊"
+    "bear" -> "🐻"
+    "rabbit" -> "🐰"
+    "panda" -> "🐼"
+    "lion" -> "🦁"
+    "dolphin" -> "🐬"
+    "whale" -> "🐳"
+    "fish" -> "🐠"
+    "turtle" -> "🐢"
+    "octopus" -> "🐙"
+    "crab" -> "🦀"
+    "flower" -> "🌸"
+    "rose" -> "🌹"
+    "tree" -> "🌳"
+    "leaf" -> "🍀"
+    "moon" -> "🌙"
+    "cloud" -> "☁️"
+    "rainbow" -> "🌈"
+    "fire" -> "🔥"
+    "lightning" -> "⚡"
+    "snow" -> "❄️"
+    "planet" -> "🪐"
+    "rocket" -> "🚀"
+    "alien" -> "👽"
+    "football" -> "⚽"
+    "basketball" -> "🏀"
+    "bike" -> "🚲"
+    "car" -> "🚗"
+    "airplane" -> "✈️"
+    "ship" -> "🚢"
+    "music" -> "🎵"
+    "guitar" -> "🎸"
+    "headphones" -> "🎧"
+    "camera" -> "📷"
+    "book" -> "📚"
+    "art" -> "🎨"
+    "game" -> "🎮"
+    "crown" -> "👑"
+    "diamond" -> "💎"
+    "gift" -> "🎁"
+    "coffee" -> "☕"
+    "pizza" -> "🍕"
+    "apple" -> "🍎"
+    "strawberry" -> "🍓"
+    "watermelon" -> "🍉"
+    "cake" -> "🎂"
+    "chef" -> "👨‍🍳"
+    "doctor" -> "🧑‍⚕️"
+    "builder" -> "👷"
+    "astronaut" -> "🧑‍🚀"
+    "sunglasses" -> "😎"
+    "smile" -> "😊"
+    "cool" -> "🤩"
+    "robot" -> "🤖"
+    "ghost" -> "👻"
+    "penguin" -> "🐧"
+    "koala" -> "🐨"
+    "butterfly" -> "🦋"
+    "bee" -> "🐝"
+    "paw" -> "🐾"
     else -> "👤"
 }
 
@@ -2720,7 +2782,17 @@ private fun MoreScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("person", "woman", "man", "child", "family", "star", "heart", "sun").forEach { option ->
+            listOf(
+                "person", "woman", "man", "child", "family", "star", "heart", "sun",
+                "cat", "dog", "fox", "bear", "rabbit", "panda", "lion", "dolphin", "whale",
+                "fish", "turtle", "octopus", "crab", "flower", "rose", "tree", "leaf",
+                "moon", "cloud", "rainbow", "fire", "lightning", "snow", "planet", "rocket",
+                "alien", "football", "basketball", "bike", "car", "airplane", "ship",
+                "music", "guitar", "headphones", "camera", "book", "art", "game", "crown",
+                "diamond", "gift", "coffee", "pizza", "apple", "strawberry", "watermelon",
+                "cake", "chef", "doctor", "builder", "astronaut", "sunglasses", "smile",
+                "cool", "robot", "ghost", "penguin", "koala", "butterfly", "bee", "paw"
+            ).forEach { option ->
                 Surface(
                     shape = CircleShape,
                     color = if (avatarKey == option) MaterialTheme.colorScheme.primaryContainer
