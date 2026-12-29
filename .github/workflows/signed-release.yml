@@ -174,7 +174,7 @@ jobs:
             echo "::error::APK and AAB were signed with different certificates."
             exit 1
           fi
-          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch build/customer-accounts --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
+          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch familytracker-final-audit-v2 --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
           if [[ -n "$PREVIOUS_RUN_ID" ]]; then
             mkdir -p /tmp/previous-signed
             gh run download "$PREVIOUS_RUN_ID" --name FamilyTracker-release-signed --dir /tmp/previous-signed
