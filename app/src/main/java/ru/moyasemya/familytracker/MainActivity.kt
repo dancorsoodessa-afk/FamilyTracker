@@ -516,6 +516,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
+    var familyMembers by remember { mutableStateOf(emptyList<JSONObject>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
     var safeZones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var zoneName by remember { mutableStateOf("") }
@@ -599,6 +600,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 runCatching {
                     val alerts = backend.loadSosAlerts()
                     latestSos = alerts.optJSONObject(0)?.let { it.optString("display_name", "Участник") + ": " + it.optString("message") }.orEmpty()
+                    val members = backend.loadFamilyMembers()
+                    familyMembers = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
                     val rows = backend.loadFamilyLocations()
                     val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
@@ -729,13 +732,21 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             title = { Text("Кому отправить голубя?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    familyLocations.forEach { member ->
+                    val ownProfileId = backend.deviceProfileId()
+                    val recipients = familyMembers.filter { it.optString("profile_id") != ownProfileId }
+                    if (recipients.isEmpty()) {
+                        Text("В семье пока нет других участников или список ещё загружается.")
+                    }
+                    recipients.forEach { recipient ->
+                        val name = recipient.optString("display_name").ifBlank { "Участник" }
+                        val location = familyLocations.firstOrNull { it.displayName == name }
                         OutlinedButton(
-                            enabled = !sendingDove,
+                            enabled = !sendingDove && location != null,
                             onClick = {
                                 val origin = ownLocation
-                                if (origin == null) {
-                                    mapStatus = "Сначала дождитесь определения вашего местоположения."
+                                if (origin == null || location == null) {
+                                    mapStatus = if (origin == null) "Сначала дождитесь определения вашего местоположения."
+                                        else "У участника «$name» выключена передача геопозиции. Попросите его включить её."
                                     showDoveDialog = false
                                 } else {
                                     sendingDove = true
@@ -744,17 +755,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                             val flight = DoveFlight(
                                                 id = System.currentTimeMillis().toString(),
                                                 sender = backend.deviceProfileName().orEmpty().ifBlank { "Участник" },
-                                                recipient = member.displayName,
+                                                recipient = name,
                                                 fromLatitude = origin.latitude,
                                                 fromLongitude = origin.longitude,
-                                                toLatitude = member.latitude,
-                                                toLongitude = member.longitude,
+                                                toLatitude = location.latitude,
+                                                toLongitude = location.longitude,
                                                 sentAt = System.currentTimeMillis()
                                             )
-                                            backend.sendMessage(
-                                                backend.familyConversationId(),
-                                                encodeDoveFlightMessage(flight)
-                                            )
+                                            backend.sendMessage(backend.familyConversationId(), encodeDoveFlightMessage(flight))
                                             activeDoveFlight = flight
                                             showDoveDialog = false
                                         }.onFailure {
@@ -766,7 +774,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("🐦  ${member.displayName}")
+                            Text(if (location != null) "🐦  $name" else "📍  $name — геопозиция выключена")
                         }
                     }
                 }
@@ -811,7 +819,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             )
         }
         OutlinedButton(
-            enabled = familyId != null && ownLocation != null && familyLocations.isNotEmpty() && !sendingDove,
+            enabled = familyId != null && ownLocation != null && familyMembers.any { it.optString("profile_id") != backend.deviceProfileId() } && !sendingDove,
             onClick = { showDoveDialog = true },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (sendingDove) "Отправка голубя…" else "🐦 Отправить голубя участнику семьи") }
