@@ -1,9 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts ]
   pull_request:
-    branches: [ main, device-profiles, build/customer-accounts ]
   workflow_dispatch:
 
 
@@ -26,8 +24,35 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
+      - name: Install Android API 36 SDK
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify Firebase client configuration
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_PROJECT_ID FIREBASE_SENDER_ID; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (("${#missing[@]}")); then
+            printf 'Missing required GitHub Actions secret: %s\n' "${missing[@]}"
+            exit 1
+          fi
       - name: Build debug APK
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: gradle assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

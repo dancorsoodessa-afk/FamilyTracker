@@ -21,7 +21,7 @@ object SupabaseConfig {
 
 class FamilyBackend(context: Context) {
     private val context = context.applicationContext
-    private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
+    private val prefs = SecureSessionPreferences.get(context)
 
     fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
     fun accessToken(): String? = prefs.getString("access_token", null)
@@ -42,6 +42,47 @@ class FamilyBackend(context: Context) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
             rpc("device_update_profile_name", deviceArgs().put("p_display_name", name.trim()))
             prefs.edit().putString("device_profile_name", name.trim()).apply()
+        }
+
+    suspend fun registerPushToken(token: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(token.length in 80..4096 && !token.any(Char::isWhitespace)) { "Токен уведомлений имеет неверный формат" }
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push-register",
+                JSONObject()
+                    .put("profile_id", device.optString("p_profile_id"))
+                    .put("device_key", device.optString("p_device_key"))
+                    .put("token", token)
+                    .put("action", "register")
+            )
+        }
+
+    suspend fun unregisterPushToken() =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push-register",
+                JSONObject()
+                    .put("profile_id", device.optString("p_profile_id"))
+                    .put("device_key", device.optString("p_device_key"))
+                    .put("action", "unregister")
+            )
+        }
+
+    suspend fun familyPushStatus(): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            request(
+                "POST",
+                "/functions/v1/family-push",
+                JSONObject()
+                    .put("type", "health")
+                    .put("p_profile_id", device.optString("p_profile_id"))
+                    .put("p_device_key", device.optString("p_device_key"))
+            )
         }
 
     fun consumePendingInviteCode(): String {
@@ -88,12 +129,13 @@ class FamilyBackend(context: Context) {
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
-        prefs.edit().clear().apply()
-        prefs.edit()
+        val databaseKey = prefs.getString("local_database_encryption_key", null)
+        prefs.edit().clear()
             .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
+            .putString("local_database_encryption_key", databaseKey)
             .apply()
     }
 
@@ -129,6 +171,114 @@ class FamilyBackend(context: Context) {
             request("POST", "/rest/v1/profiles?on_conflict=id", profile,
                 prefer = "resolution=merge-duplicates,return=minimal")
         }
+    }
+
+    suspend fun askGemini(prompt: String, language: String = "ru"): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов" }
+        require(language in FamilyLanguage.supportedCodes) { "Язык Gemini не поддерживается" }
+        val result = request(
+            "POST",
+            "/functions/v1/family-gemini",
+            JSONObject().put("prompt", prompt.trim()).put("language", language)
+        )
+        result.optString("answer").takeIf { it.isNotBlank() }
+            ?: error("Gemini не вернул ответ")
+    }
+
+    suspend fun familyGeminiKeyStatus(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val device = deviceArgs()
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject()
+                .put("action", "status")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+        )
+    }
+
+    suspend fun saveFamilyGeminiKey(apiKey: String): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(apiKey.trim().length in 20..512 && !apiKey.any(Char::isWhitespace)) {
+            "Проверьте ключ Gemini: он должен быть одной строкой."
+        }
+        val device = deviceArgs()
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject()
+                .put("action", "set")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+                .put("api_key", apiKey.trim())
+        )
+    }
+
+    suspend fun testFamilyGeminiKey(): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val device = deviceArgs()
+        request(
+            "POST",
+            "/functions/v1/family-gemini-key",
+            JSONObject()
+                .put("action", "test")
+                .put("profile_id", device.optString("p_profile_id"))
+                .put("device_key", device.optString("p_device_key"))
+        )
+    }
+
+    suspend fun translateUiBatch(texts: List<String>, targetLanguage: String): List<String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(texts.isNotEmpty() && texts.size <= 20) { "Пакет перевода должен содержать от 1 до 20 строк" }
+            require(texts.all { it.isNotBlank() && it.length <= 500 }) { "Одна из строк интерфейса слишком длинная" }
+            require(targetLanguage in FamilyLanguage.supportedCodes) { "Выбран неподдерживаемый язык" }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject()
+                    .put("texts", JSONArray(texts))
+                    .put("target_language", targetLanguage)
+            )
+            val translations = result.optJSONArray("translations") ?: error("Пакетный перевод не получен")
+            if (translations.length() != texts.size) error("Получено неполное число переводов")
+            (0 until translations.length()).map { index ->
+                translations.optString(index).takeIf { it.isNotBlank() } ?: texts[index]
+            }
+        }
+
+    suspend fun dailyKhayyamPoem(poemNumber: Int, language: String = "ru"): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
+            require(language in FamilyLanguage.supportedCodes) { "Язык стихотворения не поддерживается" }
+            request(
+                "POST",
+                "/functions/v1/family-daily-poem",
+                JSONObject().put("poem_number", poemNumber).put("language", language)
+            )
+        }
+
+    suspend fun buildFamilyRoute(
+        originLatitude: Double,
+        originLongitude: Double,
+        destinationLatitude: Double,
+        destinationLongitude: Double,
+        mode: String = "auto"
+    ): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(originLatitude in -90.0..90.0 && destinationLatitude in -90.0..90.0 &&
+            originLongitude in -180.0..180.0 && destinationLongitude in -180.0..180.0) {
+            "Координаты маршрута указаны неверно"
+        }
+        require(mode in setOf("auto", "pedestrian", "bicycle")) {
+            "Неподдерживаемый способ передвижения"
+        }
+        request(
+            "POST",
+            "/functions/v1/family-route",
+            JSONObject()
+                .put("origin_lat", originLatitude)
+                .put("origin_lon", originLongitude)
+                .put("destination_lat", destinationLatitude)
+                .put("destination_lon", destinationLongitude)
+                .put("mode", mode)
+        )
     }
 
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -186,8 +336,109 @@ class FamilyBackend(context: Context) {
     suspend fun sendMessage(conversationId: String, body: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
-            rpc("device_send_message",
+            val result = rpc("device_send_message",
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+            val messageId = result.optString("value").ifBlank { result.optString("id") }
+            var sent = 0
+            var failed = 0
+            var warning: String? = null
+            var shouldRetry = false
+            if (messageId.isBlank()) {
+                warning = "Сообщение сохранено, но сервер не вернул его номер. Уведомление не подтверждено."
+            } else {
+                try {
+                    val device = deviceArgs()
+                    val delivery = request(
+                        "POST",
+                        "/functions/v1/family-push",
+                        JSONObject()
+                            .put("type", "message")
+                            .put("p_profile_id", device.optString("p_profile_id"))
+                            .put("p_device_key", device.optString("p_device_key"))
+                            .put("conversation_id", conversationId)
+                            .put("message_id", messageId)
+                    )
+                    sent = delivery.optInt("sent", 0)
+                    failed = delivery.optInt("failed", 0)
+                    when {
+                        delivery.optBoolean("no_recipients", false) -> Unit
+                        delivery.optBoolean("no_tokens", false) -> {
+                            warning = "Сообщение сохранено. На устройствах семьи пока нет push-токенов; приложение повторит отправку."
+                            shouldRetry = true
+                        }
+                        sent == 0 || failed > 0 -> {
+                            warning = "Сообщение сохранено, но уведомления доставлены не всем: отправлено $sent, ошибок $failed. Приложение повторит попытку."
+                            shouldRetry = true
+                        }
+                        delivery.optBoolean("truncated", false) -> {
+                            warning = "Уведомление отправлено не всем устройствам: список получателей превышает предел одной отправки."
+                        }
+                    }
+                } catch (_: Exception) {
+                    warning = "Сообщение сохранено, но отправку уведомления подтвердить не удалось. Приложение повторит попытку."
+                    shouldRetry = true
+                }
+                if (shouldRetry) enqueuePushRetry("message", messageId, conversationId)
+            }
+            result.put("push_sent", sent).put("push_failed", failed)
+            warning?.let { result.put("push_warning", it) }
+            result
+        }
+
+    private fun enqueuePushRetry(type: String, referenceId: String, conversationId: String? = null) {
+        val request = androidx.work.OneTimeWorkRequestBuilder<FamilyPushRetryWorker>()
+            .setInputData(
+                androidx.work.workDataOf(
+                    FamilyPushRetryWorker.KEY_TYPE to type,
+                    FamilyPushRetryWorker.KEY_REFERENCE_ID to referenceId,
+                    FamilyPushRetryWorker.KEY_CONVERSATION_ID to (conversationId ?: "")
+                )
+            )
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30,
+                java.util.concurrent.TimeUnit.SECONDS
+            )
+            .build()
+        androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+            "family-push-retry-$type-$referenceId",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    suspend fun retryPush(type: String, referenceId: String, conversationId: String? = null): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            val payload = JSONObject()
+                .put("type", type)
+                .put("p_profile_id", device.optString("p_profile_id"))
+                .put("p_device_key", device.optString("p_device_key"))
+            when (type) {
+                "message" -> payload.put("conversation_id", conversationId).put("message_id", referenceId)
+                "sos" -> payload.put("alert_id", referenceId)
+                else -> error("Неизвестный тип уведомления")
+            }
+            request("POST", "/functions/v1/family-push", payload)
+        }
+
+    suspend fun markMessageDelivered(messageId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc(
+                "device_mark_message_delivered",
+                deviceArgs().put("p_message_id", messageId)
+            )
+        }
+
+    suspend fun markMessagesRead(conversationId: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            rpc("device_mark_messages_read",
+                deviceArgs().put("p_conversation_id", conversationId))
         }
 
     suspend fun getMessages(conversationId: String): JSONArray =
@@ -216,7 +467,48 @@ class FamilyBackend(context: Context) {
             ?: payload.put("p_latitude", JSONObject.NULL)
         prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
-        rpc("device_send_sos", payload)
+        val result = rpc("device_send_sos", payload)
+        val alertId = result.optString("value").ifBlank { result.optString("id") }
+        if (alertId.isBlank()) error("Сигнал SOS не подтверждён сервером. Повторите попытку.")
+        var sent = 0
+        var failed = 0
+        var warning: String? = null
+        var shouldRetry = false
+        try {
+            val device = deviceArgs()
+            val delivery = request(
+                "POST",
+                "/functions/v1/family-push",
+                JSONObject()
+                    .put("type", "sos")
+                    .put("p_profile_id", device.optString("p_profile_id"))
+                    .put("p_device_key", device.optString("p_device_key"))
+                    .put("alert_id", alertId)
+            )
+            sent = delivery.optInt("sent", 0)
+            failed = delivery.optInt("failed", 0)
+            when {
+                delivery.optBoolean("no_recipients", false) -> Unit
+                delivery.optBoolean("no_tokens", false) -> {
+                    warning = "Сигнал SOS сохранён. На устройствах семьи пока нет push-токенов; приложение повторит отправку."
+                    shouldRetry = true
+                }
+                sent == 0 || failed > 0 -> {
+                    warning = "Сигнал SOS сохранён, но уведомление доставлено не всем: отправлено $sent, ошибок $failed. Приложение повторит попытку."
+                    shouldRetry = true
+                }
+                delivery.optBoolean("truncated", false) -> {
+                    warning = "Сигнал SOS отправлен не всем устройствам: список получателей превышает предел одной отправки."
+                }
+            }
+        } catch (_: Exception) {
+            warning = "Сигнал SOS сохранён в базе, но отправку уведомления подтвердить не удалось. Приложение повторит попытку."
+            shouldRetry = true
+        }
+        if (shouldRetry) enqueuePushRetry("sos", alertId)
+        result.put("push_sent", sent).put("push_failed", failed)
+        warning?.let { result.put("push_warning", it) }
+        result
     }
 
     fun uploadLocation(location: Location) {

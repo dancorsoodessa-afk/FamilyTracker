@@ -2,9 +2,7 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
   pull_request:
-    branches: [ main, build/customer-accounts ]
   workflow_dispatch:
 
 permissions:
@@ -35,8 +33,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
+      - name: Install Android API 36 SDK
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Build debug APK
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Enable KVM
         run: |
@@ -50,7 +58,7 @@ jobs:
           set -euo pipefail
           API_LEVEL="${{ matrix.api-level }}"
           timeout 10s adb logcat -c
-          trap 'status=$?; timeout 10s adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; timeout 10s adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; timeout 10s adb shell screencap -p /sdcard/ui-smoke-screen.png >/dev/null 2>&1 && timeout 10s adb pull /sdcard/ui-smoke-screen.png ui-smoke-screen.png >/dev/null 2>&1 || true; exit "$status"' EXIT
+          trap 'status=$?; timeout 10s adb logcat -d -v threadtime > ui-smoke-logcat.txt 2>&1 || true; timeout 10s adb shell dumpsys activity activities > ui-smoke-activities.txt 2>&1 || true; timeout 15s adb exec-out screencap -p > ui-smoke-screen.png 2>/dev/null || rm -f ui-smoke-screen.png; exit "$status"' EXIT
           timeout 60s adb install app/build/outputs/apk/debug/app-debug.apk
           # Android 13+ asks for notification permission before showing the app screen.
           if [[ "$API_LEVEL" -ge 33 ]]; then
@@ -59,7 +67,16 @@ jobs:
           curl --connect-timeout 10 --max-time 30 -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
           timeout 30s adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
           sleep 2
-          timeout 10s adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
+          timeout 10s adb shell run-as ru.moyasemya.familytracker ls -la shared_prefs
+          timeout 10s adb shell run-as ru.moyasemya.familytracker ls -l shared_prefs/family_session_secure.xml
+          if timeout 10s adb shell run-as ru.moyasemya.familytracker grep -q "ABCDEF123456" shared_prefs/family_session_secure.xml; then
+            echo "Invite code leaked into encrypted preference file"
+            exit 1
+          fi
+          if timeout 10s adb shell run-as ru.moyasemya.familytracker grep -q "ABCDEF123456" shared_prefs/family_session.xml; then
+            echo "Invite code leaked into legacy plaintext preference file"
+            exit 1
+          fi
           export MAESTRO_VERSION=2.14.0
           timeout 150s bash -o pipefail -c 'curl --connect-timeout 15 --max-time 120 -fsSL "https://get.maestro.mobile.dev" | bash'
           timeout 180s "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
