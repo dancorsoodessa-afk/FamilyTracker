@@ -116,6 +116,17 @@ Deno.serve(async (req: Request) => {
     if (!prompt || prompt.length > 4000) {
       return json({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400);
     }
+    const attachment = body?.attachment && typeof body.attachment === "object" ? body.attachment : null;
+    let attachmentPart: Record<string, unknown> | null = null;
+    if (attachment) {
+      const mime = typeof attachment.mime_type === "string" ? attachment.mime_type.toLowerCase() : "";
+      const data = typeof attachment.data === "string" ? attachment.data : "";
+      const allowedMime = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf|text\/plain|text\/csv|audio\/(mpeg|mp4|wav|webm)|video\/mp4)$/;
+      if (!allowedMime.test(mime) || !data || data.length > 14_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+        return json({ error: "Этот формат не поддерживается или вложение больше 10 МБ." }, 400);
+      }
+      attachmentPart = { inline_data: { mime_type: mime, data } };
+    }
     const responseLanguage = languageNames[language];
     if (!responseLanguage) return json({ error: "Язык ответа не поддерживается." }, 400);
     if (!geminiKey) {
@@ -175,7 +186,13 @@ Deno.serve(async (req: Request) => {
               text: `Ты семейный помощник приложения «Моя семья». Отвечай на языке ${responseLanguage}, спокойно, ясно и кратко. Не утверждай, что выполнил действия на телефоне или получил доступ к геолокации, чатам, контактам или файлам, если эти данные явно не переданы в запросе. Не проси пароли, коды входа или секреты. Для действий, влияющих на безопасность, деньги, сообщения или настройки, сначала объясни действие и попроси явное подтверждение.`
             }]
           },
-          contents: [...historyContents, { role: "user", parts: [{ text: prompt }] }],
+          contents: [...historyContents, {
+            role: "user",
+            parts: [
+              { text: attachment ? `${prompt}\nПрикреплённый файл: ${String(attachment.name ?? "Вложение").slice(0, 160)}` : prompt },
+              ...(attachmentPart ? [attachmentPart] : [])
+            ]
+          }],
           generationConfig: { temperature: 0.5, maxOutputTokens: 1200 }
         }),
         signal: AbortSignal.timeout(30000),
