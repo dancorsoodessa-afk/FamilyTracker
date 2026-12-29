@@ -200,6 +200,9 @@ Deno.serve(async (req: Request) => {
       if (alert.longitude !== null && alert.longitude !== undefined) data.longitude = String(alert.longitude);
     }
 
+    // Chat updates are intentionally in-app only. Keep push delivery for SOS.
+    if (type === "message") return reply({ sent: 0, in_app_only: true });
+
     if (!familyId || recipientProfileIds.length === 0) {
       return reply({ sent: 0, failed: 0, no_recipients: true });
     }
