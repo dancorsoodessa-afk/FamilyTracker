@@ -69,7 +69,9 @@ internal object LocalDatabaseEncryption {
             }.getOrNull()
             if (!recovered.isNullOrBlank()) {
                 if (!LocalSecretCipher.isEncrypted(stored)) {
-                    preferences.edit().putString(KEY_PREF, LocalSecretCipher.encrypt(recovered)).apply()
+                    check(preferences.edit().putString(KEY_PREF, LocalSecretCipher.encrypt(recovered)).commit()) {
+                        "Не удалось сохранить ключ локальной базы"
+                    }
                 }
                 return recovered
             }
@@ -83,7 +85,9 @@ internal object LocalDatabaseEncryption {
                     "Не удалось восстановить резервную копию локальной базы"
                 }
             }
-            preferences.edit().remove(KEY_PREF).apply()
+            check(preferences.edit().remove(KEY_PREF).commit()) {
+                "Не удалось обновить ключ локальной базы"
+            }
         }
 
         if (databaseFile.exists() && !isPlaintextDatabase(databaseFile)) {
@@ -98,7 +102,9 @@ internal object LocalDatabaseEncryption {
 
         val random = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val generated = Base64.encodeToString(random, Base64.NO_WRAP)
-        preferences.edit().putString(KEY_PREF, LocalSecretCipher.encrypt(generated)).apply()
+        check(preferences.edit().putString(KEY_PREF, LocalSecretCipher.encrypt(generated)).commit()) {
+            "Не удалось надёжно сохранить ключ локальной базы"
+        }
         return generated
     }
 
