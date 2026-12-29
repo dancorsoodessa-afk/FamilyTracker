@@ -38,6 +38,12 @@ Android-приложение для добровольной связи и об�
 
 В Supabase Edge Function Secrets также должен быть добавлен `FIREBASE_SERVICE_ACCOUNT_JSON` — полный JSON сервисной учётной записи Firebase с правом отправки сообщений FCM. Секреты нельзя помещать в Git, APK или сообщения чата. Проверка сборки теперь останавливается, если клиентские Firebase-секреты отсутствуют.
 
+## Подпись Release APK
+
+Для подписанного релиза добавь в GitHub Actions secrets:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+Рабочий процесс сам восстановит файл keystore во временной папке, соберёт Release APK, проверит подпись и загрузит артефакт. Сам файл keystore не хранится в репозитории.
+
 ## Настройка Gemini
 
 1. Создайте ключ Gemini в Google AI Studio.
