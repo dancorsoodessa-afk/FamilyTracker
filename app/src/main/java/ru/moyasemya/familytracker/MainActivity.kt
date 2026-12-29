@@ -2307,7 +2307,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(member.optString("display_name", "Участник"), modifier = Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null)
                         }
                     }
                 }
