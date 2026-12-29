@@ -759,6 +759,11 @@ class FamilyBackend(context: Context) {
         check(result.optString("value").equals("true", ignoreCase = true)) {
             "Сервер не принял геопозицию. Проверьте, включена ли передача координат для этого телефона."
         }
+        runCatching { rpc("device_touch_presence", deviceArgs()) }
+    }
+
+    suspend fun touchPresence() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_touch_presence", deviceArgs())
     }
 
     private fun applicationBatteryLevel(): Int {
