@@ -200,14 +200,16 @@ Deno.serve(async (req: Request) => {
       if (alert.longitude !== null && alert.longitude !== undefined) data.longitude = String(alert.longitude);
     }
 
-    if (!familyId || recipientProfileIds.length === 0) return reply({ sent: 0, failed: 0 });
+    if (!familyId || recipientProfileIds.length === 0) {
+      return reply({ sent: 0, failed: 0, no_recipients: true });
+    }
 
     const { data: tokens, error: tokenError } = await admin.from("device_push_tokens")
       .select("token,profile_id")
       .eq("family_id", familyId)
       .in("profile_id", recipientProfileIds);
     if (tokenError) return reply({ error: "Не удалось получить адреса уведомлений" }, 503);
-    if (!tokens?.length) return reply({ sent: 0, failed: 0 });
+    if (!tokens?.length) return reply({ sent: 0, failed: 0, no_tokens: true });
 
     const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (!accountRaw) return reply({ error: "Firebase ещё не подключён на сервере" }, 503);
