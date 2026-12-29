@@ -1,9 +1,9 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts, stitch-ui-familytracker-next, familytracker-final-audit-v2 ]
+    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts, stitch-ui-familytracker-next, familytracker-final-audit-v2, familytracker-full-assistant-map-v2-20261229 ]
   pull_request:
-    branches: [ main, device-profiles, build/customer-accounts , stitch-ui-familytracker-next]
+    branches: [ main, device-profiles, build/customer-accounts , stitch-ui-familytracker-next, familytracker-final-audit-v2 ]
   workflow_dispatch:
 
 
