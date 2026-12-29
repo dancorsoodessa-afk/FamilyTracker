@@ -5,10 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
-/**
- * Encrypted session storage backed by Android Keystore.
- * Existing plaintext preferences are copied once, committed, then cleared.
- */
+/** Session secrets encrypted with a key protected by Android Keystore. */
 object SecureSessionPreferences {
     private const val SECURE_FILE = "family_session_secure"
     private const val LEGACY_FILE = "family_session"
@@ -29,8 +26,8 @@ object SecureSessionPreferences {
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
+            val legacy = appContext.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
             if (!secure.getBoolean(MIGRATION_MARKER, false)) {
-                val legacy = appContext.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
                 val editor = secure.edit()
                 legacy.all.forEach { (key, value) ->
                     if (key == MIGRATION_MARKER) return@forEach
@@ -45,6 +42,8 @@ object SecureSessionPreferences {
                 }
                 editor.putBoolean(MIGRATION_MARKER, true)
                 check(editor.commit()) { "Не удалось защитить сохранённые данные сессии" }
+            }
+            if (legacy.all.isNotEmpty()) {
                 check(legacy.edit().clear().commit()) { "Не удалось удалить незашифрованную копию сессии" }
             }
             secure.also { cached = it }
