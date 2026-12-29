@@ -129,12 +129,14 @@ class FamilyBackend(context: Context) {
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
+        val databaseKey = prefs.getString("local_database_encryption_key", null)
         prefs.edit().clear().apply()
         prefs.edit()
             .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
+            .putString("local_database_encryption_key", databaseKey)
             .apply()
     }
 
