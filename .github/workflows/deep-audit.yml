@@ -233,28 +233,25 @@ jobs:
                   "source_context": context_kind,
               }
 
-          def is_benign(pattern_name, value):
+          safe_annotation_re = re.compile(r"^@[A-Za-z_$][A-Za-z0-9_.$]*(?:\\([^\\r\\n]{0,240}\\))?$")
+
+          def is_benign(pattern_name, value, match, root):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
               if jwt_re.search(value) or known_key_re.search(value):
                   return False
+              if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\\s*[:=]", value):
+                  return False
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
               if pattern_name == "LinkFinder":
-                  parsed = urlsplit(value)
-                  if any(key.lower() in credential_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
-                      return False
-                  if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
-                      return False
-                  query_values = [item for _, item in parse_qsl(parsed.query, keep_blank_values=True)]
-                  path_segments = [item for item in parsed.path.split("/") if item]
-                  if any(len(item) >= 32 and entropy(item) >= 4.0 for item in query_values + path_segments):
-                      return False
-                  if not (parsed.scheme in {"http", "https"} or value.startswith("/")) and len(value) >= 32 and entropy(value) >= 4.0:
-                      return False
-                  # LinkFinder reports URI/path/resource literals, not credentials by themselves.
-                  return True
+                  metadata = safe_candidate_metadata(value, match, root)
+                  # Allow only a verified annotation token in annotation context.
+                  # URI/path/resource literals remain reviewable until examined.
+                  if metadata["source_context"] == "annotation" and safe_annotation_re.fullmatch(value):
+                      return not metadata["has_credential_query_key"] and metadata["high_entropy_query_value_count"] == 0 and metadata["high_entropy_path_segment_count"] == 0
+                  return False
               return False
 
           safe_groups = []
@@ -272,7 +269,7 @@ jobs:
               benign_count = suspicious_count = 0
               for match in matches:
                   value = candidate_value(match)
-                  benign = is_benign(pattern, value)
+                  benign = is_benign(pattern, value, match, Path(sys.argv[4]).resolve())
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
