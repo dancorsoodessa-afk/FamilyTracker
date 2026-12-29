@@ -215,14 +215,15 @@ jobs:
           PY
           APKLEAKS_EXIT=$?
           test -s apkleaks-report.json
-          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
-          import json, math, re, sys
+          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" "$JADX_VALIDATION_DIR" <<'PY'
+          import base64, json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
           exit_code = int(sys.argv[1])
           jadx_exit = int(sys.argv[2])
           source_count = int(sys.argv[3])
+          root = Path(sys.argv[4]).resolve()
           raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
           groups = raw.get("results") if isinstance(raw, dict) else None
           if not isinstance(groups, list):
@@ -260,11 +261,24 @@ jobs:
               "sources/okhttp3/FormBody.java",
           )
 
-          def is_benign(pattern_name, value, file_path=None):
+          def is_benign(pattern_name, value, file_path=None, line_number=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
               if jwt_re.search(value) or known_key_re.search(value):
+                  return False
+              # APK signing manifests contain SHA-256-Digest metadata. APKLeaks
+              # can misclassify a substring of that Base64 digest as a password.
+              # Allow only a confirmed 32-byte SHA-256 digest on that exact header.
+              if pattern_name == "Artifactory_Password" and file_path == "resources/META-INF/MANIFEST.MF" and isinstance(line_number, int):
+                  try:
+                      manifest_lines = (root / file_path).read_text(encoding="utf-8", errors="replace").splitlines()
+                      manifest_line = manifest_lines[line_number - 1]
+                      if manifest_line.startswith("SHA-256-Digest:"):
+                          digest = manifest_line.split(":", 1)[1].strip()
+                          return len(base64.b64decode(digest, validate=True)) == 32 and value in digest
+                  except (OSError, ValueError, IndexError):
+                      return False
                   return False
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
@@ -305,7 +319,8 @@ jobs:
               for match in matches:
                   value = candidate_value(match)
                   file_path = match.get('file_path') if isinstance(match, dict) else None
-                  benign = is_benign(pattern, value, file_path)
+                  line_number = match.get('line_number') if isinstance(match, dict) else None
+                  benign = is_benign(pattern, value, file_path, line_number)
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
