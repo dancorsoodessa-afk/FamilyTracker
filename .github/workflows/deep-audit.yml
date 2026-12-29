@@ -233,7 +233,7 @@ jobs:
                   "source_context": context_kind,
               }
 
-          safe_annotation_re = re.compile(r"^@[A-Za-z_$][A-Za-z0-9_.$]*(?:\\([^\\r\\n]{0,240}\\))?$")
+          safe_annotation_re = re.compile(r"^@[A-Za-z_$][A-Za-z0-9_.$]*(?:\([^\r\n]{0,240}\))?$")
 
           def is_benign(pattern_name, value, match, root):
               if value is None:
