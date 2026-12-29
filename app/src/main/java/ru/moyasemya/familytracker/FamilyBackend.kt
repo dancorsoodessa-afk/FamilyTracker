@@ -264,19 +264,19 @@ class FamilyBackend(context: Context) {
         prefs.edit().putString("last_latitude", location.latitude.toString())
             .putString("last_longitude", location.longitude.toString()).apply()
         if (!hasDeviceProfile()) return
-        val battery = applicationBatteryLevel().coerceIn(0, 100)
+        val battery = applicationBatteryLevel()
         val payload = deviceArgs()
             .put("p_latitude", location.latitude)
             .put("p_longitude", location.longitude)
             .put("p_accuracy", location.accuracy.toDouble())
-            .put("p_battery", battery)
+            .put("p_battery", battery ?: JSONObject.NULL)
             .put("p_recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
         rpc("device_upload_location", payload)
     }
 
-    private fun applicationBatteryLevel(): Int {
+    private fun applicationBatteryLevel(): Int? {
         val manager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 } ?: 0
+        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
     }
 
     @Synchronized
