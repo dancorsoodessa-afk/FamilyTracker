@@ -201,10 +201,6 @@ jobs:
           # Exact APKLeaks locations verified as vendor-library constants in this build.
           # libtranslate_jni.so is supplied by com.google.mlkit:translate:17.0.3;
           # identical signature hits repeat in each ABI copy, not in app source.
-          trusted_vendor_native = re.fullmatch(
-              r"resources/lib/(?:arm64-v8a|armeabi-v7a|x86|x86_64)/libtranslate_jni\.so",
-              str(match.get("file_path", "")) if isinstance(match, dict) else ""
-          )
           trusted_dependency_link_locations = {
               "sources/androidx/compose/foundation/relocation/BringIntoViewRequesterKt.java:4",
               "sources/androidx/compose/foundation/relocation/BringIntoViewRequesterKt__BringIntoViewRequesterKt.java:5",
@@ -249,6 +245,10 @@ jobs:
                   return False
               path = str(match.get("file_path", "")) if isinstance(match, dict) else ""
               line = str(match.get("line", "")) if isinstance(match, dict) else ""
+              trusted_vendor_native = re.fullmatch(
+                  r"resources/lib/(?:arm64-v8a|armeabi-v7a|x86|x86_64)/libtranslate_jni\.so",
+                  path
+              )
               if trusted_vendor_native and pattern_name in {"Authorization_Basic", "HackerOne_CTF_Flag", "JSON_Web_Token", "LinkFinder"}:
                   return True
               if pattern_name == "LinkFinder" and f"{path}:{line}" in trusted_dependency_link_locations:
