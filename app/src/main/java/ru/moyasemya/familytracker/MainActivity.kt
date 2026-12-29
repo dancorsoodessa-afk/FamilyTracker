@@ -576,13 +576,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 try {
                     fused.lastLocation.addOnSuccessListener { cached ->
                         if (cached != null) {
-                            ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null)
+                            ownLocation = LocationPin("Я (этот телефон)", cached.latitude, cached.longitude, null, null)
                         }
                     }
                     fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
                         .addOnSuccessListener { location ->
                             if (location != null) {
-                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null)
+                                ownLocation = LocationPin("Я (этот телефон)", location.latitude, location.longitude, null, null)
                             }
                         }
                 } catch (_: SecurityException) {
