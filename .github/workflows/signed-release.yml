@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "familytracker-final-audit-v2"
+      - "familytracker-gemini-voice-fix-20261229"
   workflow_dispatch:
     inputs:
       version_name:
