@@ -1897,7 +1897,7 @@ private fun FamilyScreen(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(AppLocalization.text(if (directChatBusy) "Открываем чат…" else "Открыть личный чат участника")) }
             if (inviteCode.isNotBlank()) {
-                val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
+                val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
                 Text(AppLocalization.text("Код: $inviteCode"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 Text(AppLocalization.text("Ссылка для приглашения"), fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
