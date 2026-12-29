@@ -1490,7 +1490,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = maxHeight * 0.68f
+        val mapHeight = (maxHeight * 0.46f).coerceAtLeast(190.dp)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -1568,45 +1568,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (!deviceLocationEnabled) {
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(AppLocalization.text("Геолокация отключена"), fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(AppLocalization.text("Включите геолокацию телефона, чтобы участники семьи видели актуальное местоположение."),
-                                color = MaterialTheme.colorScheme.onErrorContainer)
-                            TextButton(onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }) { Text(AppLocalization.text("Открыть настройки геолокации")) }
-                        }
-                    }
-                }
                 (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(AppLocalization.text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                        }
-                    }
-                }
-                familyLocations.filter { isLocationStale(it.recordedAt) }.forEach { stale ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(AppLocalization.text("Устаревшая геопозиция: ${stale.displayName}"), fontWeight = FontWeight.SemiBold)
-                            Text(
-                                stale.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" }
-                                    ?: "Время обновления неизвестно",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(AppLocalization.text("Это последнее известное местоположение, а не текущие координаты."), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1676,12 +1643,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
                 if (familyId == null) Text(AppLocalization.text("Сначала создайте семейную группу на вкладке «Семья»."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && ownLocation == null) Text(AppLocalization.text("Ищем координаты этого телефона…"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (!granted) Text(AppLocalization.text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && !backgroundGranted) Text(AppLocalization.text("Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -2362,18 +2323,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             }
                         )
                     }
-                    if (!isMine && message.readAt != null) {
+                    if (!message.isSending) {
                         IconButton(
                             enabled = !clearing,
                             onClick = {
                                 scope.launch {
                                     runCatching { backend.dismissMessage(message.id) }
                                         .onSuccess { messages = messages.filterNot { it.id == message.id } }
-                                        .onFailure { onError(it.message ?: "Не удалось скрыть сообщение") }
+                                        .onFailure { onError(it.message ?: "Не удалось удалить сообщение") }
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Убрать прочитанное сообщение"))
+                            Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить сообщение"))
                         }
                     }
                 }
