@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Receives family-chat inserts from the device-scoped table.
+ * Receives family-scoped dove-flight inserts from the dedicated device table.
  * Reconnects with bounded exponential backoff while the map is active.
  */
 internal class FamilyMessageRealtime(
@@ -47,7 +47,7 @@ internal class FamilyMessageRealtime(
     }
 
     private fun openSocket() {
-        val token = backend.accessToken()
+        val token = backend.realtimeAccessToken()
         if (token.isNullOrBlank()) {
             scheduleReconnect()
             return
