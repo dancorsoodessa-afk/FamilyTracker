@@ -5,6 +5,9 @@ on:
     branches:
       - "familytracker-final-audit-v2"
       - "familytracker-full-assistant-map-20261229"
+  pull_request:
+    branches:
+      - "familytracker-final-audit-v2"
   workflow_dispatch:
     inputs:
       version_name:
