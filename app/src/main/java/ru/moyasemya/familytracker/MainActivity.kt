@@ -1951,14 +1951,6 @@ private fun FamilyScreen(
                             val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
                             val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == profileId }
-                            val locationStatus = when {
-                                !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
-                                location == null -> "Местоположение пока не получено"
-                                location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
-                                isLocationStale(location.optString("recorded_at")) ->
-                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                            }
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
