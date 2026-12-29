@@ -266,5 +266,10 @@
   "Не удалось проверить состояние уведомлений.": "Benachrichtigungsstatus konnte nicht geprüft werden.",
   "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Das SOS-Signal wird auf dem Server gespeichert. Benachrichtigungen hängen von der Firebase-Einrichtung und der Registrierung der Familiengeräte ab.",
   "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Das SOS-Signal wurde gespeichert, aber die Push-Benachrichtigung wurde nicht gesendet. Prüfe den Firebase-Status und die Geräteregistrierung.",
-  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Das SOS-Signal wurde nur an einige Geräte gesendet; die Zustellung ist nicht bestätigt."
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Das SOS-Signal wurde nur an einige Geräte gesendet; die Zustellung ist nicht bestätigt.",
+  "Путь": "Weg",
+  "Широта: %.5f": "Breitengrad: %.5f",
+  "Долгота: %.5f": "Längengrad: %.5f",
+  "Время последней работы GPS неизвестно": "Zeit der letzten GPS-Aktivität nicht verfügbar",
+  "Последняя работа GPS: QZVAR0QZ": "Letzte GPS-Aktivität: QZVAR0QZ"
 }
