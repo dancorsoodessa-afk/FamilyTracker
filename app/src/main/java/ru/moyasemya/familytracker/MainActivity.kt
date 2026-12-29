@@ -786,22 +786,7 @@ private fun FamilyHome(
                 onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
             1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
-                sharing, { enabled ->
-                    if (enabled && !trackingGranted) {
-                        pendingEnableSharing = true
-                        requestLocation()
-                    } else if (enabled) {
-                        pendingEnableSharing = true
-                    } else {
-                        sharing = false
-                        stopTracking()
-                        scope.launch {
-                            runCatching { backend.setSharing(false) }
-                                .onSuccess { error = null }
-                                .onFailure { error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение." }
-                        }
-                    }
-                }, onFamilyChanged = { familyId = backend.familyId() },
+                onFamilyChanged = { familyId = backend.familyId() },
                 onSelectConversation = { activeConversationId = it; tab = 2 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
 
@@ -1811,7 +1796,7 @@ private fun formatChatTimestamp(value: String): String =
 private fun FamilyScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, onName: (String) -> Unit,
     inviteCode: String, onInviteCode: (String) -> Unit, joinCode: String, onJoinCode: (String) -> Unit,
-    sharing: Boolean, onSharing: (Boolean) -> Unit, onFamilyChanged: () -> Unit,
+    onFamilyChanged: () -> Unit,
     onSelectConversation: (String) -> Unit, onOpenRoute: () -> Unit,
     error: String?, onError: (String) -> Unit
 ) {
