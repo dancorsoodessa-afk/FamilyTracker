@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Bundle
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -479,9 +482,38 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var zoneToDelete by remember { mutableStateOf<SafeZoneEntity?>(null) }
     var showZoneDialog by remember { mutableStateOf(false) }
     var selectingZonePoint by remember { mutableStateOf(false) }
+    var activeDoveFlight by remember { mutableStateOf<DoveFlight?>(null) }
+    var showDoveDialog by remember { mutableStateOf(false) }
+    var sendingDove by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(familyId, lifecycleOwner) {
+        if (familyId == null) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching {
+                    val conversationId = backend.familyConversationId()
+                    val rows = backend.getMessages(conversationId)
+                    val latestFlight = (0 until rows.length()).mapNotNull { index ->
+                        rows.optJSONObject(index)?.optString("body")?.let(::parseDoveFlightMessage)
+                    }.lastOrNull()
+                    if (latestFlight != null &&
+                        System.currentTimeMillis() - latestFlight.sentAt in 0L..5000L &&
+                        activeDoveFlight?.id != latestFlight.id
+                    ) {
+                        activeDoveFlight = latestFlight
+                    }
+                }
+                delay(1200)
+            }
+        }
+    }
+    LaunchedEffect(activeDoveFlight?.id) {
+        val current = activeDoveFlight ?: return@LaunchedEffect
+        delay((current.sentAt + 6500L - System.currentTimeMillis()).coerceAtLeast(0L))
+        if (activeDoveFlight?.id == current.id) activeDoveFlight = null
+    }
     LaunchedEffect(familyId, backgroundGranted) {
         val id = familyId ?: return@LaunchedEffect
         safeZones = localDao.zones(id)
@@ -650,6 +682,61 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
+    if (showDoveDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!sendingDove) showDoveDialog = false },
+            title = { Text("Кому отправить голубя?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    familyLocations.forEach { member ->
+                        OutlinedButton(
+                            enabled = !sendingDove,
+                            onClick = {
+                                val origin = ownLocation
+                                if (origin == null) {
+                                    mapStatus = "Сначала дождитесь определения вашего местоположения."
+                                    showDoveDialog = false
+                                } else {
+                                    sendingDove = true
+                                    scope.launch {
+                                        runCatching {
+                                            val flight = DoveFlight(
+                                                id = System.currentTimeMillis().toString(),
+                                                sender = backend.deviceProfileName().orEmpty().ifBlank { "Участник" },
+                                                recipient = member.displayName,
+                                                fromLatitude = origin.latitude,
+                                                fromLongitude = origin.longitude,
+                                                toLatitude = member.latitude,
+                                                toLongitude = member.longitude,
+                                                sentAt = System.currentTimeMillis()
+                                            )
+                                            backend.sendMessage(
+                                                backend.familyConversationId(),
+                                                encodeDoveFlightMessage(flight)
+                                            )
+                                            activeDoveFlight = flight
+                                            showDoveDialog = false
+                                        }.onFailure {
+                                            mapStatus = "Не удалось отправить голубя: ${it.message ?: "ошибка"}"
+                                        }
+                                        sendingDove = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("🐦  ${member.displayName}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDoveDialog = false }, enabled = !sendingDove) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
     if (confirmSos) {
         AlertDialog(
             onDismissRequest = { confirmSos = false },
@@ -672,6 +759,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 Modifier.fillMaxSize(),
                 familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                 safeZones,
+                flight = activeDoveFlight,
                 onMapTap = { point ->
                     if (selectingZonePoint) {
                         selectedZonePoint = point
@@ -681,6 +769,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             )
         }
+        OutlinedButton(
+            enabled = familyId != null && ownLocation != null && familyLocations.isNotEmpty() && !sendingDove,
+            onClick = { showDoveDialog = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (sendingDove) "Отправка голубя…" else "🐦 Отправить голубя участнику семьи") }
         Button(
             enabled = !offlineMapBusy,
             onClick = {
@@ -927,7 +1020,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(45000)
+                delay(5000)
             }
         }
     }
@@ -950,7 +1043,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        Text(message.body)
+                        Text(formatDoveChatMessage(message.body))
                     }
                 }
             }
@@ -1050,6 +1143,7 @@ private fun MapLibreMap(
     modifier: Modifier = Modifier,
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
+    flight: DoveFlight? = null,
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1078,6 +1172,36 @@ private fun MapLibreMap(
                     .strokeColor(android.graphics.Color.rgb(18, 112, 82))
             )
         }
+    }
+    LaunchedEffect(flight?.id, nativeMap.value) {
+        val active = flight ?: return@LaunchedEffect
+        val map = nativeMap.value ?: return@LaunchedEffect
+        val durationMs = 5000L
+        while (true) {
+            val elapsed = (System.currentTimeMillis() - active.sentAt).coerceAtLeast(0L)
+            val progress = (elapsed.toDouble() / durationMs).coerceIn(0.0, 1.0)
+            val eased = (1.0 - kotlin.math.cos(progress * Math.PI)) / 2.0
+            val target = LatLng(
+                active.fromLatitude + (active.toLatitude - active.fromLatitude) * eased,
+                active.fromLongitude + (active.toLongitude - active.fromLongitude) * eased
+            )
+            map.cameraPosition = CameraPosition.Builder()
+                .target(target)
+                .zoom(15.5)
+                .tilt(if (is3D) 55.0 else 0.0)
+                .build()
+            if (progress >= 1.0) break
+            delay(60)
+        }
+        map.cameraPosition = CameraPosition.Builder()
+            .target(LatLng(active.toLatitude, active.toLongitude))
+            .zoom(16.0)
+            .build()
+        delay(900)
+        map.cameraPosition = CameraPosition.Builder()
+            .target(LatLng(active.toLatitude, active.toLongitude))
+            .zoom(12.0)
+            .build()
     }
     LaunchedEffect(is3D, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
@@ -1120,6 +1244,22 @@ private fun MapLibreMap(
                 }
             }
         } })
+        if (flight != null) {
+            AndroidView(
+                modifier = Modifier.align(Alignment.Center).size(132.dp),
+                factory = { viewContext ->
+                    val drawable = ImageDecoder.decodeDrawable(
+                        ImageDecoder.createSource(viewContext.resources, R.drawable.dove_flight)
+                    )
+                    (drawable as? AnimatedImageDrawable)?.start()
+                    ImageView(viewContext).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageDrawable(drawable)
+                    }
+                },
+                update = { imageView -> (imageView.drawable as? AnimatedImageDrawable)?.start() }
+            )
+        }
         FilledTonalButton(
             onClick = { is3D = !is3D },
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
