@@ -2041,12 +2041,41 @@ private fun MoreScreen(
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(tr("Оформление (тема)"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                SettingsSwitchRow(
-                    "Тёмная тема",
-                    if (darkTheme) "Сейчас включена тёмная тема" else "Сейчас включена светлая тема",
-                    darkTheme,
-                    onCheckedChange = onDarkThemeChange
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onDarkThemeChange(false) },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (!darkTheme) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (!darkTheme) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Icon(Icons.Default.WbSunny, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("Светлая"))
+                    }
+                    Button(
+                        onClick = { onDarkThemeChange(true) },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (darkTheme) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (darkTheme) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Icon(Icons.Default.DarkMode, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("Тёмная"))
+                    }
+                }
             }
         }
 
