@@ -107,26 +107,24 @@ Deno.serve(async (req: Request) => {
       );
       if (membersError || !Array.isArray(members) ||
           !members.some((member: { profile_id?: string }) => member.profile_id === profileId)) {
-        return reply({ error: "Нет доступа к семейным уведомлениям" }, 403);
+        return reply({ error: "Профиль устройства не подтверждён" }, 403);
       }
-      const { count, error: tokenError } = await admin.from("device_push_tokens")
-        .select("token", { count: "exact", head: true })
-        .eq("profile_id", profileId);
+      const [{ data: tokenRow, error: tokenError }] = await Promise.all([
+        admin.from("device_push_tokens").select("id").eq("profile_id", profileId)
+          .eq("auth_user_id", authData.user.id).limit(1).maybeSingle(),
+      ]);
       if (tokenError) return reply({ error: "Не удалось проверить регистрацию устройства" }, 503);
-      let firebaseConfigured = false;
-      try {
-        const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
-        if (accountRaw) {
+      const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+      let serverConfigured = false;
+      if (accountRaw) {
+        try {
           const account = JSON.parse(accountRaw);
-          firebaseConfigured = Boolean(account.project_id && account.client_email && account.private_key);
+          serverConfigured = Boolean(account.project_id && account.client_email && account.private_key);
+        } catch {
+          serverConfigured = false;
         }
-      } catch {
-        firebaseConfigured = false;
       }
-      return reply({
-        serverConfigured: Boolean(url && anonKey && serviceKey && firebaseConfigured),
-        deviceRegistered: (count ?? 0) > 0,
-      });
+      return reply({ serverConfigured, deviceRegistered: Boolean(tokenRow) });
     }
 
     let familyId = "";
@@ -202,14 +200,16 @@ Deno.serve(async (req: Request) => {
       if (alert.longitude !== null && alert.longitude !== undefined) data.longitude = String(alert.longitude);
     }
 
-    if (!familyId || recipientProfileIds.length === 0) return reply({ sent: 0, failed: 0 });
+    if (!familyId || recipientProfileIds.length === 0) {
+      return reply({ sent: 0, failed: 0, no_recipients: true });
+    }
 
     const { data: tokens, error: tokenError } = await admin.from("device_push_tokens")
       .select("token,profile_id")
       .eq("family_id", familyId)
       .in("profile_id", recipientProfileIds);
     if (tokenError) return reply({ error: "Не удалось получить адреса уведомлений" }, 503);
-    if (!tokens?.length) return reply({ sent: 0, failed: 0 });
+    if (!tokens?.length) return reply({ sent: 0, failed: 0, no_tokens: true });
 
     const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (!accountRaw) return reply({ error: "Firebase ещё не подключён на сервере" }, 503);
@@ -228,36 +228,50 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     let failed = 0;
     let removed = 0;
+    let retryAttempts = 0;
 
     for (const row of tokens.slice(0, 500)) {
-      const response = await fetch(fcmUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: {
-            token: row.token,
-            data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
-            android: { priority: type === "sos" ? "HIGH" : "NORMAL", ttl: type === "sos" ? "120s" : "60s" },
-          },
-        }),
-      });
-      if (response.ok) {
+      let response: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          response = await fetch(fcmUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: {
+                token: row.token,
+                data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
+                android: { priority: "HIGH", ttl: type === "sos" ? "120s" : "60s" },
+              },
+            }),
+          });
+          if (response.ok || (response.status !== 429 && response.status < 500)) break;
+        } catch {
+          response = null;
+        }
+        if (attempt < 2) {
+          retryAttempts += 1;
+          await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
+        }
+      }
+
+      if (response?.ok) {
         sent += 1;
       } else {
         failed += 1;
-        const errorBody = await response.json().catch(() => ({}));
+        const errorBody = await response?.json().catch(() => ({})) ?? {};
         const errorCode = String(errorBody?.error?.details?.[0]?.errorCode ?? "");
-        if (response.status === 404 || errorCode === "UNREGISTERED") {
+        if (response?.status === 404 || errorCode === "UNREGISTERED") {
           await admin.from("device_push_tokens").delete().eq("token", row.token);
           removed += 1;
         }
       }
     }
 
-    return reply({ sent, failed, removed, truncated: tokens.length > 500 });
+    return reply({ sent, failed, removed, retryAttempts, truncated: tokens.length > 500 });
   } catch (_error) {
     return reply({ error: "Не удалось отправить семейное уведомление" }, 500);
   }
