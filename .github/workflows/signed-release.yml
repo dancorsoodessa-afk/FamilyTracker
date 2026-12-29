@@ -180,7 +180,9 @@ jobs:
             gh run download "$PREVIOUS_RUN_ID" --name FamilyTracker-release-signed --dir /tmp/previous-signed
             PREVIOUS_APK="$(find /tmp/previous-signed -type f -name '*.apk' -print -quit)"
             test -n "$PREVIOUS_APK"
-            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' /tmp/previous-signed/SHA256SUMS.txt)"
+            PREVIOUS_SUMS="$(find /tmp/previous-signed -type f -name SHA256SUMS.txt -print -quit)"
+            test -n "$PREVIOUS_SUMS"
+            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' "$PREVIOUS_SUMS")"
             ACTUAL_PREVIOUS_SHA="$(sha256sum "$PREVIOUS_APK" | awk '{print $1}')"
             if [[ -z "$EXPECTED_PREVIOUS_SHA" || "$EXPECTED_PREVIOUS_SHA" != "$ACTUAL_PREVIOUS_SHA" ]]; then
               echo "::error::Previous signed APK does not match its SHA256SUMS artifact"
