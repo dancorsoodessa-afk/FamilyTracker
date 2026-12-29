@@ -536,7 +536,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(familyId, lifecycleOwner) {
-        if (familyId == null) return@LaunchedEffect
+        val currentFamilyId = familyId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Recover a recent flight if this participant opened the map after it was sent.
             runCatching { backend.listDoveFlights() }.getOrNull()?.let { flights ->
@@ -555,7 +555,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             }
 
-            val realtime = FamilyMessageRealtime(backend, familyId) { record ->
+            val realtime = FamilyMessageRealtime(backend, currentFamilyId) { record ->
                 val flight = parseDoveFlightRecord(
                     record,
                     record.optString("sender_profile_id"),
