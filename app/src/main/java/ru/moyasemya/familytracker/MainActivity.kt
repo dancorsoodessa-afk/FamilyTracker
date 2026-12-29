@@ -93,6 +93,7 @@ private data class LocationPin(val displayName: String, val latitude: Double, va
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
+private data class GeminiAttachment(val name: String, val mimeType: String, val base64: String)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String, val profileId: String? = null)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
@@ -2824,60 +2825,24 @@ private fun GeminiScreen(
     val speaker = remember(context) { FamilyGreeting(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
 
-    val greetingText = remember { AppLocalization.text(FamilyGreeting.textForCurrentTime()) }
     var messages by remember { mutableStateOf(emptyList<GeminiLine>()) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var poem by remember { mutableStateOf<String?>(null) }
-    var poemSource by remember { mutableStateOf<String?>(null) }
-    var poemLoading by remember { mutableStateOf(true) }
-    var poemError by remember { mutableStateOf<String?>(null) }
-    var news by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    var newsLoading by remember { mutableStateOf(true) }
     var geminiConfigured by remember { mutableStateOf(false) }
+    var checkingGemini by remember { mutableStateOf(true) }
     var keyDialog by remember { mutableStateOf(false) }
     var keyDraft by remember { mutableStateOf("") }
     var keyBusy by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
-    val poemNumber = ((java.time.LocalDate.now().dayOfYear - 1) % 178) + 1
+    var voiceReplies by remember { mutableStateOf(false) }
+    var attachment by remember { mutableStateOf<GeminiAttachment?>(null) }
+    var attachmentError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         runCatching { backend.isGeminiConfigured() }
             .onSuccess { geminiConfigured = it }
             .onFailure { keyError = it.message ?: "Не удалось проверить настройки Gemini." }
-    }
-
-    LaunchedEffect(languageCode) {
-        newsLoading = true
-        runCatching { backend.loadDailyNews(languageCode) }
-            .onSuccess { result ->
-                news = (0 until result.length()).mapNotNull { index ->
-                    val row = result.optJSONObject(index) ?: return@mapNotNull null
-                    val title = row.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    val link = row.optString("link").takeIf { it.startsWith("https://") } ?: return@mapNotNull null
-                    title to link
-                }
-            }
-            .onFailure { news = emptyList() }
-        newsLoading = false
-    }
-
-    LaunchedEffect(poemNumber, languageCode, geminiConfigured) {
-        poemLoading = true
-        poemError = null
-        if (!geminiConfigured) {
-            poemError = "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня."
-            poemLoading = false
-            return@LaunchedEffect
-        }
-        runCatching { backend.loadDailyPoem(poemNumber, languageCode) }
-            .onSuccess { result ->
-                poem = result.optString("translation").takeIf { it.isNotBlank() }
-                poemSource = result.optString("persian_text").takeIf { it.isNotBlank() }
-                if (poem.isNullOrBlank()) poemError = result.optString("error").ifBlank { "Стихотворение пока недоступно." }
-            }
-            .onFailure { poemError = it.message ?: "Не удалось загрузить стихотворение." }
-        poemLoading = false
+        checkingGemini = false
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -2891,6 +2856,30 @@ private fun GeminiScreen(
             if (!spoken.isNullOrBlank()) draft = spoken
         }
     }
+    val attachmentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                attachmentError = null
+                runCatching {
+                    val mime = context.contentResolver.getType(uri)
+                        ?: error("Не удалось определить формат файла.")
+                    val allowed = mime.startsWith("image/") || mime == "application/pdf" ||
+                        mime == "text/plain" || mime == "text/csv" ||
+                        mime.startsWith("audio/") || mime == "video/mp4"
+                    require(allowed) { "Этот формат файла не поддерживается." }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Не удалось прочитать вложение.")
+                    require(bytes.size <= 9 * 1024 * 1024) { "Размер вложения не должен превышать 9 МБ." }
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)
+                        ?.takeIf { it.isNotBlank() } ?: "Вложение"
+                    GeminiAttachment(name, mime, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+                }.onSuccess { attachment = it }
+                    .onFailure { attachmentError = it.message ?: "Не удалось добавить файл." }
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -2900,98 +2889,85 @@ private fun GeminiScreen(
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Gemini", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(AppLocalization.text("Семейный помощник"), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
+                Text("Gemini Agent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    AppLocalization.text(when {
+                        checkingGemini -> "Проверка подключения…"
+                        geminiConfigured -> "Помощник подключён"
+                        else -> "Требуется подключение Gemini"
+                    }),
+                    color = if (geminiConfigured) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            IconButton(enabled = !poem.isNullOrBlank(), onClick = { poem?.let { speaker.speak(it) } }) {
-                Icon(Icons.Default.VolumeUp, contentDescription = AppLocalization.text("Озвучить"))
+            IconButton(onClick = { voiceReplies = !voiceReplies }) {
+                Icon(
+                    if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                    contentDescription = AppLocalization.text(if (voiceReplies) "Отключить озвучивание" else "Включить озвучивание"),
+                    tint = if (voiceReplies) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Text(greetingText, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
         }
 
         if (!geminiConfigured) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(AppLocalization.text("Подключите Gemini, чтобы пользоваться помощником и стихотворением дня."),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        AppLocalization.text(
+                            if (checkingGemini) "Проверяем подключение к Gemini."
+                            else "Для запуска помощника подключите ключ Gemini. Он будет храниться в защищённом хранилище семьи."
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!keyError.isNullOrBlank()) Text(
+                        AppLocalization.text(keyError.orEmpty()),
+                        color = MaterialTheme.colorScheme.error
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { keyDialog = true }) { Text(AppLocalization.text("Настроить Gemini")) }
+                        Button(enabled = !checkingGemini, onClick = { keyDialog = true }) {
+                            Text(AppLocalization.text("Настроить Gemini"))
+                        }
                         TextButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                                .onFailure { onError(AppLocalization.text("Не удалось открыть страницу получения ключа.")) }
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                            }.onFailure { onError(AppLocalization.text("Не удалось открыть страницу получения ключа.")) }
                         }) { Text(AppLocalization.text("Получить ключ")) }
                     }
                 }
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(AppLocalization.text("Новости"), style = MaterialTheme.typography.titleMedium)
-                when {
-                    newsLoading -> Text(AppLocalization.text("Загрузка новостей…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    news.isEmpty() -> Text(AppLocalization.text("Новости временно недоступны."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> news.take(3).forEach { (headline, link) ->
-                        Text(headline, modifier = Modifier.fillMaxWidth().clickable {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                .onFailure { onError(AppLocalization.text("Не удалось открыть новость.")) }
-                        }.padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary, maxLines = 2)
-                    }
-                }
-            }
-        }
-
-
-
-        Card(modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Стихотворение дня"), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f))
-                    if (poemLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-                when {
-                    poemLoading -> Text(AppLocalization.text("Загрузка стихотворения…"))
-                    !poem.isNullOrBlank() -> {
-                        Text(poem.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        if (!poemSource.isNullOrBlank()) Text(poemSource.orEmpty(), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { poem?.let { speaker.speak(it) } }) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(AppLocalization.text("Прослушать"))
-                        }
-                    }
-                    else -> Text(AppLocalization.text(poemError ?: "Стихотворение пока недоступно."),
-                        color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-
-        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 4.dp)
+        ) {
             items(messages) { message ->
-                Row(modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End) {
-                    Surface(shape = RoundedCornerShape(16.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (message.fromAssistant) Arrangement.Start else Arrangement.End
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
                         color = if (message.fromAssistant) MaterialTheme.colorScheme.surfaceVariant
                             else MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.widthIn(max = 320.dp)) {
+                        modifier = Modifier.widthIn(max = 320.dp)
+                    ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(AppLocalization.text(if (message.fromAssistant) "Gemini" else "Вы"),
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                AppLocalization.text(if (message.fromAssistant) "Gemini Agent" else "Вы"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Text(message.text)
-                            if (message.fromAssistant) TextButton(onClick = { speaker.speak(message.text) }) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text(AppLocalization.text("Озвучить"))
+                            if (message.fromAssistant) {
+                                TextButton(onClick = { speaker.speak(message.text) }) {
+                                    Icon(Icons.Default.VolumeUp, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(AppLocalization.text("Озвучить"))
+                                }
                             }
                         }
                     }
@@ -3005,8 +2981,31 @@ private fun GeminiScreen(
             Text(AppLocalization.text("Gemini готовит ответ…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconButton(enabled = !busy, onClick = {
+        attachment?.let { file ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AttachFile, contentDescription = null)
+                    Text(file.name, modifier = Modifier.weight(1f), maxLines = 1)
+                    IconButton(onClick = { attachment = null }) {
+                        Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Удалить вложение"))
+                    }
+                }
+            }
+        }
+        if (!attachmentError.isNullOrBlank()) {
+            Text(AppLocalization.text(attachmentError.orEmpty()), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
+
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(enabled = geminiConfigured && !busy, onClick = {
+                attachmentLauncher.launch("*/*")
+            }) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Добавить вложение")) }
+            IconButton(enabled = geminiConfigured && !busy, onClick = {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
@@ -3015,29 +3014,50 @@ private fun GeminiScreen(
                 runCatching { speechLauncher.launch(intent) }
                     .onFailure { onError(AppLocalization.text("Голосовой ввод недоступен на этом телефоне.")) }
             }) { Icon(Icons.Default.Mic, contentDescription = AppLocalization.text("Голосовой ввод")) }
-            OutlinedTextField(value = draft, onValueChange = { draft = it.take(4000) },
-                modifier = Modifier.weight(1f), enabled = !busy,
-                placeholder = { Text(AppLocalization.text("Задайте вопрос…")) }, maxLines = 4)
-            IconButton(enabled = geminiConfigured && !busy && draft.isNotBlank(), onClick = {
-                val prompt = draft.trim()
-                val history = (listOf("model" to greetingText) + messages.takeLast(12).map { (if (it.fromAssistant) "model" else "user") to it.text }).takeLast(12)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(4000) },
+                modifier = Modifier.weight(1f),
+                enabled = geminiConfigured && !busy,
+                placeholder = { Text(AppLocalization.text("Задайте вопрос…")) },
+                maxLines = 4
+            )
+            IconButton(enabled = geminiConfigured && !busy && (draft.isNotBlank() || attachment != null), onClick = {
+                val prompt = draft.trim().ifBlank { "Проанализируй прикреплённый файл." }
+                val history = messages.takeLast(12).map {
+                    (if (it.fromAssistant) "model" else "user") to it.text
+                }
+                val file = attachment
                 draft = ""
-                messages = messages + GeminiLine(prompt, false)
+                attachment = null
+                messages = messages + GeminiLine(
+                    if (file == null) prompt else "$prompt\n[Вложение: ${file.name}]",
+                    false
+                )
                 busy = true
                 scope.launch {
-                    runCatching { backend.askGemini(prompt, languageCode, history) }
-                        .onSuccess { messages = messages + GeminiLine(it, true) }
-                        .onFailure { failure ->
-                            val message = failure.message ?: "Gemini временно недоступен."
-                            messages = messages + GeminiLine(AppLocalization.text(message), true)
-                            onError(message)
-                        }
+                    runCatching {
+                        backend.askGemini(
+                            prompt, languageCode, history,
+                            file?.let { JSONObject().put("name", it.name).put("mime_type", it.mimeType).put("data", it.base64) }
+                        )
+                    }.onSuccess {
+                        messages = messages + GeminiLine(it, true)
+                        if (voiceReplies) speaker.speak(it)
+                    }.onFailure { failure ->
+                        val message = failure.message ?: "Gemini временно недоступен."
+                        messages = messages + GeminiLine(AppLocalization.text(message), true)
+                        onError(message)
+                    }
                     busy = false
                 }
             }) { Icon(Icons.Default.Send, contentDescription = AppLocalization.text("Отправить")) }
         }
-        Text(AppLocalization.text("Не отправляйте помощнику пароли и коды входа. Геопозиция и переписка не передаются автоматически."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            AppLocalization.text("Не отправляйте помощнику пароли и коды входа. Геопозиция и переписка не передаются автоматически."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 
     if (keyDialog) {
@@ -3047,15 +3067,22 @@ private fun GeminiScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(AppLocalization.text("Ключ сохранится в защищённом хранилище семьи и не останется на телефоне."))
-                    OutlinedTextField(value = keyDraft, onValueChange = { keyDraft = it.take(512) },
-                        label = { Text(AppLocalization.text("Ключ Gemini")) }, singleLine = true, enabled = !keyBusy,
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it.take(512) },
+                        label = { Text(AppLocalization.text("Ключ Gemini")) },
+                        singleLine = true,
+                        enabled = !keyBusy,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth())
-                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()), color = MaterialTheme.colorScheme.error)
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()),
+                        color = MaterialTheme.colorScheme.error)
                     TextButton(enabled = !keyBusy, onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                            .onFailure { keyError = it.message ?: "Не удалось открыть страницу получения ключа." }
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                        }.onFailure { keyError = it.message ?: "Не удалось открыть страницу получения ключа." }
                     }) { Text(AppLocalization.text("Получить ключ")) }
                 }
             },
@@ -3065,17 +3092,25 @@ private fun GeminiScreen(
                         keyBusy = true
                         keyError = null
                         runCatching { backend.configureGeminiKey(keyDraft) }
-                            .onSuccess { geminiConfigured = true; keyDialog = false; keyDraft = "" }
+                            .onSuccess {
+                                geminiConfigured = true
+                                keyDialog = false
+                                keyDraft = ""
+                                keyError = null
+                            }
                             .onFailure { keyError = it.message ?: "Не удалось сохранить ключ Gemini." }
                         keyBusy = false
                     }
                 }) { Text(AppLocalization.text(if (keyBusy) "Сохраняем…" else "Сохранить ключ")) }
             },
-            dismissButton = { TextButton(enabled = !keyBusy, onClick = { keyDialog = false; keyError = null }) {
-                Text(AppLocalization.text("Отмена"))
-            } }
+            dismissButton = {
+                TextButton(enabled = !keyBusy, onClick = { keyDialog = false; keyError = null }) {
+                    Text(AppLocalization.text("Отмена"))
+                }
+            }
         )
     }
+}
 }
 
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
