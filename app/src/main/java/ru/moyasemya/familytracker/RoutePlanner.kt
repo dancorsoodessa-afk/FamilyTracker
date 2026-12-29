@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsTransit
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +92,16 @@ private data class FamilyRouteResult(
 )
 
 private object FamilyRouteService {
+    private var lastNominatimRequestAt = 0L
+
+    @Synchronized
+    private fun waitForNominatimSlot() {
+        val now = System.currentTimeMillis()
+        val waitMs = 1100L - (now - lastNominatimRequestAt)
+        if (waitMs > 0) Thread.sleep(waitMs)
+        lastNominatimRequestAt = System.currentTimeMillis()
+    }
+
     private fun getJson(url: String): JSONObject {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
@@ -120,12 +132,21 @@ private object FamilyRouteService {
         }
     }
 
-    suspend fun calculate(from: String, to: String, mode: FamilyRouteMode): FamilyRouteResult =
+    suspend fun suggestions(query: String, city: String): List<String> = withContext(Dispatchers.IO) {
+        if (query.trim().length < 3 || city.trim().length < 2) return@withContext emptyList()
+        val scopedQuery = URLEncoder.encode("${query.trim()}, ${city.trim()}", "UTF-8")
+        waitForNominatimSlot()
+        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$scopedQuery&format=jsonv2&addressdetails=1&limit=5")
+        (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.optString("display_name")?.takeIf { it.isNotBlank() }
+        }.distinct()
+    }
+
+    suspend fun calculate(from: String, to: String, mode: FamilyRouteMode, city: String): FamilyRouteResult =
         withContext(Dispatchers.IO) {
-            val origin = geocode(from)
-            // Nominatim's public service policy allows at most one request per second.
-            Thread.sleep(1100)
-            val destination = geocode(to)
+            require(city.trim().length >= 2) { "Укажите город, чтобы не искать одноимённую улицу в другой стране." }
+            val origin = geocode(from, city)
+            val destination = geocode(to, city)
             val coordinates = "${origin.first},${origin.second};${destination.first},${destination.second}"
             val url = "https://routing.openstreetmap.de/routed-${mode.profile}/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true"
             val root = getJson(url)
@@ -167,7 +188,7 @@ private object FamilyRouteService {
             FamilyRouteResult(points, route.optDouble("distance"), route.optDouble("duration"), steps)
         }
 
-    private fun geocode(query: String): Pair<Double, Double> {
+    private fun geocode(query: String, city: String): Pair<Double, Double> {
         val coordinateParts = query.trim().split(Regex("[,;\\s]+"))
         if (coordinateParts.size == 2) {
             val latitude = coordinateParts[0].toDoubleOrNull()
@@ -177,9 +198,15 @@ private object FamilyRouteService {
             ) return longitude to latitude
         }
         require(query.trim().length >= 3) { "Введите полный адрес или название места" }
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
-        val first = rows.optJSONObject(0) ?: error("Не удалось найти место: $query")
+        val scopedQuery = "${query.trim()}, ${city.trim()}"
+        val encoded = URLEncoder.encode(scopedQuery, "UTF-8")
+        waitForNominatimSlot()
+        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&addressdetails=1&limit=5")
+        val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        val cityName = city.substringBefore(",").trim()
+        val first = candidates.firstOrNull { candidate ->
+            candidate.optString("display_name").contains(cityName, ignoreCase = true)
+        } ?: error("Не удалось подтвердить адрес «$query» в выбранном городе «$city». Выберите улицу из подсказок или проверьте город.")
         val lat = first.optString("lat").toDoubleOrNull()
             ?: error("Не удалось определить широту: $query")
         val lon = first.optString("lon").toDoubleOrNull()
@@ -192,6 +219,11 @@ private object FamilyRouteService {
 fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: FamilyBackend, familyId: String?, onBack: () -> Unit) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Одесса, Украина") }
+    var downloadedAreas by remember { mutableStateOf(emptyList<DownloadedMapArea>()) }
+    var areaMenuExpanded by remember { mutableStateOf(false) }
+    var originSuggestions by remember { mutableStateOf(emptyList<String>()) }
+    var destinationSuggestions by remember { mutableStateOf(emptyList<String>()) }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
     var result by remember { mutableStateOf<FamilyRouteResult?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -204,6 +236,34 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var navigationStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        downloadedAreas = runCatching { OfflineMapManager.listAreas(context) }.getOrDefault(emptyList())
+        val selectedArea = downloadedAreas.firstOrNull { it.name.contains("Одес", ignoreCase = true) }
+            ?: downloadedAreas.firstOrNull()
+        if (selectedArea != null) {
+            city = if (selectedArea.name.contains("Одес", ignoreCase = true)) {
+                "Одесса, Украина"
+            } else {
+                "${selectedArea.name}, Украина"
+            }
+        }
+    }
+
+    LaunchedEffect(origin, city) {
+        originSuggestions = emptyList()
+        if (origin.trim().length >= 3) {
+            delay(400)
+            originSuggestions = runCatching { FamilyRouteService.suggestions(origin, city) }.getOrDefault(emptyList())
+        }
+    }
+    LaunchedEffect(destination, city) {
+        destinationSuggestions = emptyList()
+        if (destination.trim().length >= 3) {
+            delay(400)
+            destinationSuggestions = runCatching { FamilyRouteService.suggestions(destination, city) }.getOrDefault(emptyList())
+        }
+    }
 
     LaunchedEffect(navigationActive, result) {
         val route = result ?: return@LaunchedEffect
@@ -289,12 +349,54 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             ) { Text("Скрыть мой маршрут от семьи") }
         }
         OutlinedTextField(
-            value = origin,
-            onValueChange = { origin = it },
-            label = { Text("Откуда") },
+            value = city,
+            onValueChange = { city = it.take(100) },
+            label = { Text("Город / область загруженной карты") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        if (downloadedAreas.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { areaMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Выбрать загруженную карту")
+                }
+                DropdownMenu(expanded = areaMenuExpanded, onDismissRequest = { areaMenuExpanded = false }) {
+                    downloadedAreas.forEach { area ->
+                        DropdownMenuItem(
+                            text = { Text(area.name) },
+                            onClick = {
+                                city = if (area.name.contains("Одес", ignoreCase = true)) {
+                                    "Одесса, Украина"
+                                } else {
+                                    "${area.name}, Украина"
+                                }
+                                areaMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = origin,
+                onValueChange = { origin = it },
+                label = { Text("Откуда — улица и номер дома") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            DropdownMenu(
+                expanded = originSuggestions.isNotEmpty(),
+                onDismissRequest = { originSuggestions = emptyList() }
+            ) {
+                originSuggestions.forEach { suggestion ->
+                    DropdownMenuItem(
+                        text = { Text(suggestion, maxLines = 2) },
+                        onClick = { origin = suggestion; originSuggestions = emptyList() }
+                    )
+                }
+            }
+        }
         OutlinedButton(
             enabled = locationGranted && !locationLoading && !loading,
             modifier = Modifier.fillMaxWidth(),
@@ -324,13 +426,26 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 }
             }
         ) { Text(if (locationLoading) "Определяем местоположение…" else "Начать от моего местоположения") }
-        OutlinedTextField(
-            value = destination,
-            onValueChange = { destination = it },
-            label = { Text("Куда") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = destination,
+                onValueChange = { destination = it },
+                label = { Text("Куда — улица и номер дома") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            DropdownMenu(
+                expanded = destinationSuggestions.isNotEmpty(),
+                onDismissRequest = { destinationSuggestions = emptyList() }
+            ) {
+                destinationSuggestions.forEach { suggestion ->
+                    DropdownMenuItem(
+                        text = { Text(suggestion, maxLines = 2) },
+                        onClick = { destination = suggestion; destinationSuggestions = emptyList() }
+                    )
+                }
+            }
+        }
         Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -386,7 +501,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 } else {
                     loading = true
                     scope.launch {
-                    runCatching { FamilyRouteService.calculate(origin, destination, mode) }
+                    runCatching { FamilyRouteService.calculate(origin, destination, mode, city) }
                         .onSuccess { route ->
                             result = route
                             if (familyId != null && backend.isSharingEnabled()) {
@@ -473,18 +588,11 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     }
                 }
             }
-            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp), currentPosition)
-            Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                route.steps.forEach { step ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(step.instruction)
-                            Text(formatRouteDistance(step.distanceMeters), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
+            Text(
+                "Линия маршрута отображается на главной семейной карте и синхронизируется для участников семьи.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Text(
             "Маршрут строится по данным OpenStreetMap. Для построения нужен интернет; во время движения показываются только визуальные подсказки. Точность дорог зависит от данных карты.",

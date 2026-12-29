@@ -608,6 +608,19 @@ class FamilyBackend(context: Context) {
             }
         }
 
+    suspend fun generateGeminiGreeting(languageCode: String): Pair<String, String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val response = request("POST", "/functions/v1/family-gemini",
+                JSONObject().put("action", "greeting").put("language", languageCode),
+                readTimeoutMs = 90000)
+            val greeting = response.optString("answer").trim()
+            val audio = response.optString("audio_base64")
+            require(greeting.isNotBlank() && audio.isNotBlank()) {
+                response.optString("error").ifBlank { "Gemini не вернул голосовое приветствие." }
+            }
+            greeting to audio
+        }
+
     suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList(), attachment: JSONObject? = null): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
@@ -771,6 +784,11 @@ class FamilyBackend(context: Context) {
         check(result.optString("value").equals("true", ignoreCase = true)) {
             "Сервер не принял геопозицию. Проверьте, включена ли передача координат для этого телефона."
         }
+        runCatching { rpc("device_touch_presence", deviceArgs()) }
+    }
+
+    suspend fun touchPresence() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_touch_presence", deviceArgs())
     }
 
     private fun applicationBatteryLevel(): Int {
@@ -800,13 +818,14 @@ class FamilyBackend(context: Context) {
         path: String,
         body: JSONObject? = null,
         authenticated: Boolean = true,
-        prefer: String? = null
+        prefer: String? = null,
+        readTimeoutMs: Int = 20000
     ): JSONObject {
         if (authenticated && !path.contains("grant_type=refresh_token")) refreshSessionIfNeeded()
         val connection = (URL(SupabaseConfig.URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 15000
-            readTimeout = 20000
+            readTimeout = readTimeoutMs
             setRequestProperty("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             if (authenticated) {
                 setRequestProperty("Authorization", "Bearer " + (accessToken() ?: SupabaseConfig.PUBLISHABLE_KEY))

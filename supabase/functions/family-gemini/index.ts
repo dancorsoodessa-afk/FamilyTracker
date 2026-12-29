@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
       return json({ configured: true });
     }
 
-    if (action !== "ask" && action !== "status") {
+    if (action !== "ask" && action !== "status" && action !== "greeting") {
       return json({ error: "Неизвестное действие Gemini." }, 400);
     }
 
@@ -106,14 +106,17 @@ Deno.serve(async (req: Request) => {
     }
     let geminiKey = typeof storedKey === "string" ? storedKey : "";
     const legacyKeyForStatus = Deno.env.get("GEMINI_API_KEY");
+    const legacyKeyIsValid = Boolean(
+      legacyKeyForStatus && legacyKeyForStatus.trim().length >= 20 && legacyKeyForStatus.trim().length <= 512
+    );
     if (action === "status") {
       const { count: familyCount, error: familyCountError } = await admin
         .from("families")
         .select("id", { count: "exact", head: true });
       if (familyCountError) return json({ error: "Не удалось проверить настройки Gemini." }, 503);
-      return json({ configured: Boolean(geminiKey || (familyCount === 1 && legacyKeyForStatus)) });
+      return json({ configured: Boolean(geminiKey || (familyCount === 1 && legacyKeyIsValid)) });
     }
-    if (!prompt || prompt.length > 4000) {
+    if (action !== "greeting" && (!prompt || prompt.length > 4000)) {
       return json({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400);
     }
     const attachment = body?.attachment && typeof body.attachment === "object" ? body.attachment : null;
@@ -140,7 +143,7 @@ Deno.serve(async (req: Request) => {
       }
       // One-time compatibility migration for the existing single development family.
       // Once a second family exists, the project-level key is never shared with it.
-      if (familyCount === 1 && legacyKey) {
+      if (familyCount === 1 && legacyKey && legacyKey.trim().length >= 20 && legacyKey.trim().length <= 512) {
         const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
           p_family_id: familyId,
           p_api_key: legacyKey,
@@ -151,7 +154,9 @@ Deno.serve(async (req: Request) => {
         }
         geminiKey = legacyKey;
       } else {
-        return json({ error: "Для этой семьи не настроен отдельный ключ Gemini." }, 409);
+        return json({
+          error: "Старый общий ключ Gemini недействителен. Добавьте действующий ключ в профиле семьи."
+        }, 409);
       }
     }
 
@@ -166,6 +171,74 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Не удалось проверить лимит запросов." }, 503);
     }
     if (allowed !== true) return json({ error: "Достигнут лимит запросов. Попробуйте позже." }, 429);
+
+    if (action === "greeting") {
+      const greetingResponse = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: "Ты — голосовой помощник приложения «Моя семья». Составь одно короткое, естественное и доброе приветствие на указанном языке. Не называй выдуманное имя пользователя, не перечисляй функции приложения, не задавай вопросов. Длина — одно или два коротких предложения." }]
+            },
+            contents: [{
+              role: "user",
+              parts: [{ text: "Подготовь приветствие для запуска приложения. Язык: " + responseLanguage + ". Учитывай время суток, если можешь." }]
+            }],
+            generationConfig: { temperature: 0.8, maxOutputTokens: 90 }
+          }),
+          signal: AbortSignal.timeout(30000),
+        }
+      );
+      const greetingPayload = await greetingResponse.json().catch(() => ({}));
+      if (!greetingResponse.ok) {
+        console.error("Gemini greeting text error", greetingResponse.status);
+        return json({ error: "Gemini не смог подготовить приветствие." }, greetingResponse.status === 429 ? 429 : 502);
+      }
+      const greeting = greetingPayload?.candidates?.[0]?.content?.parts
+        ?.map((part: { text?: string }) => part.text ?? "")
+        .join("")
+        .trim()
+        .slice(0, 360);
+      if (!greeting) return json({ error: "Gemini не вернул текст приветствия." }, 502);
+
+      const speechResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text: greeting,
+              annotations: [{
+                type: "speech_metadata",
+                style: "warm, friendly, welcoming, natural Russian pronunciation, moderate pace"
+              }]
+            }]
+          }],
+          response_format: { type: "audio" },
+          generation_config: { speech_config: [{ voice: "Kore" }] }
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const speechPayload = await speechResponse.json().catch(() => ({}));
+      if (!speechResponse.ok) {
+        console.error("Gemini TTS error", speechResponse.status);
+        return json({ error: "Gemini подготовил текст, но не смог создать голос." }, speechResponse.status === 429 ? 429 : 502);
+      }
+      const audioBase64 = speechPayload?.steps
+        ?.flatMap((step: any) => Array.isArray(step?.content) ? step.content : [])
+        .filter((part: any) => part?.type === "audio" && typeof part?.data === "string")
+        .at(-1)?.data;
+      if (typeof audioBase64 !== "string" || audioBase64.length < 100) {
+        return json({ error: "Gemini не вернул аудиозапись приветствия." }, 502);
+      }
+      return json({ answer: greeting, audio_base64: audioBase64, mime_type: "audio/wav" });
+    }
+
     const historyContents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> =
       (Array.isArray(body?.history) ? body.history : []).slice(-12).flatMap((turn: any) => {
         const role = turn?.role === "model" ? "model" : turn?.role === "user" ? "user" : null;

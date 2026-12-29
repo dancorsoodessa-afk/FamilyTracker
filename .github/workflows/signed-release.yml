@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - "familytracker-final-audit-v2"
+      - "familytracker-gemini-voice-fix-20261229"
+      - "familytracker-map-chat-profile-refine-20261229"
   workflow_dispatch:
     inputs:
       version_name:
@@ -72,8 +74,8 @@ jobs:
 
       - name: Validate release version
         env:
-          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.0' }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.3' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '12' }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -81,7 +83,7 @@ jobs:
 
       - name: Build signed baseline APK for in-place update verification
         env:
-          APP_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '12' }}
         run: |
           set -euo pipefail
           BASELINE_VERSION_CODE=$((APP_VERSION_CODE - 1))
@@ -97,14 +99,14 @@ jobs:
 
       - name: Build signed release APK and Google Play bundle
         env:
-          APP_VERSION_NAME: ${{ inputs.version_name || '0.9.0' }}
-          APP_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          APP_VERSION_NAME: ${{ inputs.version_name || '0.9.3' }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '12' }}
         run: gradle assembleRelease bundleRelease --stacktrace
 
       - name: Verify APK and App Bundle signatures and preserve key identity
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '12' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -173,13 +175,15 @@ jobs:
             echo "::error::APK and AAB were signed with different certificates."
             exit 1
           fi
-          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch build/customer-accounts --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
+          PREVIOUS_RUN_ID="$(gh run list --workflow signed-release.yml --branch familytracker-final-audit-v2 --status success --json databaseId --limit 1 --jq '.[0].databaseId // empty')"
           if [[ -n "$PREVIOUS_RUN_ID" ]]; then
             mkdir -p /tmp/previous-signed
             gh run download "$PREVIOUS_RUN_ID" --name FamilyTracker-release-signed --dir /tmp/previous-signed
             PREVIOUS_APK="$(find /tmp/previous-signed -type f -name '*.apk' -print -quit)"
             test -n "$PREVIOUS_APK"
-            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' /tmp/previous-signed/SHA256SUMS.txt)"
+            PREVIOUS_SUMS="$(find /tmp/previous-signed -type f -name SHA256SUMS.txt -print -quit)"
+            test -n "$PREVIOUS_SUMS"
+            EXPECTED_PREVIOUS_SHA="$(awk 'NR==1 {print $1}' "$PREVIOUS_SUMS")"
             ACTUAL_PREVIOUS_SHA="$(sha256sum "$PREVIOUS_APK" | awk '{print $1}')"
             if [[ -z "$EXPECTED_PREVIOUS_SHA" || "$EXPECTED_PREVIOUS_SHA" != "$ACTUAL_PREVIOUS_SHA" ]]; then
               echo "::error::Previous signed APK does not match its SHA256SUMS artifact"
@@ -252,8 +256,8 @@ jobs:
 
       - name: Prepare public update package
         env:
-          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.0' }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.3' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '12' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -271,7 +275,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '12' }}
         with:
           api-level: 29
           target: google_apis
@@ -280,14 +284,10 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             # The emulator can report offline briefly after its boot animation ends.
             # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
+            for attempt in $(seq 1 90); do if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi; adb start-server; sleep 2; done
             adb -s emulator-5554 get-state | grep -qx device
             timeout 30s adb -s emulator-5554 wait-for-device
             timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
@@ -302,7 +302,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '9' }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '12' }}
         with:
           api-level: 35
           target: google_apis
@@ -311,14 +311,10 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             # The emulator can report offline briefly after its boot animation ends.
             # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
+            for attempt in $(seq 1 90); do if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi; adb start-server; sleep 2; done
             adb -s emulator-5554 get-state | grep -qx device
             timeout 30s adb -s emulator-5554 wait-for-device
             timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
@@ -332,7 +328,7 @@ jobs:
         if: inputs.publish_release || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]'))
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.0' }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.3' }}
         run: |
           set -euo pipefail
           RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
