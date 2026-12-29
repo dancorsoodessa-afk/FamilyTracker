@@ -131,7 +131,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "set") {
       const apiKey = typeof body?.api_key === "string" ? body.api_key.trim() : "";
-      if (apiKey.length < 20 || apiKey.length > 512 || apiKey.includes(" ") || apiKey.includes("\n") || apiKey.includes("\t")) {
+      if (apiKey.length < 20 || apiKey.length > 512 || [...apiKey].some((character) => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127)) {
         return json({ error: "Ключ Gemini имеет неверный формат." }, 400);
       }
       const valid = await verifyGeminiKey(apiKey);
