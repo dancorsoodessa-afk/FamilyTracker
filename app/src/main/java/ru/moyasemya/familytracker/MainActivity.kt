@@ -698,7 +698,11 @@ private fun FamilyHome(
                 requestBackgroundLocation = requestBackgroundLocation,
                 onSos = {
                 speakFamilySosAlert(context)
-                scope.launch { runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }.onFailure { error = it.message } }
+                scope.launch {
+                    runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                        .onSuccess { result -> result.optString("push_warning").takeIf { it.isNotBlank() }?.let { error = it } }
+                        .onFailure { error = it.message }
+                }
             }, error = error)
             1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
@@ -733,6 +737,12 @@ private fun FamilyHome(
                     speakFamilySosAlert(context)
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                            .onSuccess { result ->
+                                result.optString("push_warning").takeIf { it.isNotBlank() }?.let {
+                                    error = it
+                                    tab = 0
+                                }
+                            }
                             .onFailure { error = it.message }
                     }
                 }
@@ -1411,8 +1421,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             runCatching {
                                 val conversation = backend.createDirectConversation(profileId)
                                 backend.sendMessage(conversation, outgoing)
-                            }.onSuccess {
+                            }.onSuccess { result ->
                                 messageDraft = ""
+                                result.optString("push_warning").takeIf { it.isNotBlank() }?.let { mapStatus = it }
                                 flightFrom = LatLng(origin.latitude, origin.longitude)
                                 flightTo = LatLng(target.latitude, target.longitude)
                                 doveProgress.snapTo(0f)
@@ -1918,6 +1929,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         .onSuccess { result ->
                             flyingDoveMessageId = result.optString("value").takeIf { it.isNotBlank() }
                             refreshMessages++
+                            result.optString("push_warning").takeIf { it.isNotBlank() }?.let(onError)
                         }
                         .onFailure { onError(it.message ?: "Не отправлено") }
                 }
