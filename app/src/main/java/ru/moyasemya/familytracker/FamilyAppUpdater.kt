@@ -13,6 +13,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Downloads only the latest published, signed release and asks Android to install it.
@@ -25,7 +27,10 @@ object FamilyAppUpdater {
     private const val APK_NAME = "FamilyTracker.apk"
     private const val VERSION_NAME = "version.json"
 
-    suspend fun checkAndInstall(context: Context): String {
+    suspend fun checkAndInstall(context: Context): String =
+        withContext(Dispatchers.IO) { checkAndInstallBlocking(context) }
+
+    private fun checkAndInstallBlocking(context: Context): String {
         val packageManager = context.packageManager
         val installed = packageManager.getPackageInfoCompat(context.packageName)
         val installedVersion = installed.longVersionCodeCompat()
