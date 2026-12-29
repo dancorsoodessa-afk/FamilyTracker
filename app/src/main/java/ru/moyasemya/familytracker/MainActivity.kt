@@ -972,6 +972,7 @@ private fun FamilyScreen(
     var busy by remember { mutableStateOf(false) }
     var familyMembers by remember { mutableStateOf(JSONArray()) }
     var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
+    var myAvatarKey by remember { mutableStateOf("person") }
     var manualInviteCode by remember { mutableStateOf("") }
     var nameBusy by remember { mutableStateOf(false) }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -1070,13 +1071,31 @@ private fun FamilyScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (nameBusy) "Сохраняем…" else "Сохранить имя") }
+            Text("Мой аватар", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("person" to "👤", "woman" to "👩", "man" to "👨", "child" to "🧒",
+                    "family" to "👨‍👩‍👧‍👦", "star" to "⭐", "heart" to "❤️", "sun" to "☀️").forEach { (key, emoji) ->
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                runCatching { backend.updateDeviceProfileAvatar(key); myAvatarKey = key }
+                                    .onFailure { onError(it.message ?: "Не удалось изменить аватар") }
+                                runCatching { familyMembers = backend.loadFamilyMembers() }
+                            }
+                        }
+                    ) { Text(if (myAvatarKey == key) "✓$emoji" else emoji) }
+                }
+            }
             Text("Участники семьи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Код профиля нужен для открытия личного чата.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             for (index in 0 until familyMembers.length()) {
                 val member = familyMembers.optJSONObject(index) ?: continue
                 Column(Modifier.padding(vertical = 5.dp)) {
-                    Text(
-                        member.optString("display_name", "Участник") + " · " + member.optString("role") +
+                    val avatar = when (member.optString("avatar_key", "person")) {
+                        "woman" -> "👩"; "man" -> "👨"; "child" -> "🧒"; "family" -> "👨‍👩‍👧‍👦"
+                        "star" -> "⭐"; "heart" -> "❤️"; "sun" -> "☀️"; else -> "👤"
+                    }
+                    Text("$avatar  " + member.optString("display_name", "Участник") + " · " + member.optString("role") +
                             if (member.optBoolean("sharing_enabled")) " · геопозиция включена" else " · геопозиция выключена",
                         style = MaterialTheme.typography.bodySmall
                     )
