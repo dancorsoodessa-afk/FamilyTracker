@@ -40,7 +40,11 @@ class FamilyBackend(context: Context) {
     // Upgrade old plaintext credentials on first read, then keep them encrypted by Android Keystore.
     private fun readSecret(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
-        val plain = LocalDataCipher.decrypt(stored)
+        val plain = runCatching { LocalDataCipher.decrypt(stored) }.getOrElse {
+            // A missing or invalid Keystore key must fail closed, not crash the app.
+            prefs.edit().remove(name).apply()
+            return null
+        }
         if (!stored.startsWith("v1:")) writeSecret(name, plain)
         return plain
     }
@@ -153,7 +157,7 @@ class FamilyBackend(context: Context) {
         prefs.edit().clear().apply()
         prefs.edit()
             .putBoolean("sharing_enabled", false)
-             .putString("device_profile_id", profileId)
+            .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
             .apply()
