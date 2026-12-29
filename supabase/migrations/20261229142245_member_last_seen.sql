@@ -14,6 +14,7 @@ begin
     'user_id', dp.id,
     'profile_id', dp.id,
     'display_name', dp.display_name,
+    'avatar_key', coalesce(dp.avatar_key, 'person'),
     'role', dfm.role,
     'sharing_enabled', dfm.sharing_enabled,
     'last_seen_at', dp.last_seen_at
