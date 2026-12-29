@@ -216,7 +216,7 @@ jobs:
           APKLEAKS_EXIT=$?
           test -s apkleaks-report.json
           python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" "$JADX_VALIDATION_DIR" <<'PY'
-          import base64, json, math, re, sys
+          import base64, hashlib, json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
 
@@ -261,10 +261,23 @@ jobs:
               "sources/okhttp3/FormBody.java",
           )
 
+          # The Inter font is byte-for-byte identical to the official Google Fonts
+          # repository blob. APKLeaks' text signatures can match arbitrary font
+          # table/binary bytes; allow only this exact upstream asset, never other files.
+          official_inter_path = "resources/res/font/inter_variable.ttf"
+          official_inter_file = root / official_inter_path
+          official_inter_verified = False
+          if official_inter_file.is_file():
+              font_bytes = official_inter_file.read_bytes()
+              git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\\0" + font_bytes).hexdigest()
+              official_inter_verified = git_blob == "047c92f6e2212473dc436020afed689527076d44"
+
           def is_benign(pattern_name, value, file_path=None, line_number=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
+              if file_path == official_inter_path and official_inter_verified and pattern_name in {"JSON_Web_Token", "LinkFinder"}:
+                  return True
               if jwt_re.search(value) or known_key_re.search(value):
                   return False
               # APK signing manifests contain SHA-256-Digest metadata. APKLeaks
