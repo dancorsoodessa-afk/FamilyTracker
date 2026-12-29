@@ -1791,6 +1791,8 @@ private fun FamilyScreen(
     var familyLocations by remember { mutableStateOf(JSONArray()) }
     var myDisplayName by remember { mutableStateOf(backend.deviceProfileName().orEmpty()) }
     var manualInviteCode by remember { mutableStateOf("") }
+    var directProfileCode by remember { mutableStateOf("") }
+    var directChatBusy by remember { mutableStateOf(false) }
     var nameBusy by remember { mutableStateOf(false) }
     var selectedMemberId by remember { mutableStateOf<String?>(null) }
     var openingMemberChat by remember { mutableStateOf(false) }
@@ -1857,6 +1859,27 @@ private fun FamilyScreen(
                     busy = false
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text(if (busy) "Создаём код…" else "Создать код нового участника")) }
+            OutlinedTextField(
+                value = directProfileCode,
+                onValueChange = { directProfileCode = it.trim().take(80) },
+                label = { Text(AppLocalization.text("Код профиля участника для личного чата")) },
+                singleLine = true,
+                enabled = !directChatBusy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = directProfileCode.isNotBlank() && !directChatBusy,
+                onClick = {
+                    scope.launch {
+                        directChatBusy = true
+                        runCatching { backend.createDirectConversation(directProfileCode.trim()) }
+                            .onSuccess { onSelectConversation(it); directProfileCode = "" }
+                            .onFailure { onError(it.message ?: "Не удалось открыть личный чат") }
+                        directChatBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(AppLocalization.text(if (directChatBusy) "Открываем чат…" else "Открыть личный чат участника")) }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
                 Text(AppLocalization.text("Код: $inviteCode"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
@@ -2128,6 +2151,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var flyingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var observedOutgoingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var initialMessagesLoaded by remember { mutableStateOf(false) }
+    var showFamilyMemberPicker by remember { mutableStateOf(false) }
+    var familyMembersForChat by remember { mutableStateOf(JSONArray()) }
+    var openingSelectedMember by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
@@ -2253,6 +2279,46 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             }
         }
     }
+    if (showFamilyMemberPicker) {
+        AlertDialog(
+            onDismissRequest = { if (!openingSelectedMember) showFamilyMemberPicker = false },
+            title = { Text(AppLocalization.text("Выберите участника для чата")) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (index in 0 until familyMembersForChat.length()) {
+                        val member = familyMembersForChat.optJSONObject(index) ?: continue
+                        val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                        if (profileId.isBlank() || profileId == ownProfileId) continue
+                        TextButton(
+                            enabled = !openingSelectedMember,
+                            onClick = {
+                                scope.launch {
+                                    openingSelectedMember = true
+                                    runCatching { backend.createDirectConversation(profileId) }
+                                        .onSuccess {
+                                            conversationId = it
+                                            onConversationIdChange(it)
+                                            showFamilyMemberPicker = false
+                                        }
+                                        .onFailure { onError(it.message ?: "Не удалось открыть чат участника") }
+                                    openingSelectedMember = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(member.optString("display_name", "Участник"), modifier = Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFamilyMemberPicker = false }, enabled = !openingSelectedMember) {
+                    Text(AppLocalization.text("Закрыть"))
+                }
+            }
+        )
+    }
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
@@ -2288,6 +2354,16 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
+            IconButton(
+                enabled = familyId != null && !uploading && !clearing && !openingSelectedMember,
+                onClick = {
+                    scope.launch {
+                        runCatching { backend.loadFamilyMembers() }
+                            .onSuccess { familyMembersForChat = it; showFamilyMemberPicker = true }
+                            .onFailure { onError(it.message ?: "Не удалось загрузить участников семьи") }
+                    }
+                }
+            ) { Icon(Icons.Default.PeopleAlt, contentDescription = AppLocalization.text("Выбрать участника для чата")) }
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { showClearDialog = true }) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = AppLocalization.text("Очистить диалог"))
             }
