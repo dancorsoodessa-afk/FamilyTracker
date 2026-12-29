@@ -11,7 +11,7 @@ create or replace function private.device_add_family_notification(
 ) returns uuid
 language plpgsql
 security definer
-set search_path=pg_catalog,public,auth,private
+set search_path=''
 as $$
 declare
   v_profile uuid;
@@ -104,7 +104,7 @@ create or replace function public.device_add_family_notification(
 ) returns uuid
 language sql
 security invoker
-set search_path=public,private,pg_temp
+set search_path=''
 as $$
   select private.device_add_family_notification(
     p_profile_id,p_device_key,p_event_id,p_event_type,p_zone_name,
