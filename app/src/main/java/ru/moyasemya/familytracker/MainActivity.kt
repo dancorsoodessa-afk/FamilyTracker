@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Typeface
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
@@ -3371,7 +3370,15 @@ private fun MapLibreMap(
                 val south = allCoordinates.minOf { it.latitude }
                 val east = allCoordinates.maxOf { it.longitude }
                 val west = allCoordinates.minOf { it.longitude }
-                val bounds = LatLngBounds.from(north, east, south, west)
+                // Expand zero-width/zero-height bounds so two nearby devices still fit safely.
+                val latitudePadding = maxOf((north - south) * 0.08, 0.0004)
+                val longitudePadding = maxOf((east - west) * 0.08, 0.0004)
+                val bounds = LatLngBounds.from(
+                    minOf(90.0, north + latitudePadding),
+                    minOf(180.0, east + longitudePadding),
+                    maxOf(-90.0, south - latitudePadding),
+                    maxOf(-180.0, west - longitudePadding)
+                )
                 map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 88), 900)
             }
 
