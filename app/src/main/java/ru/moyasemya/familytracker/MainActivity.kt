@@ -2007,8 +2007,11 @@ private fun FamilyScreen(
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(
+                                            avatarEmoji(member.optString("avatar_key", "person")),
+                                            modifier = Modifier.padding(10.dp),
+                                            fontSize = 27.sp
+                                        )
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
