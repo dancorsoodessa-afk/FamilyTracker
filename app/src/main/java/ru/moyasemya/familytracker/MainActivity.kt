@@ -2712,9 +2712,8 @@ private fun GeminiScreen(
     val speaker = remember(context) { FamilyGreeting(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
 
-    var messages by remember {
-        mutableStateOf(listOf(GeminiLine(FamilyGreeting.textForCurrentTime(), true)))
-    }
+    val greetingText = remember { FamilyGreeting.textForCurrentTime() }
+    var messages by remember { mutableStateOf(emptyList<GeminiLine>()) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var poem by remember { mutableStateOf<String?>(null) }
@@ -2754,6 +2753,10 @@ private fun GeminiScreen(
     LaunchedEffect(poemNumber, languageCode, geminiConfigured) {
         poemLoading = true
         poemError = null
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Text(greetingText, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+
         if (!geminiConfigured) {
             poemError = "Сначала настройте Gemini, чтобы пользоваться помощником и стихотворением дня."
             poemLoading = false
@@ -2815,6 +2818,25 @@ private fun GeminiScreen(
             }
         }
 
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(AppLocalization.text("Новости"), style = MaterialTheme.typography.titleMedium)
+                when {
+                    newsLoading -> Text(AppLocalization.text("Загрузка новостей…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    news.isEmpty() -> Text(AppLocalization.text("Новости временно недоступны."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> news.take(3).forEach { (headline, link) ->
+                        Text(headline, modifier = Modifier.fillMaxWidth().clickable {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                .onFailure { onError(AppLocalization.text("Не удалось открыть новость.")) }
+                        }.padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                    }
+                }
+            }
+        }
+
+
+
         Card(modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2837,23 +2859,6 @@ private fun GeminiScreen(
                     }
                     else -> Text(AppLocalization.text(poemError ?: "Стихотворение пока недоступно."),
                         color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(AppLocalization.text("Новости"), style = MaterialTheme.typography.titleMedium)
-                when {
-                    newsLoading -> Text(AppLocalization.text("Загрузка новостей…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    news.isEmpty() -> Text(AppLocalization.text("Новости временно недоступны."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> news.take(3).forEach { (headline, link) ->
-                        Text(headline, modifier = Modifier.fillMaxWidth().clickable {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
-                                .onFailure { onError(AppLocalization.text("Не удалось открыть новость.")) }
-                        }.padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary, maxLines = 2)
-                    }
                 }
             }
         }
@@ -2903,7 +2908,7 @@ private fun GeminiScreen(
                 placeholder = { Text(AppLocalization.text("Задайте вопрос…")) }, maxLines = 4)
             IconButton(enabled = geminiConfigured && !busy && draft.isNotBlank(), onClick = {
                 val prompt = draft.trim()
-                val history = messages.takeLast(12).map { (if (it.fromAssistant) "model" else "user") to it.text }
+                val history = (listOf("model" to greetingText) + messages.takeLast(12).map { (if (it.fromAssistant) "model" else "user") to it.text }).takeLast(12)
                 draft = ""
                 messages = messages + GeminiLine(prompt, false)
                 busy = true
