@@ -595,7 +595,7 @@ private fun FamilyHome(
     LaunchedEffect(pushConversationId) {
         if (!pushConversationId.isNullOrBlank()) {
             activeConversationId = pushConversationId
-            tab = 2
+            tab = 0
             onPushConversationHandled()
         }
     }
@@ -688,7 +688,6 @@ private fun FamilyHome(
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(AppLocalization.text("Карта")) })
                 NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text(AppLocalization.text("Путь")) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(AppLocalization.text("Семья")) })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(AppLocalization.text("Чат")) })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text(AppLocalization.text("Безопасность")) })
                 NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(AppLocalization.text("Профиль")) })
                 NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, null) }, label = { Text("Gemini") })
@@ -720,11 +719,47 @@ private fun FamilyHome(
                     }
                 },
                 error = error,
+                initialConversationId = activeConversationId,
+                onConversationIdChange = { activeConversationId = it },
+                onError = { error = it },
                 securityOnly = false,
                 doveFlights = pendingDoveFlights,
                 onDoveFlightsFinished = { finishedIds -> pendingDoveFlights = pendingDoveFlights.filterNot { it.id in finishedIds } },
                 onOpenRoute = { tab = 5 },
-                onCreateZone = { zoneSelectionRequested = true; tab = 0 }
+                onCreateZone = { zoneSelectionRequested = true; tab = 0 },
+                onMessageSent = { conversationId ->
+                    scope.launch {
+                        runCatching {
+                            val ownProfileId = backend.deviceProfileId()
+                            val members = backend.loadConversationMembers(conversationId)
+                            val recipientIds = (0 until members.length()).mapNotNull { index ->
+                                val member = members.optJSONObject(index) ?: return@mapNotNull null
+                                val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                                profileId.takeIf { it.isNotBlank() && it != ownProfileId }
+                            }.toSet()
+                            val rows = backend.loadFamilyLocations()
+                            val locationRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                            val ownRow = locationRows.firstOrNull { it.optString("profile_id") == ownProfileId }
+                                ?: error("Не удалось определить ваше местоположение для полёта голубя")
+                            val fromLat = ownRow.optDouble("latitude", Double.NaN)
+                            val fromLon = ownRow.optDouble("longitude", Double.NaN)
+                            require(fromLat.isFinite() && fromLon.isFinite() && fromLat in -90.0..90.0 && fromLon in -180.0..180.0) {
+                                "Включите передачу геопозиции на этом телефоне"
+                            }
+                            val flights = locationRows.mapNotNull { row ->
+                                val recipientId = row.optString("profile_id")
+                                if (recipientId !in recipientIds) return@mapNotNull null
+                                val toLat = row.optDouble("latitude", Double.NaN)
+                                val toLon = row.optDouble("longitude", Double.NaN)
+                                if (!toLat.isFinite() || !toLon.isFinite() || toLat !in -90.0..90.0 || toLon !in -180.0..180.0) return@mapNotNull null
+                                DoveFlight(java.util.UUID.randomUUID().toString(), fromLat, fromLon, toLat, toLon)
+                            }
+                            require(flights.isNotEmpty()) { "Сообщение отправлено, но у получателя нет доступной геопозиции" }
+                            pendingDoveFlights = pendingDoveFlights + flights
+                            error = null
+                        }.onFailure { error = it.message ?: "Не удалось подготовить полёт голубя" }
+                    }
+                }
             )
             1 -> FamilyScreen(Modifier.padding(padding), backend, familyId, familyName, { familyName = it }, inviteCode, { inviteCode = it }, joinCode, { joinCode = it },
                 sharing, { enabled ->
@@ -743,54 +778,9 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() },
-                onSelectConversation = { activeConversationId = it; tab = 2 },
+                onSelectConversation = { activeConversationId = it; tab = 0 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
-            2 -> ChatScreen(
-                Modifier.padding(padding), backend, familyId, activeConversationId,
-                { activeConversationId = it }, error, onError = { error = it },
-                onMessageSent = { conversationId ->
-                    scope.launch {
-                        runCatching {
-                            val ownProfileId = backend.deviceProfileId()
-                            val members = backend.loadConversationMembers(conversationId)
-                            val recipientIds = (0 until members.length()).mapNotNull { index ->
-                                val member = members.optJSONObject(index) ?: return@mapNotNull null
-                                val profileId = member.optString("profile_id")
-                                    .ifBlank { member.optString("user_id") }
-                                profileId.takeIf { it.isNotBlank() && it != ownProfileId }
-                            }.toSet()
-                            val rows = backend.loadFamilyLocations()
-                            val locationRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                            val ownRow = locationRows.firstOrNull { it.optString("profile_id") == ownProfileId }
-                                ?: error("Не удалось определить ваше местоположение для полёта голубя")
-                            val fromLat = ownRow.optDouble("latitude", Double.NaN)
-                            val fromLon = ownRow.optDouble("longitude", Double.NaN)
-                            require(fromLat.isFinite() && fromLon.isFinite() &&
-                                fromLat in -90.0..90.0 && fromLon in -180.0..180.0) {
-                                "Включите передачу геопозиции на этом телефоне"
-                            }
-                            val flights = locationRows.mapNotNull { row ->
-                                val recipientId = row.optString("profile_id")
-                                if (recipientId !in recipientIds) return@mapNotNull null
-                                val toLat = row.optDouble("latitude", Double.NaN)
-                                val toLon = row.optDouble("longitude", Double.NaN)
-                                if (!toLat.isFinite() || !toLon.isFinite() ||
-                                    toLat !in -90.0..90.0 || toLon !in -180.0..180.0) return@mapNotNull null
-                                DoveFlight(
-                                    java.util.UUID.randomUUID().toString(),
-                                    fromLat, fromLon, toLat, toLon
-                                )
-                            }
-                            require(flights.isNotEmpty()) {
-                                "Сообщение отправлено, но голубь не может долететь: у получателя нет доступной геопозиции"
-                            }
-                            pendingDoveFlights = pendingDoveFlights + flights
-                            tab = 0
-                            error = null
-                        }.onFailure { error = it.message ?: "Не удалось подготовить полёт голубя" }
-                    }
-                }
-            )
+
             3 -> if (showSafeZones) {
                 SafeZonesListScreen(
                     Modifier.padding(padding),
@@ -817,7 +807,7 @@ private fun FamilyHome(
             }
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
-                requestNotifications, { activeConversationId = it }, { tab = 2 },
+                requestNotifications, { activeConversationId = it }, { tab = 0 },
                 { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut
             )
             5 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
@@ -1173,7 +1163,7 @@ private fun SafeZonesListScreen(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: (Set<String>) -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, onError: (String) -> Unit, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: (Set<String>) -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit, onMessageSent: (String) -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -1692,6 +1682,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 if (granted && !backgroundGranted) Text(AppLocalization.text("Разрешение «Всегда» нужно только для автоматических безопасных зон."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (!securityOnly) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(AppLocalization.text("Личные сообщения"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(AppLocalization.text("Выберите участника семьи и отправьте ему сообщение. Голубь покажет путь по карте."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    ChatScreen(
+                        Modifier.fillMaxWidth().height(620.dp),
+                        backend, familyId, initialConversationId,
+                        onConversationIdChange, error, onError, onMessageSent
+                    )
+                }
             }
         }
     }
@@ -2620,9 +2621,17 @@ private fun MoreScreen(
     val greetingPreview = remember { FamilyGreeting(context) }
     DisposableEffect(greetingPreview) { onDispose { greetingPreview.shutdown() } }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    var offlineAreaQuery by remember { mutableStateOf("Одесса, Украина") }
+    var selectedOfflineArea by remember { mutableStateOf(OfflineMapManager.ukraineAreas.first()) }
+    var offlineAreaMenuExpanded by remember { mutableStateOf(false) }
+    var downloadedOfflineAreas by remember { mutableStateOf(emptyList<DownloadedMapArea>()) }
     var offlineMapBusy by remember { mutableStateOf(false) }
+    var deletingOfflineRegionId by remember { mutableStateOf<Long?>(null) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching { OfflineMapManager.listAreas(context) }
+            .onSuccess { downloadedOfflineAreas = it }
+            .onFailure { offlineMapStatus = "Не удалось прочитать сохранённые карты: ${it.message}" }
+    }
     var avatarKey by remember { mutableStateOf(backend.deviceProfileAvatar()) }
     var avatarSaving by remember { mutableStateOf(false) }
     var avatarStatus by remember { mutableStateOf<String?>(null) }
@@ -2802,48 +2811,95 @@ private fun MoreScreen(
             modifier = Modifier.fillMaxWidth()
         ) { Text(AppLocalization.text("Прослушать приветствие")) }
         Spacer(Modifier.height(18.dp))
-        Text(AppLocalization.text("Офлайн-карты"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(AppLocalization.text("Скачайте Одессу или любую другую область по названию. Карта останется на телефоне и будет доступна без интернета."),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-        OutlinedTextField(
-            value = offlineAreaQuery,
-            onValueChange = { offlineAreaQuery = it.take(100) },
-            label = { Text(AppLocalization.text("Город или область")) },
-            singleLine = true,
-            enabled = !offlineMapBusy,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedButton(
-            enabled = !offlineMapBusy && offlineAreaQuery.trim().length >= 3,
+        Text(AppLocalization.text("Карты областей Украины"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Выберите область. MapLibre загрузит её карту на телефон для работы без интернета. Повторная загрузка заменит прежнюю карту этой области."),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Box {
+            OutlinedButton(
+                enabled = !offlineMapBusy && deletingOfflineRegionId == null,
+                onClick = { offlineAreaMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedOfflineArea.name, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(
+                expanded = offlineAreaMenuExpanded,
+                onDismissRequest = { offlineAreaMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 420.dp)
+            ) {
+                OfflineMapManager.ukraineAreas.forEach { area ->
+                    DropdownMenuItem(
+                        text = { Text(area.name) },
+                        onClick = { selectedOfflineArea = area; offlineAreaMenuExpanded = false }
+                    )
+                }
+            }
+        }
+        Button(
+            enabled = !offlineMapBusy && deletingOfflineRegionId == null,
             onClick = {
                 scope.launch {
                     offlineMapBusy = true
                     offlineMapStatus = "Определяем границы области…"
                     runCatching {
-                        OfflineMapManager.downloadArea(context, offlineAreaQuery) { progress ->
+                        OfflineMapManager.downloadArea(context, selectedOfflineArea) { progress ->
                             scope.launch { offlineMapStatus = progress }
                         }
+                        downloadedOfflineAreas = OfflineMapManager.listAreas(context)
                     }.onSuccess {
-                        offlineMapStatus = "Карта «$offlineAreaQuery» сохранена на телефоне."
+                        offlineMapStatus = "Карта «${selectedOfflineArea.name}» загружена и готова для офлайн-работы."
                     }.onFailure {
-                        offlineMapStatus = "Не удалось скачать карту: ${it.message ?: "ошибка"}"
+                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
                     }
                     offlineMapBusy = false
                 }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(AppLocalization.text(if (offlineMapBusy) "Загрузка карты…" else "Скачать карту для офлайн-режима"))
+            if (offlineMapBusy) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(AppLocalization.text(if (offlineMapBusy) "Загрузка карты…" else "Загрузить выбранную область"))
+        }
+        if (downloadedOfflineAreas.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(AppLocalization.text("Карты на телефоне"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            downloadedOfflineAreas.forEach { savedArea ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        Text(savedArea.name, fontWeight = FontWeight.Medium)
+                        Text(AppLocalization.text(if (savedArea.areaId == null) "Старая сохранённая карта" else "Доступна без интернета"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(
+                        enabled = !offlineMapBusy && deletingOfflineRegionId == null,
+                        onClick = {
+                            scope.launch {
+                                deletingOfflineRegionId = savedArea.regionId
+                                runCatching {
+                                    OfflineMapManager.deleteArea(context, savedArea.regionId)
+                                    downloadedOfflineAreas = OfflineMapManager.listAreas(context)
+                                }.onSuccess { offlineMapStatus = "Карта «${savedArea.name}» удалена с телефона." }
+                                    .onFailure { offlineMapStatus = "Не удалось удалить карту: ${it.message}" }
+                                deletingOfflineRegionId = null
+                            }
+                        }
+                    ) {
+                        if (deletingOfflineRegionId == savedArea.regionId) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить карту"))
+                    }
+                }
+            }
         }
         if (offlineMapStatus != null) {
             Text(AppLocalization.text(offlineMapStatus!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Text(AppLocalization.text("Бесплатный источник ограничивает размер одной загрузки; для большой области выберите город или район."),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )        Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(AppLocalization.text("Загрузка больших областей может занять время и место в памяти телефона. Лучше скачивать карты через Wi‑Fi."),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(18.dp))
+        Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(AppLocalization.text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
             OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Разрешить уведомления")) }
