@@ -2514,6 +2514,8 @@ private fun MoreScreen(
     var avatarSaving by remember { mutableStateOf(false) }
     var avatarStatus by remember { mutableStateOf<String?>(null) }
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
+    var appUpdateBusy by remember { mutableStateOf(false) }
+    var appUpdateStatus by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(familyId) {
         if (familyId != null) {
             runCatching { backend.loadFamilyMembers() }.onSuccess { members ->
@@ -2585,6 +2587,42 @@ private fun MoreScreen(
         }
         Text(AppLocalization.text("Настройки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(AppLocalization.text("Геопозиция передаётся только после явного согласия."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Text(AppLocalization.text("Обновление приложения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            AppLocalization.text("Проверяйте новые версии и устанавливайте их прямо из приложения. Данные семьи сохраняются."),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Button(
+            enabled = !appUpdateBusy,
+            onClick = {
+                scope.launch {
+                    appUpdateBusy = true
+                    appUpdateStatus = AppLocalization.text("Проверяем наличие обновления…")
+                    try {
+                        appUpdateStatus = FamilyAppUpdater.checkAndInstall(context)
+                    } catch (error: Exception) {
+                        appUpdateStatus = AppLocalization.text("Не удалось обновить приложение: ${error.message ?: "ошибка сети"}")
+                    } finally {
+                        appUpdateBusy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (appUpdateBusy) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(AppLocalization.text(if (appUpdateBusy) "Проверяем…" else "Обновить приложение"))
+        }
+        if (appUpdateStatus != null) {
+            Text(appUpdateStatus!!, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
