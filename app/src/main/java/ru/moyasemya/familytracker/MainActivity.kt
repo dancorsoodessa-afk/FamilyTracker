@@ -428,9 +428,9 @@ private fun DoveFlightReceipt(
         else -> DoveMessageState.WaitingForDelivery
     }
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().height(30.dp)
+        modifier = Modifier.fillMaxWidth().height(58.dp)
     ) {
-        val travelDistance = (maxWidth - 28.dp).coerceAtLeast(0.dp)
+        val travelDistance = (maxWidth - 56.dp).coerceAtLeast(0.dp)
         DoveStatusIcon(
             state = state,
             modifier = Modifier
