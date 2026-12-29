@@ -29,7 +29,7 @@ android {
     buildTypes { getByName("release") {
         isMinifyEnabled = true
         isShrinkResources = true
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         if (!releaseStoreFile.isNullOrBlank() && !releaseStorePassword.isNullOrBlank() && !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
     } }
