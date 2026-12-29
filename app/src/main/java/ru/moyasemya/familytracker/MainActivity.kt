@@ -89,7 +89,7 @@ private val Ink = FamilyDesign.LightOnBackground
 private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
-private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null)
+private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null, val lastSeenAt: String? = null)
 private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
@@ -1388,7 +1388,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(familyName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        val onlineCount = familyLocations.size + if (ownLocation != null) 1 else 0
+                        val onlineCount = familyLocations.count { !isLocationStale(it.lastSeenAt ?: it.recordedAt) } +
+                            if (ownLocation != null) 1 else 0
                         Text(AppLocalization.text("На связи: $onlineCount"), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1855,8 +1856,8 @@ private fun FamilyScreen(
                                     "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                 else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
-                            val memberOnline = member.optBoolean("sharing_enabled", false) &&
-                                location != null && !isLocationStale(location.optString("recorded_at"))
+                            val memberOnline = location != null &&
+                                !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -3178,11 +3179,14 @@ private fun MapLibreMap(
     is3D: Boolean = false,
     onToggle3D: () -> Unit = {},
     onDoveFlightsFinished: () -> Unit = {},
+    onMemberTap: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val currentLocations by rememberUpdatedState(locations)
+    val currentOnMemberTap by rememberUpdatedState(onMemberTap)
     val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -3246,11 +3250,7 @@ private fun MapLibreMap(
                     .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
                     .title(pin.displayName)
                     .snippet(
-                        listOfNotNull(
-                            pin.battery?.let { "Заряд: $it%" },
-                            pin.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" },
-                            if (isLocationStale(pin.recordedAt)) "Это последнее известное местоположение" else null
-                        ).joinToString("\n").ifBlank { "Геопозиция" }
+                        pin.battery?.let { "Заряд: $it%" }.orEmpty()
                     )
             )
         }
@@ -3303,6 +3303,13 @@ private fun MapLibreMap(
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
+                    }
+                    map.setOnMarkerClickListener { marker ->
+                        val pin = currentLocations.firstOrNull { it.displayName == marker.title && it.profileId != null }
+                        if (pin != null) {
+                            currentOnMemberTap(pin)
+                            true
+                        } else false
                     }
                 }
             }
