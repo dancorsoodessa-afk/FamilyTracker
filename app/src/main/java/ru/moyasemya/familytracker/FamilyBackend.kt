@@ -25,6 +25,12 @@ class FamilyBackend(context: Context) {
 
     fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
     fun accessToken(): String? = prefs.getString("access_token", null)
+
+    /** Refresh the JWT before opening a Realtime socket; the socket outlives short-lived access tokens. */
+    fun realtimeAccessToken(): String? = runCatching {
+        refreshSessionIfNeeded()
+        accessToken()
+    }.getOrNull()
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
