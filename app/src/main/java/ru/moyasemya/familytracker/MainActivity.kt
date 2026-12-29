@@ -1208,7 +1208,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
-                                    latestLocationTimestamp(row),
+                                    row.optString("recorded_at").takeIf { it.isNotBlank() && it != "null" },
                                     row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
@@ -1522,7 +1522,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(AppLocalization.text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }
                 }
@@ -1838,10 +1837,10 @@ private fun FamilyScreen(
                             val locationStatus = when {
                                 !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
                                 location == null -> "Местоположение пока не получено"
-                                latestLocationTimestamp(location) == null -> "Местоположение пока не получено"
-                                isLocationStale(latestLocationTimestamp(location)) ->
-                                    "Последнее известное место: ${formatChatTimestamp(latestLocationTimestamp(location).orEmpty())}"
-                                else -> "Обновлено: ${formatChatTimestamp(latestLocationTimestamp(location).orEmpty())}"
+                                location.optString("recorded_at").isBlank() -> "Местоположение пока не получено"
+                                isLocationStale(location.optString("recorded_at")) ->
+                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
                             val memberOnline = location != null && !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
