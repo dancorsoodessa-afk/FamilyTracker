@@ -17,8 +17,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteDatabase
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
 import java.security.SecureRandom
 
@@ -97,7 +97,7 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             }
 
         private fun openEncrypted(context: Context): LocalFamilyDatabase {
-            SQLiteDatabase.loadLibs(context)
+            System.loadLibrary("sqlcipher")
             val securePrefs = SecureSessionPreferences.get(context)
             val passphrase = securePrefs.getString(KEY_PREF, null) ?: run {
                 val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -111,7 +111,7 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             val legacyBackup = File(databaseFile.parentFile, "$DATABASE_NAME.plaintext-backup")
             prepareLegacyDatabase(databaseFile, legacyBackup, passphrase)
 
-            val factory = SupportFactory(passphrase.toByteArray(Charsets.UTF_8), null, true)
+            val factory = SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8), null, true)
             val callback = object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
@@ -128,9 +128,18 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             if (!databaseFile.exists()) return
 
             val alreadyEncrypted = try {
-                SQLiteDatabase.openDatabase(
-                    databaseFile.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READONLY
-                ).use { it.version >= 0 }
+                val encrypted = SQLiteDatabase.openDatabase(
+                    databaseFile.absolutePath,
+                    passphrase,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY,
+                    null
+                )
+                try {
+                    encrypted.version >= 0
+                } finally {
+                    encrypted.close()
+                }
             } catch (_: Exception) {
                 false
             }
