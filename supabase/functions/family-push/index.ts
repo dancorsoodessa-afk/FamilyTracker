@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
     const type = String(body?.type ?? "");
     const profileId = String(body?.p_profile_id ?? "");
     const deviceKey = String(body?.p_device_key ?? "");
-    if (!profileId || deviceKey.length < 32 || !["message", "sos"].includes(type)) {
+    if (!profileId || deviceKey.length < 32 || !["message", "sos", "health"].includes(type)) {
       return reply({ error: "Некорректные данные уведомления" }, 400);
     }
 
@@ -99,6 +99,35 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    if (type === "health") {
+      const { data: members, error: membersError } = await userClient.rpc(
+        "device_list_members",
+        { p_profile_id: profileId, p_device_key: deviceKey },
+      );
+      if (membersError || !Array.isArray(members) ||
+          !members.some((member: { profile_id?: string }) => member.profile_id === profileId)) {
+        return reply({ error: "Нет доступа к семейным уведомлениям" }, 403);
+      }
+      const { count, error: tokenError } = await admin.from("device_push_tokens")
+        .select("token", { count: "exact", head: true })
+        .eq("profile_id", profileId);
+      if (tokenError) return reply({ error: "Не удалось проверить регистрацию устройства" }, 503);
+      let firebaseConfigured = false;
+      try {
+        const accountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+        if (accountRaw) {
+          const account = JSON.parse(accountRaw);
+          firebaseConfigured = Boolean(account.project_id && account.client_email && account.private_key);
+        }
+      } catch {
+        firebaseConfigured = false;
+      }
+      return reply({
+        serverConfigured: Boolean(url && anonKey && serviceKey && firebaseConfigured),
+        deviceRegistered: (count ?? 0) > 0,
+      });
+    }
 
     let familyId = "";
     let recipientProfileIds: string[] = [];
