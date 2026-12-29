@@ -106,12 +106,15 @@ Deno.serve(async (req: Request) => {
     }
     let geminiKey = typeof storedKey === "string" ? storedKey : "";
     const legacyKeyForStatus = Deno.env.get("GEMINI_API_KEY");
+    const legacyKeyIsValid = Boolean(
+      legacyKeyForStatus && legacyKeyForStatus.trim().length >= 20 && legacyKeyForStatus.trim().length <= 512
+    );
     if (action === "status") {
       const { count: familyCount, error: familyCountError } = await admin
         .from("families")
         .select("id", { count: "exact", head: true });
       if (familyCountError) return json({ error: "Не удалось проверить настройки Gemini." }, 503);
-      return json({ configured: Boolean(geminiKey || (familyCount === 1 && legacyKeyForStatus)) });
+      return json({ configured: Boolean(geminiKey || (familyCount === 1 && legacyKeyIsValid)) });
     }
     if (action !== "greeting" && (!prompt || prompt.length > 4000)) {
       return json({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400);
@@ -140,7 +143,7 @@ Deno.serve(async (req: Request) => {
       }
       // One-time compatibility migration for the existing single development family.
       // Once a second family exists, the project-level key is never shared with it.
-      if (familyCount === 1 && legacyKey) {
+      if (familyCount === 1 && legacyKey && legacyKey.trim().length >= 20 && legacyKey.trim().length <= 512) {
         const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
           p_family_id: familyId,
           p_api_key: legacyKey,
@@ -151,7 +154,9 @@ Deno.serve(async (req: Request) => {
         }
         geminiKey = legacyKey;
       } else {
-        return json({ error: "Для этой семьи не настроен отдельный ключ Gemini." }, 409);
+        return json({
+          error: "Старый общий ключ Gemini недействителен. Добавьте действующий ключ в профиле семьи."
+        }, 409);
       }
     }
 
