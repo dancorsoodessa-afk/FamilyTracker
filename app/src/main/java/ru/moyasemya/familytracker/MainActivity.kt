@@ -2727,8 +2727,9 @@ private fun MoreScreen(
         OutlinedButton(onClick = onOpenGeminiSettings, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(AppLocalization.text("Настройки ИИ-агента и ключ Gemini"))
+            Text(AppLocalization.text("Открыть ИИ-агента"))
         }
+        GeminiKeySettings(backend)
         OutlinedButton(onClick = onOpenRoute, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Route, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -2952,6 +2953,74 @@ private fun MoreScreen(
 
 
 @Composable
+private fun GeminiKeySettings(backend: FamilyBackend) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { backend.isGeminiConfigured() }
+            .onSuccess { configured = it }
+            .onFailure { status = it.message ?: "Не удалось проверить ключ Gemini." }
+        checking = false
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(AppLocalization.text("Ключ ИИ-агента Gemini"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                AppLocalization.text(
+                    if (configured) "Ключ этой семьи сохранён в защищённом хранилище Supabase."
+                    else "Добавьте собственный ключ семьи. Он будет храниться на сервере отдельно от других семей, а не в памяти телефона."
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it.take(512) },
+                label = { Text(AppLocalization.text("Ключ API Gemini")) },
+                singleLine = true,
+                enabled = !saving,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(enabled = !saving, onClick = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                }.onFailure { status = it.message ?: "Не удалось открыть страницу получения ключа." }
+            }) { Text(AppLocalization.text("Получить ключ Gemini")) }
+            if (!status.isNullOrBlank()) Text(AppLocalization.text(status.orEmpty()), color = MaterialTheme.colorScheme.error)
+            Button(
+                enabled = !checking && !saving && key.trim().length in 20..512,
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        status = null
+                        runCatching { backend.configureGeminiKey(key) }
+                            .onSuccess {
+                                configured = true
+                                key = ""
+                                status = "Ключ семьи сохранён."
+                            }
+                            .onFailure { status = it.message ?: "Не удалось сохранить ключ Gemini." }
+                        saving = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(AppLocalization.text(if (saving) "Сохраняем…" else if (configured) "Обновить ключ" else "Сохранить ключ"))
+            }
+        }
+    }
+}
+
+@Composable
 private fun GeminiScreen(
     modifier: Modifier,
     backend: FamilyBackend,
@@ -2968,9 +3037,6 @@ private fun GeminiScreen(
     var busy by remember { mutableStateOf(false) }
     var geminiConfigured by remember { mutableStateOf(false) }
     var checkingGemini by remember { mutableStateOf(true) }
-    var keyDialog by remember { mutableStateOf(false) }
-    var keyDraft by remember { mutableStateOf("") }
-    var keyBusy by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
     var voiceReplies by remember { mutableStateOf(true) }
     var attachment by remember { mutableStateOf<GeminiAttachment?>(null) }
@@ -3061,7 +3127,7 @@ private fun GeminiScreen(
                     Text(
                         AppLocalization.text(
                             if (checkingGemini) "Проверяем подключение к Gemini."
-                            else "Для запуска помощника подключите ключ Gemini. Он будет храниться в защищённом хранилище семьи."
+                            else "Добавьте ключ Gemini в профиле семьи, затем вернитесь сюда."
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3069,16 +3135,6 @@ private fun GeminiScreen(
                         AppLocalization.text(keyError.orEmpty()),
                         color = MaterialTheme.colorScheme.error
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Button(enabled = !checkingGemini, onClick = { keyDialog = true }) {
-                            Text(AppLocalization.text("Настроить Gemini"))
-                        }
-                        TextButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
-                            }.onFailure { onError(AppLocalization.text("Не удалось открыть страницу получения ключа.")) }
-                        }) { Text(AppLocalization.text("Получить ключ")) }
-                    }
                 }
             }
         }
@@ -3204,56 +3260,6 @@ private fun GeminiScreen(
         )
     }
 
-    if (keyDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!keyBusy) { keyDialog = false; keyError = null } },
-            title = { Text(AppLocalization.text("Ключ Gemini")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(AppLocalization.text("Ключ сохранится в защищённом хранилище семьи и не останется на телефоне."))
-                    OutlinedTextField(
-                        value = keyDraft,
-                        onValueChange = { keyDraft = it.take(512) },
-                        label = { Text(AppLocalization.text("Ключ Gemini")) },
-                        singleLine = true,
-                        enabled = !keyBusy,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (!keyError.isNullOrBlank()) Text(AppLocalization.text(keyError.orEmpty()),
-                        color = MaterialTheme.colorScheme.error)
-                    TextButton(enabled = !keyBusy, onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
-                        }.onFailure { keyError = it.message ?: "Не удалось открыть страницу получения ключа." }
-                    }) { Text(AppLocalization.text("Получить ключ")) }
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = !keyBusy && keyDraft.trim().length in 20..512, onClick = {
-                    scope.launch {
-                        keyBusy = true
-                        keyError = null
-                        runCatching { backend.configureGeminiKey(keyDraft) }
-                            .onSuccess {
-                                geminiConfigured = true
-                                keyDialog = false
-                                keyDraft = ""
-                                keyError = null
-                            }
-                            .onFailure { keyError = it.message ?: "Не удалось сохранить ключ Gemini." }
-                        keyBusy = false
-                    }
-                }) { Text(AppLocalization.text(if (keyBusy) "Сохраняем…" else "Сохранить ключ")) }
-            },
-            dismissButton = {
-                TextButton(enabled = !keyBusy, onClick = { keyDialog = false; keyError = null }) {
-                    Text(AppLocalization.text("Отмена"))
-                }
-            }
-        )
-    }
 }
 
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
