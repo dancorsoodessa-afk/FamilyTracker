@@ -37,15 +37,25 @@ class FamilyBackend(context: Context) {
     fun familyId(): String? = prefs.getString("family_id", null)
     fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
 
-    // Upgrade old plaintext credentials on first read, then keep them encrypted by Android Keystore.
+    // Upgrade legacy plaintext credentials on first read. If Android Keystore is
+    // temporarily unavailable, preserve the existing credential and retry later;
+    // never erase a valid login key just because migration could not run.
     private fun readSecret(name: String): String? {
         val stored = prefs.getString(name, null) ?: return null
         val plain = runCatching { LocalDataCipher.decrypt(stored) }.getOrElse {
-            // A missing or invalid Keystore key must fail closed, not crash the app.
-            prefs.edit().remove(name).apply()
-            return null
+            throw IllegalStateException(
+                "Не удалось открыть защищённые данные телефона. Перезапустите приложение; данные входа сохранены.",
+                it
+            )
         }
-        if (!stored.startsWith("v1:")) writeSecret(name, plain)
+        if (!stored.startsWith("v1:")) {
+            val encrypted = runCatching { LocalDataCipher.encrypt(plain) }.getOrNull()
+            if (encrypted != null) {
+                prefs.edit().putString(name, encrypted).putBoolean("secret_migration_pending", false).apply()
+            } else {
+                prefs.edit().putBoolean("secret_migration_pending", true).apply()
+            }
+        }
         return plain
     }
 
