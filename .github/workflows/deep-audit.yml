@@ -269,7 +269,7 @@ jobs:
           official_inter_verified = False
           if official_inter_file.is_file():
               font_bytes = official_inter_file.read_bytes()
-              git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\\0" + font_bytes).hexdigest()
+              git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\0" + font_bytes).hexdigest()
               official_inter_verified = git_blob == "047c92f6e2212473dc436020afed689527076d44"
 
           def is_benign(pattern_name, value, file_path=None, line_number=None):
