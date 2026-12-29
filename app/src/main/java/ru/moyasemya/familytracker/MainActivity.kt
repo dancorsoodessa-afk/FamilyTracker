@@ -750,10 +750,7 @@ private fun FamilyHome(
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, AppLocalization.text("Карта")) }, label = null, colors = itemColors)
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, AppLocalization.text("Семья")) }, label = null, colors = itemColors)
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, AppLocalization.text("Чат")) }, label = null, colors = itemColors)
-                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, AppLocalization.text("Путь")) }, label = null, colors = itemColors)
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, AppLocalization.text("Безопасность")) }, label = null, colors = itemColors)
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, AppLocalization.text("Профиль")) }, label = null, colors = itemColors)
-                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, AppLocalization.text("Gemini")) }, label = null, colors = itemColors)
+                NavigationBarItem(selected = tab == 4 || tab == 3 || tab == 6 || tab == 5, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, AppLocalization.text("Профиль")) }, label = null, colors = itemColors)
             }
         }
     ) { padding ->
@@ -872,9 +869,25 @@ private fun FamilyHome(
                 )
             }
             4 -> MoreScreen(
-                Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
+                Modifier.padding(padding), backend, familyId, sharing, { enabled ->
+                    if (enabled && !trackingGranted) {
+                        pendingEnableSharing = true
+                        requestLocation()
+                    } else if (enabled) {
+                        pendingEnableSharing = true
+                    } else {
+                        sharing = false
+                        stopTracking()
+                        scope.launch {
+                            runCatching { backend.setSharing(false) }
+                                .onSuccess { error = null }
+                                .onFailure { error = it.message ?: "Передача координат выключена на этом телефоне; сервер пока не подтвердил изменение." }
+                        }
+                    }
+                }, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut
+                { zoneSelectionRequested = true; tab = 0 }, { tab = 3 }, { tab = 6 }, { tab = 5 },
+                languageCode, onLanguageChange, onSignOut
             )
             5 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
             else -> GeminiScreen(Modifier.padding(padding), backend, languageCode, onError = { error = it })
@@ -1909,13 +1922,6 @@ private fun FamilyScreen(
                     context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
                 }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Поделиться ссылкой")) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(AppLocalization.text("Передавать мою геопозицию"), fontWeight = FontWeight.SemiBold)
-                    Text(AppLocalization.text("Вы можете выключить её в любой момент"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = sharing, onCheckedChange = onSharing)
-            }
             Text(AppLocalization.text("Моё имя в семье"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = myDisplayName,
@@ -2619,10 +2625,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
 
 @Composable
 private fun MoreScreen(
-    modifier: Modifier, backend: FamilyBackend, familyId: String?, darkTheme: Boolean,
+    modifier: Modifier, backend: FamilyBackend, familyId: String?, sharing: Boolean,
+    onSharingChange: (Boolean) -> Unit, darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
     onOpenChats: () -> Unit, onAddSafeZone: () -> Unit,
+    onOpenSecurity: () -> Unit, onOpenGeminiSettings: () -> Unit, onOpenRoute: () -> Unit,
     languageCode: String, onLanguageChange: (String) -> Unit, onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2732,6 +2740,30 @@ private fun MoreScreen(
                 style = MaterialTheme.typography.bodySmall)
         }
         Text(AppLocalization.text("Настройки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(AppLocalization.text("Передавать мою геопозицию"), fontWeight = FontWeight.SemiBold)
+                    Text(AppLocalization.text("Вы можете выключить её в любой момент"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = sharing, onCheckedChange = onSharingChange)
+            }
+        }
+        OutlinedButton(onClick = onOpenSecurity, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Shield, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(AppLocalization.text("Безопасность и безопасные зоны"))
+        }
+        OutlinedButton(onClick = onOpenGeminiSettings, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(AppLocalization.text("Настройки ИИ-агента и ключ Gemini"))
+        }
+        OutlinedButton(onClick = onOpenRoute, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Route, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(AppLocalization.text("Построить маршрут"))
+        }
         Text(AppLocalization.text("Геопозиция передаётся только после явного согласия."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Text(AppLocalization.text("Обновление приложения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
