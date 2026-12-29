@@ -102,7 +102,7 @@ private data class FamilyRoutePin(val displayName: String, val originLabel: Stri
 class MainActivity : ComponentActivity() {
     private var launchGreetingText by mutableStateOf<String?>(null)
     private var pendingPushConversationId by mutableStateOf<String?>(null)
-    private var greetingPlayer: FamilyGreeting? = null
+    private var geminiAudioPlayer: GeminiAudioPlayer? = null
     private var trackingGranted by mutableStateOf(false)
     private var backgroundLocationGranted by mutableStateOf(false)
     private var notificationsGranted by mutableStateOf(Build.VERSION.SDK_INT < 33)
@@ -185,8 +185,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        greetingPlayer?.shutdown()
-        greetingPlayer = null
+        geminiAudioPlayer?.shutdown()
+        geminiAudioPlayer = null
         super.onDestroy()
     }
 
@@ -222,12 +222,6 @@ class MainActivity : ComponentActivity() {
         appLanguage = familyPreferences.getString("app_language", "ru") ?: "ru"
         AppLocalization.initialize(this, appLanguage)
         applyAppLocale(appLanguage)
-        if (familyPreferences.getBoolean("greeting_enabled", true)) {
-            launchGreetingText = AppLocalization.text(FamilyGreeting.textForCurrentTime())
-            greetingPlayer = FamilyGreeting(this).also {
-                it.speak(launchGreetingText.orEmpty(), familyPreferences.getFloat("greeting_volume", 0.8f))
-            }
-        }
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         // Foreground location service is started while the app is visible.
@@ -299,6 +293,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     FamilyApp(
                     launchGreetingText = launchGreetingText,
+                    onGeminiGreeting = { greeting, audioBase64 ->
+                        launchGreetingText = greeting
+                        geminiAudioPlayer?.shutdown()
+                        geminiAudioPlayer = GeminiAudioPlayer(this@MainActivity).also { it.playBase64(audioBase64) }
+                    },
                     pushConversationId = pendingPushConversationId,
                     onPushConversationHandled = { pendingPushConversationId = null },
                     languageCode = appLanguage,
@@ -354,6 +353,7 @@ class MainActivity : ComponentActivity() {
 @Suppress("LongParameterList")
 private fun FamilyApp(
     launchGreetingText: String?,
+    onGeminiGreeting: (String, String) -> Unit,
     pushConversationId: String?,
     onPushConversationHandled: () -> Unit,
     languageCode: String,
@@ -384,7 +384,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange, onGeminiGreeting) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -588,6 +588,7 @@ private fun FamilyHome(
     onPushConversationHandled: () -> Unit,
     languageCode: String,
     onLanguageChange: (String) -> Unit,
+    onGeminiGreeting: (String, String) -> Unit,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -612,6 +613,7 @@ private fun FamilyHome(
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
@@ -625,6 +627,17 @@ private fun FamilyHome(
         } finally {
             familyLoaded = true
         }
+    }
+
+    LaunchedEffect(familyId, familyLoaded) {
+        if (!familyLoaded || familyId == null) return@LaunchedEffect
+        val preferences = context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+        if (!preferences.getBoolean("greeting_enabled", true)) return@LaunchedEffect
+        runCatching { backend.generateGeminiGreeting(languageCode) }
+            .onSuccess { (greeting, audioBase64) -> onGeminiGreeting(greeting, audioBase64) }
+            .onFailure { failure ->
+                error = failure.message ?: "Gemini не смог подготовить голосовое приветствие."
+            }
     }
 
     LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
