@@ -81,7 +81,7 @@ jobs:
 
       - name: Build signed baseline APK for in-place update verification
         env:
-          APP_VERSION_CODE: ${{ inputs.version_code }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '9' }}
         run: |
           set -euo pipefail
           BASELINE_VERSION_CODE=$((APP_VERSION_CODE - 1))
@@ -97,14 +97,14 @@ jobs:
 
       - name: Build signed release APK and Google Play bundle
         env:
-          APP_VERSION_NAME: ${{ inputs.version_name }}
-          APP_VERSION_CODE: ${{ inputs.version_code }}
+          APP_VERSION_NAME: ${{ inputs.version_name || '0.8.1' }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '9' }}
         run: gradle assembleRelease bundleRelease --stacktrace
 
       - name: Verify APK and App Bundle signatures and preserve key identity
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '9' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -252,8 +252,8 @@ jobs:
 
       - name: Prepare public update package
         env:
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.8.1' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '9' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -271,7 +271,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '9' }}
         with:
           api-level: 29
           target: google_apis
@@ -293,7 +293,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '9' }}
         with:
           api-level: 35
           target: google_apis
@@ -314,7 +314,7 @@ jobs:
         if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.8.1' }}
         run: |
           set -euo pipefail
           RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"
