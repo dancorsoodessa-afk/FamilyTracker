@@ -266,5 +266,10 @@
   "Не удалось проверить состояние уведомлений.": "Status notifikasi tidak dapat diperiksa.",
   "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Sinyal SOS akan disimpan di server. Notifikasi bergantung pada konfigurasi Firebase dan pendaftaran perangkat keluarga.",
   "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Sinyal SOS disimpan, tetapi notifikasi push tidak dikirim. Periksa status Firebase dan pendaftaran perangkat.",
-  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Sinyal SOS hanya dikirim ke beberapa perangkat; pengiriman belum dikonfirmasi."
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Sinyal SOS hanya dikirim ke beberapa perangkat; pengiriman belum dikonfirmasi.",
+  "Путь": "Jalur",
+  "Широта: %.5f": "Lintang: %.5f",
+  "Долгота: %.5f": "Bujur: %.5f",
+  "Время последней работы GPS неизвестно": "Waktu aktivitas GPS terakhir tidak tersedia",
+  "Последняя работа GPS: QZVAR0QZ": "Aktivitas GPS terakhir: QZVAR0QZ"
 }
