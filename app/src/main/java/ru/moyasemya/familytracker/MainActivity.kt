@@ -582,6 +582,7 @@ private fun FamilyHome(
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
+    var showSafeZones by remember { mutableStateOf(false) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pushConversationId) {
         if (!pushConversationId.isNullOrBlank()) {
@@ -768,29 +769,30 @@ private fun FamilyHome(
                     }
                 }
             )
-            3 -> MapScreen(
-                Modifier.padding(padding), backend, familyId, familyName, darkTheme, onDarkThemeChange, trackingGranted, sharing, backgroundLocationGranted,
-                enableLocation = {
-                    pendingEnableSharing = true
-                    if (!trackingGranted) requestLocation()
-                },
-                requestBackgroundLocation = requestBackgroundLocation,
-                startZoneSelection = false,
-                onZoneSelectionHandled = {},
-                onSos = {
-                    playSosWarning()
-                    scope.launch {
-                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
-                    }
-                },
-                error = error,
-                securityOnly = true,
-                doveFlights = pendingDoveFlights,
-                onDoveFlightsFinished = { pendingDoveFlights = emptyList() },
-                onOpenRoute = { tab = 5 },
-                onCreateZone = { zoneSelectionRequested = true; tab = 0 }
-            )
+            3 -> if (showSafeZones) {
+                SafeZonesListScreen(
+                    Modifier.padding(padding),
+                    backend,
+                    onBack = { showSafeZones = false },
+                    onCreateZone = { showSafeZones = false; zoneSelectionRequested = true; tab = 0 }
+                )
+            } else {
+                SecurityOverviewScreen(
+                    Modifier.padding(padding),
+                    backend,
+                    trackingGranted,
+                    notificationsGranted,
+                    onSos = {
+                        playSosWarning()
+                        scope.launch {
+                            runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                                .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                        }
+                    },
+                    onOpenZones = { showSafeZones = true },
+                    onCreateZone = { zoneSelectionRequested = true; tab = 0 }
+                )
+            }
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
@@ -798,6 +800,300 @@ private fun FamilyHome(
             )
             else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
         }
+    }
+}
+
+
+@Composable
+private fun SecurityOverviewScreen(
+    modifier: Modifier,
+    backend: FamilyBackend,
+    trackingGranted: Boolean,
+    notificationsGranted: Boolean,
+    onSos: () -> Unit,
+    onOpenZones: () -> Unit,
+    onCreateZone: () -> Unit
+) {
+    val context = LocalContext.current
+    val familyId = backend.familyId()
+    val dao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
+    var confirmSos by remember { mutableStateOf(false) }
+
+    LaunchedEffect(familyId) {
+        if (familyId.isNullOrBlank()) {
+            zones = emptyList()
+        } else {
+            zones = runCatching { syncSafeZones(backend, dao, familyId) }
+                .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.headlineLarge)
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        zones.count { it.enabled }.toString() + " · " + AppLocalization.text("Безопасные зоны"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("SOS", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text("SOS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+                Button(
+                    onClick = { confirmSos = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("SOS") }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(zones.count { it.enabled }.toString(), style = FamilyDesign.TechnicalData)
+                    IconButton(onClick = onOpenZones) { Icon(Icons.Default.ChevronRight, contentDescription = AppLocalization.text("Безопасные зоны")) }
+                }
+                OutlinedButton(onClick = onCreateZone, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(AppLocalization.text("Добавить безопасную зону"))
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Геопозиция"), modifier = Modifier.weight(1f))
+                    Icon(
+                        if (trackingGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
+                    )
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Уведомления"), modifier = Modifier.weight(1f))
+                    Icon(
+                        if (notificationsGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmSos) {
+        AlertDialog(
+            onDismissRequest = { confirmSos = false },
+            title = { Text("SOS") },
+            text = { Text("SOS") },
+            confirmButton = {
+                TextButton(onClick = { confirmSos = false; onSos() }) { Text(AppLocalization.text("Отправить")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSos = false }) { Text(AppLocalization.text("Отмена")) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SafeZonesListScreen(
+    modifier: Modifier,
+    backend: FamilyBackend,
+    onBack: () -> Unit,
+    onCreateZone: () -> Unit
+) {
+    val context = LocalContext.current
+    val familyId = backend.familyId()
+    val dao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val scope = rememberCoroutineScope()
+    var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
+    var editingZone by remember { mutableStateOf<SafeZoneEntity?>(null) }
+    var deletingZone by remember { mutableStateOf<SafeZoneEntity?>(null) }
+    var zoneName by remember { mutableStateOf("") }
+    var zoneRadius by remember { mutableFloatStateOf(FamilyDesign.DefaultSafeZoneRadiusMeters) }
+    var notifyOnEnter by remember { mutableStateOf(true) }
+    var notifyOnExit by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(familyId) {
+        if (familyId.isNullOrBlank()) {
+            zones = emptyList()
+        } else {
+            zones = runCatching { syncSafeZones(backend, dao, familyId) }
+                .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppLocalization.text("Безопасные зоны")) }
+            Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onCreateZone) { Icon(Icons.Default.Add, contentDescription = AppLocalization.text("Добавить безопасную зону")) }
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (zones.none { it.deletedAt == null }) {
+                Text(AppLocalization.text("Безопасные зоны"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            zones.filter { it.deletedAt == null }.forEach { zone ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(zone.name, style = MaterialTheme.typography.titleMedium)
+                                Text(AppLocalization.text("Радиус " + zone.radiusMeters.toInt() + " м"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(
+                                if (zone.enabled) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (zone.enabled) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        HorizontalDivider()
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = {
+                                editingZone = zone
+                                zoneName = zone.name
+                                zoneRadius = zone.radiusMeters
+                                notifyOnEnter = zone.notifyOnEnter
+                                notifyOnExit = zone.notifyOnExit
+                            }) { Text(AppLocalization.text("Изменить зону")) }
+                            TextButton(onClick = { deletingZone = zone }) {
+                                Text(AppLocalization.text("Удалить зону"), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+        Button(onClick = onCreateZone, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(AppLocalization.text("Добавить безопасную зону"))
+        }
+    }
+
+    editingZone?.let { zone ->
+        AlertDialog(
+            onDismissRequest = { editingZone = null },
+            title = { Text(AppLocalization.text("Изменить зону")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = zoneName,
+                        onValueChange = { zoneName = it },
+                        label = { Text(AppLocalization.text("Название зоны")) },
+                        singleLine = true
+                    )
+                    Text(AppLocalization.text("Радиус " + zoneRadius.toInt() + " м"))
+                    Slider(value = zoneRadius, onValueChange = { zoneRadius = it }, valueRange = 25f..1000f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = notifyOnEnter, onCheckedChange = { notifyOnEnter = it })
+                        Text(AppLocalization.text("Уведомлять при входе"))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = notifyOnExit, onCheckedChange = { notifyOnExit = it })
+                        Text(AppLocalization.text("Уведомлять при выходе"))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = zoneName.isNotBlank(), onClick = {
+                    val updated = zone.copy(
+                        name = zoneName.trim(),
+                        radiusMeters = zoneRadius,
+                        notifyOnEnter = notifyOnEnter,
+                        notifyOnExit = notifyOnExit,
+                        createdAt = System.currentTimeMillis(),
+                        deletedAt = null
+                    )
+                    scope.launch {
+                        runCatching {
+                            dao.putZone(updated)
+                            runCatching { backend.upsertSafeZone(updated) }
+                        }.onSuccess {
+                            zones = dao.zones(zone.familyId).filter { it.deletedAt == null }
+                            editingZone = null
+                            error = null
+                        }.onFailure { error = it.message }
+                    }
+                }) { Text(AppLocalization.text("Сохранить")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingZone = null }) { Text(AppLocalization.text("Отмена")) }
+            }
+        )
+    }
+
+    deletingZone?.let { zone ->
+        AlertDialog(
+            onDismissRequest = { deletingZone = null },
+            title = { Text(AppLocalization.text("Удалить зону")) },
+            text = { Text(zone.name) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching {
+                            dao.putZone(zone.copy(deletedAt = System.currentTimeMillis()))
+                            runCatching { backend.deleteSafeZone(zone.id) }
+                        }.onSuccess {
+                            zones = dao.zones(zone.familyId).filter { it.deletedAt == null }
+                            deletingZone = null
+                            error = null
+                        }.onFailure { error = it.message }
+                    }
+                }) { Text(AppLocalization.text("Удалить")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingZone = null }) { Text(AppLocalization.text("Отмена")) }
+            }
+        )
     }
 }
 
