@@ -6,6 +6,7 @@ create table if not exists public.family_daily_poem_cache (
   updated_at timestamptz not null default now()
 );
 alter table public.family_daily_poem_cache enable row level security;
+drop policy if exists deny_direct_access on public.family_daily_poem_cache;
 create policy deny_direct_access on public.family_daily_poem_cache
   for all to anon, authenticated using (false) with check (false);
 revoke all on public.family_daily_poem_cache from public, anon, authenticated;
