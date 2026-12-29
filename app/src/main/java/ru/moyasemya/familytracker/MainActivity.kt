@@ -723,7 +723,7 @@ private fun FamilyHome(
                                 error = when (result.optString("push_status")) {
                                     "accepted" -> null
                                     "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
-                                    else -> AppLocalization.text("Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.")
+                                    else -> AppLocalization.text("Сигнал SOS сохранён, но уведомление не отправлено. Проверьте подключение уведомлений на телефонах.")
                                 }
                             }
                             .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS" }
@@ -1498,7 +1498,18 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 runCatching {
                                     val conversation = backend.createDirectConversation(recipientId)
                                     backend.sendMessage(conversation, body)
-                                    val origin = ownLocation
+                                    val origin = ownLocation ?: runCatching {
+                                        val ownId = backend.deviceProfileId()
+                                        val rows = backend.loadFamilyLocations()
+                                        (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                            .firstOrNull { it.optString("profile_id") == ownId }
+                                            ?.let { row -> LocationPin(
+                                                row.optString("display_name", "Мой телефон"),
+                                                row.optDouble("latitude"), row.optDouble("longitude"),
+                                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                                latestLocationTimestamp(row), ownId
+                                            ) }
+                                    }.getOrNull()
                                     if (origin != null) mapDoveFlights = listOf(DoveFlight(
                                         "map-${System.currentTimeMillis()}", origin.latitude, origin.longitude,
                                         recipient.latitude, recipient.longitude
