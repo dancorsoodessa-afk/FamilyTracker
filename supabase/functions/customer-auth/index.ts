@@ -13,6 +13,11 @@ function reply(body: unknown, status = 200) {
   });
 }
 
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function isPwnedPassword(password: string): Promise<boolean> {
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password));
   const hash = Array.from(new Uint8Array(digest), (byte) =>
@@ -76,6 +81,54 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, secretKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    if (!["register", "login", "migrate"].includes(String(action))) {
+      return reply({ error: "Неизвестное действие" }, 400);
+    }
+    const clientIp = (
+      req.headers.get("cf-connecting-ip") ??
+      req.headers.get("x-real-ip") ??
+      req.headers.get("x-forwarded-for")?.split(",")[0] ??
+      ""
+    ).trim();
+    if (!clientIp || clientIp.length > 128) {
+      return reply({ error: "Не удалось безопасно определить источник запроса" }, 503);
+    }
+    const ratePolicy = action === "register"
+      ? { ipLimit: 5, identityLimit: 2, windowSeconds: 3600 }
+      : action === "migrate"
+      ? { ipLimit: 8, identityLimit: 3, windowSeconds: 3600 }
+      : { ipLimit: 20, identityLimit: 8, windowSeconds: 900 };
+    const identity = action === "migrate"
+      ? `legacy:${legacyUsername}`
+      : username ? `username:${username}` : `email:${email}`;
+    const ipBucket = await sha256Hex(`family-auth:${action}:ip:${clientIp}`);
+    const identityBucket = await sha256Hex(`family-auth:${action}:identity:${identity}`);
+    const [ipLimitResult, identityLimitResult] = await Promise.all([
+      admin.rpc("consume_family_auth_rate_limit", {
+        p_bucket_key: ipBucket,
+        p_action: action,
+        p_limit: ratePolicy.ipLimit,
+        p_window_seconds: ratePolicy.windowSeconds,
+      }),
+      admin.rpc("consume_family_auth_rate_limit", {
+        p_bucket_key: identityBucket,
+        p_action: action,
+        p_limit: ratePolicy.identityLimit,
+        p_window_seconds: ratePolicy.windowSeconds,
+      }),
+    ]);
+    if (ipLimitResult.error || identityLimitResult.error) {
+      console.error("Family auth rate limiter unavailable");
+      return reply({ error: "Защита авторизации временно недоступна. Повторите позже." }, 503);
+    }
+    if (ipLimitResult.data !== true || identityLimitResult.data !== true) {
+      return reply({
+        error: "Слишком много попыток. Подождите и повторите позже.",
+        retry_after_seconds: ratePolicy.windowSeconds,
+      }, 429);
+    }
+
     let expectedAuthUserId: string | null = null;
 
     if (action === "register" && username) {
