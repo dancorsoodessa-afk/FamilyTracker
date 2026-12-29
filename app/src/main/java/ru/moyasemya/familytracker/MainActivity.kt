@@ -1899,13 +1899,13 @@ private fun FamilyScreen(
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "familytracker://join?code=" + Uri.encode(inviteCode)
                 Text(AppLocalization.text("Код: $inviteCode"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Text(AppLocalization.text("Ссылка для приглашения"), fontWeight = FontWeight.SemiBold)
+                Text(AppLocalization.text("Ссылка для открытия приложения"), fontWeight = FontWeight.SemiBold)
                 Text(inviteLink, style = MaterialTheme.typography.bodySmall)
                 InviteQr(inviteLink)
                 OutlinedButton(onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink")
+                        putExtra(Intent.EXTRA_TEXT, "Вступить в семью «Моя семья»: $inviteLink\nКод для ручного ввода: $inviteCode")
                     }
                     context.startActivity(Intent.createChooser(send, "Отправить приглашение"))
                 }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Поделиться ссылкой")) }
