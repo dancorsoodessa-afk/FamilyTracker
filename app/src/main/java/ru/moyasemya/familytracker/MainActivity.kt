@@ -2321,7 +2321,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     if (message.isSystem) backend.dismissFamilyNotification(message.id)
                                     else backend.dismissMessage(message.id)
                                 }.onSuccess {
-                                    if (message.isSystem) zoneNotifications = zoneNotifications.filterNot { it.id != message.id }
+                                    if (message.isSystem) zoneNotifications = zoneNotifications.filterNot { it.id == message.id }
                                     else messages = messages.filterNot { it.id == message.id }
                                 }.onFailure { onError(it.message ?: "Не удалось удалить сообщение") }
                             }
