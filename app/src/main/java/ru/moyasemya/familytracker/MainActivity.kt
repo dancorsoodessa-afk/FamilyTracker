@@ -708,7 +708,16 @@ private fun FamilyHome(
                     playSosWarning()
                     scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                            .onSuccess { result ->
+                                error = when (result.optString("push_status")) {
+                                    "not_configured" -> AppLocalization.text("SOS сохранён, но Firebase не настроен; уведомление не отправлено.")
+                                    "no_recipients" -> AppLocalization.text("SOS сохранён, но нет зарегистрированных устройств для уведомлений.")
+                                    "partial" -> AppLocalization.text("SOS частично отправлен в Firebase; доставка не подтверждена.")
+                                    "failed" -> AppLocalization.text("SOS сохранён, но уведомление не отправлено.")
+                                    else -> null
+                                }
+                            }
+                            .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS" }
                     }
                 },
                 error = error,
@@ -821,10 +830,26 @@ private fun SecurityOverviewScreen(
     onCreateZone: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val familyId = backend.familyId()
     val dao = remember { LocalFamilyDatabase.get(context).familyDao() }
     var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     var confirmSos by remember { mutableStateOf(false) }
+    var pushHealth by remember { mutableStateOf<JSONObject?>(null) }
+    var pushHealthLoading by remember { mutableStateOf(true) }
+    var pushHealthError by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshPushHealth() {
+        pushHealthLoading = true
+        pushHealthError = null
+        runCatching { backend.checkPushHealth() }
+            .onSuccess { pushHealth = it }
+            .onFailure {
+                pushHealth = null
+                pushHealthError = it.message ?: "Не удалось проверить состояние уведомлений."
+            }
+        pushHealthLoading = false
+    }
 
     LaunchedEffect(familyId) {
         if (familyId.isNullOrBlank()) {
@@ -833,6 +858,7 @@ private fun SecurityOverviewScreen(
             zones = runCatching { syncSafeZones(backend, dao, familyId) }
                 .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
         }
+        refreshPushHealth()
     }
 
     Column(
@@ -920,6 +946,39 @@ private fun SecurityOverviewScreen(
                         tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
                     )
                 }
+                HorizontalDivider()
+                Text(AppLocalization.text("Состояние push-уведомлений"), style = MaterialTheme.typography.titleSmall)
+                if (pushHealthLoading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else if (pushHealthError != null) {
+                    Text(AppLocalization.text("Не удалось проверить состояние уведомлений."),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(AppLocalization.text("Сервер Firebase"), modifier = Modifier.weight(1f))
+                        Text(AppLocalization.text(if (pushHealth?.optBoolean("serverConfigured") == true) "Настроен" else "Не настроен"),
+                            color = if (pushHealth?.optBoolean("serverConfigured") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(AppLocalization.text("Это устройство"), modifier = Modifier.weight(1f))
+                        Text(AppLocalization.text(if (pushHealth?.optBoolean("deviceRegistered") == true) "Зарегистрировано" else "Не зарегистрировано"),
+                            color = if (pushHealth?.optBoolean("deviceRegistered") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(enabled = !pushHealthLoading, onClick = { scope.launch { refreshPushHealth() } }) {
+                    Text(AppLocalization.text("Проверить снова"))
+                }
+                OutlinedButton(
+                    onClick = { SosVoiceAlert.speak(context, "Внимание! Внимание! Нужна помощь.", "ru") },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(AppLocalization.text("Проверить голосовой сигнал SOS"))
+                }
+                Text(AppLocalization.text("Проверка голоса не отправляет сигнал SOS."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
             }
         }
     }
@@ -928,7 +987,7 @@ private fun SecurityOverviewScreen(
         AlertDialog(
             onDismissRequest = { confirmSos = false },
             title = { Text("SOS") },
-            text = { Text("SOS") },
+            text = { Text(AppLocalization.text("Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.")) },
             confirmButton = {
                 TextButton(onClick = { confirmSos = false; onSos() }) { Text(AppLocalization.text("Отправить")) }
             },

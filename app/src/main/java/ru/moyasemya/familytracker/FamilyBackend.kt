@@ -676,6 +676,11 @@ class FamilyBackend(context: Context) {
                 .put("p_occurred_at", java.time.Instant.ofEpochMilli(event.occurredAt).toString()))
         }
 
+    suspend fun checkPushHealth(): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            request("POST", "/functions/v1/family-push", deviceArgs().put("type", "health"))
+        }
+
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val payload = deviceArgs().put("p_message", message)
         prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
@@ -685,13 +690,34 @@ class FamilyBackend(context: Context) {
         val result = rpc("device_send_sos", payload)
         val alertId = result.optString("value")
         if (alertId.isNotBlank()) {
-            // SOS remains recorded even if Firebase credentials are not ready.
-            runCatching {
-                request("POST", "/functions/v1/family-push",
-                    deviceArgs()
-                        .put("type", "sos")
-                        .put("alert_id", alertId))
+            try {
+                val push = request("POST", "/functions/v1/family-push",
+                    deviceArgs().put("type", "sos").put("alert_id", alertId))
+                val accepted = push.optInt("sent")
+                val failed = push.optInt("failed")
+                result.put("push_accepted", accepted)
+                result.put("push_failed", failed)
+                result.put("push_status", when {
+                    accepted > 0 && failed > 0 -> "partial"
+                    accepted > 0 -> "accepted"
+                    failed > 0 -> "failed"
+                    else -> "no_recipients"
+                })
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                val messageText = failure.message.orEmpty()
+                result.put("push_accepted", 0)
+                result.put("push_failed", 0)
+                result.put(
+                    "push_status",
+                    if (messageText.contains("Firebase", ignoreCase = true) &&
+                        (messageText.contains("not configured", ignoreCase = true) ||
+                            messageText.contains("не подключ", ignoreCase = true))
+                    ) "not_configured" else "failed"
+                )
             }
+        } else {
+            result.put("push_status", "not_sent")
         }
         result
     }
