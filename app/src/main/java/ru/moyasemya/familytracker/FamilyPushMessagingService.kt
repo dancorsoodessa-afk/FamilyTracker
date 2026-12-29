@@ -35,7 +35,17 @@ class FamilyPushMessagingService : FirebaseMessagingService() {
         )
         ensureChannels(manager, languageCode)
         val isSos = type == "sos"
-        if (isSos) speakFamilySosAlert(applicationContext)
+        if (isSos) {
+            val alertId = data["alert_id"]
+            if (!alertId.isNullOrBlank()) {
+                val seenPrefs = getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                val seenIds = LinkedHashSet(seenPrefs.getStringSet("seen_sos_alert_ids", emptySet()).orEmpty())
+                if (!seenIds.add(alertId)) return
+                while (seenIds.size > 100) seenIds.remove(seenIds.first())
+                seenPrefs.edit().putStringSet("seen_sos_alert_ids", seenIds).apply()
+            }
+            speakFamilySosAlert(applicationContext)
+        }
         val messageId = data["message_id"]
         if (!isSos && !messageId.isNullOrBlank()) {
             val receiptWork = OneTimeWorkRequestBuilder<MessageDeliveryAckWorker>()
