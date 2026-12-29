@@ -29,8 +29,27 @@ class FamilyBackend(context: Context) {
     private val context = context.applicationContext
     private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
 
-    fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
-    fun accessToken(): String? = prefs.getString("access_token", null)
+    /**
+     * Migrates legacy plaintext secrets on first read. If Keystore access fails,
+     * the secret is not written back in plaintext.
+     */
+    private fun securePreference(key: String): String? {
+        val stored = prefs.getString(key, null) ?: return null
+        if (LocalSecretCipher.isEncrypted(stored)) {
+            return runCatching { LocalSecretCipher.decrypt(stored) }.getOrNull()
+        }
+        return runCatching {
+            saveSecurePreference(key, stored)
+            stored
+        }.getOrNull()
+    }
+
+    private fun saveSecurePreference(key: String, value: String) {
+        prefs.edit().putString(key, LocalSecretCipher.encrypt(value)).apply()
+    }
+
+    fun hasSession(): Boolean = !securePreference("access_token").isNullOrBlank()
+    fun accessToken(): String? = securePreference("access_token")
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
@@ -49,7 +68,7 @@ class FamilyBackend(context: Context) {
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
-            !prefs.getString("device_profile_key", null).isNullOrBlank()
+            !securePreference("device_profile_key").isNullOrBlank()
 
     fun pendingDeviceProfileName(): String =
         prefs.getString("pending_device_profile_name", null).orEmpty()
@@ -82,19 +101,19 @@ class FamilyBackend(context: Context) {
         }
 
     fun consumePendingInviteCode(): String {
-        val code = prefs.getString("pending_invite_code", "").orEmpty()
+        val code = securePreference("pending_invite_code").orEmpty()
         prefs.edit().remove("pending_invite_code").apply()
         return code
     }
 
     fun savePendingInviteCode(code: String) {
-        if (code.isNotBlank()) prefs.edit().putString("pending_invite_code", code.trim()).apply()
+        if (code.isNotBlank()) saveSecurePreference("pending_invite_code", code.trim())
     }
 
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
             ?: error("Сначала укажите имя этого телефона")
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePreference("device_profile_key")
             ?: error("Не найден ключ этого телефона. Зарегистрируйте профиль заново.")
         return JSONObject().put("p_profile_id", profileId).put("p_device_key", deviceKey)
     }
@@ -105,9 +124,9 @@ class FamilyBackend(context: Context) {
     suspend fun registerDeviceProfile(name: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
-            val key = prefs.getString("device_profile_key", null)
+            val key = securePreference("device_profile_key")
                 ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
-                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+                    .also { saveSecurePreference("device_profile_key", it) }
             val result = rpc("register_device_profile",
                 JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
             val profileId = result.optString("value").ifBlank { result.optString("id") }
@@ -121,18 +140,18 @@ class FamilyBackend(context: Context) {
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     fun signOut() {
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePreference("device_profile_key")
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
         prefs.edit()
             .putBoolean("sharing_enabled", false)
-            .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
             .apply()
+        deviceKey?.let { saveSecurePreference("device_profile_key", it) }
     }
 
     suspend fun authenticate(username: String, password: String, register: Boolean, displayName: String) =
@@ -157,16 +176,80 @@ class FamilyBackend(context: Context) {
             error("Сервер не выдал данные для входа. Повторите попытку.")
         }
         prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", result.optString("refresh_token"))
             .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
             .putString("user_id", id)
             .apply()
+        saveSecurePreference("access_token", token)
+        saveSecurePreference("refresh_token", result.optString("refresh_token"))
         if (!displayName.isNullOrBlank()) {
             val profile = JSONObject().put("id", id).put("display_name", displayName)
             request("POST", "/rest/v1/profiles?on_conflict=id", profile,
                 prefer = "resolution=merge-duplicates,return=minimal")
         }
+    }
+
+    suspend fun askGemini(prompt: String, language: String = "ru"): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов" }
+        require(language in FamilyLanguage.supportedCodes) { "Язык Gemini не поддерживается" }
+        val result = request(
+            "POST",
+            "/functions/v1/family-gemini",
+            JSONObject().put("prompt", prompt.trim()).put("language", language)
+        )
+        result.optString("answer").takeIf { it.isNotBlank() }
+            ?: error("Gemini не вернул ответ")
+    }
+
+    suspend fun translateMessage(text: String, targetLanguage: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(text.isNotBlank() && text.length <= 5000) { "Текст для перевода должен содержать от 1 до 5000 символов" }
+            require(targetLanguage in setOf("ru", "en", "uk", "be", "kk", "uz", "de", "fr", "es", "it", "pt", "pl", "tr", "ar", "hi", "zh", "ja", "ko", "vi", "id")) {
+                "Выбран неподдерживаемый язык"
+            }
+            val result = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject().put("text", text).put("target_language", targetLanguage)
+            )
+            result.optString("translation").takeIf { it.isNotBlank() }
+                ?: error("Перевод не получен")
+        }
+
+    suspend fun dailyKhayyamPoem(poemNumber: Int, language: String = "ru"): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(poemNumber in 1..178) { "Номер рубаи должен быть от 1 до 178" }
+            require(language in FamilyLanguage.supportedCodes) { "Язык стихотворения не поддерживается" }
+            request(
+                "POST",
+                "/functions/v1/family-daily-poem",
+                JSONObject().put("poem_number", poemNumber).put("language", language)
+            )
+        }
+
+    suspend fun buildFamilyRoute(
+        originLatitude: Double,
+        originLongitude: Double,
+        destinationLatitude: Double,
+        destinationLongitude: Double,
+        mode: String = "auto"
+    ): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(originLatitude in -90.0..90.0 && destinationLatitude in -90.0..90.0 &&
+            originLongitude in -180.0..180.0 && destinationLongitude in -180.0..180.0) {
+            "Координаты маршрута указаны неверно"
+        }
+        require(mode in setOf("auto", "pedestrian", "bicycle")) {
+            "Неподдерживаемый способ передвижения"
+        }
+        request(
+            "POST",
+            "/functions/v1/family-route",
+            JSONObject()
+                .put("origin_lat", originLatitude)
+                .put("origin_lon", originLongitude)
+                .put("destination_lat", destinationLatitude)
+                .put("destination_lon", destinationLongitude)
+                .put("mode", mode)
+        )
     }
 
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -525,18 +608,31 @@ class FamilyBackend(context: Context) {
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val payload = deviceArgs().put("p_message", message)
-        prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
+        securePreference("last_latitude")?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
             ?: payload.put("p_latitude", JSONObject.NULL)
-        prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
+        securePreference("last_longitude")?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
         rpc("device_send_sos", payload)
     }
 
+    suspend fun sendFamilyPush(type: String, alertId: String): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(type == "sos") { "Неподдерживаемый тип семейного уведомления" }
+            require(runCatching { UUID.fromString(alertId) }.isSuccess) {
+                "Некорректный идентификатор сигнала SOS"
+            }
+            request(
+                "POST",
+                "/functions/v1/family-push",
+                deviceArgs().put("type", type).put("alert_id", alertId)
+            )
+        }
+
     fun uploadLocation(location: Location) {
         if (!isSharingEnabled()) return
         if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
-        prefs.edit().putString("last_latitude", location.latitude.toString())
-            .putString("last_longitude", location.longitude.toString()).apply()
+        saveSecurePreference("last_latitude", location.latitude.toString())
+        saveSecurePreference("last_longitude", location.longitude.toString())
         if (!hasDeviceProfile()) return
         val battery = applicationBatteryLevel().coerceIn(0, 100)
         val payload = deviceArgs()
@@ -560,15 +656,16 @@ class FamilyBackend(context: Context) {
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
-        val refresh = prefs.getString("refresh_token", null) ?: return
+        val refresh = securePreference("refresh_token") ?: return
         val result = request("POST", "/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refresh), authenticated = false)
         val token = result.optString("access_token")
         if (token.isNotBlank()) {
-            prefs.edit().putString("access_token", token)
-                .putString("refresh_token", result.optString("refresh_token", refresh))
+            prefs.edit()
                 .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
                 .apply()
+            saveSecurePreference("access_token", token)
+            saveSecurePreference("refresh_token", result.optString("refresh_token", refresh))
         }
     }
 
