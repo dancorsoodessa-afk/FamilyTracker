@@ -2986,7 +2986,7 @@ private fun GeminiScreen(
     var keyDraft by remember { mutableStateOf("") }
     var keyBusy by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
-    var voiceReplies by remember { mutableStateOf(false) }
+    var voiceReplies by remember { mutableStateOf(true) }
     var attachment by remember { mutableStateOf<GeminiAttachment?>(null) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
 
