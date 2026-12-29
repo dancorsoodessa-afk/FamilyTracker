@@ -5,6 +5,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Apply only after the Firebase project owner adds app/google-services.json.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "ru.moyasemya.familytracker"
     compileSdk = 35
@@ -22,8 +27,8 @@ android {
         applicationId = "ru.moyasemya.familytracker"
         minSdk = 29
         targetSdk = 35
-        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 5
-        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.5.0"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 6
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.6.0"
         buildConfigField("String", "APP_VERSION_NAME", "\"${versionName}\"")
         buildConfigField("int", "APP_VERSION_CODE", versionCode.toString())
     }
@@ -48,6 +53,8 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Primary target device Huawei YAL-L21 uses arm64-v8a; keep Release APK lean.
+            ndk { abiFilters += "arm64-v8a" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (!releaseStoreFile.isNullOrBlank() &&
                 !releaseStorePassword.isNullOrBlank() &&
@@ -64,12 +71,15 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

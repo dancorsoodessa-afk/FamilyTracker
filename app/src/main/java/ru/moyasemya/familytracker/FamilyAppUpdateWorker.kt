@@ -28,6 +28,9 @@ import java.util.concurrent.TimeUnit
 
 class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val language = applicationContext.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+            .getString("app_language", "ru") ?: "ru"
+        AppLocalization.initialize(applicationContext, language)
         try {
             val connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -64,7 +67,7 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26) {
                 manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Обновления приложения", NotificationManager.IMPORTANCE_DEFAULT)
+                    NotificationChannel(CHANNEL_ID, AppLocalization.text("Обновления приложения"), NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -80,9 +83,9 @@ class FamilyAppUpdateWorker(context: Context, params: WorkerParameters) : Corout
                 NOTIFICATION_ID,
                 NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("Доступно обновление «Моя семья»")
-                    .setContentText("Версия $tag. Нажмите, чтобы скачать и установить.")
-                    .setStyle(NotificationCompat.BigTextStyle().bigText("Создатель выпустил новую версию $tag. Нажмите, чтобы скачать APK. Установка потребует подтверждения Android."))
+                    .setContentTitle(AppLocalization.text("Доступно обновление «Моя семья»"))
+                    .setContentText(AppLocalization.text("Версия $tag. Нажмите, чтобы скачать и установить."))
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(AppLocalization.text("Вышло обновление $tag. Нажмите, чтобы скачать APK. Для установки потребуется подтверждение Android.")))
                     .setContentIntent(downloadIntent)
                     .setAutoCancel(true)
                     .build()

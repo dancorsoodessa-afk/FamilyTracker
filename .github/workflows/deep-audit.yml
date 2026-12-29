@@ -114,9 +114,20 @@ jobs:
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
-          files = sorted(path for path in root.rglob("*") if path.is_file())
+          all_files = sorted(path for path in root.rglob("*") if path.is_file())
+          binary_suffixes = {".ttf", ".otf", ".png", ".jpg", ".jpeg", ".webp", ".so", ".dex", ".arsc", ".bin", ".mp3", ".wav", ".mp4"}
+          def is_text_file(path):
+              if path.suffix.lower() in binary_suffixes:
+                  return False
+              try:
+                  with path.open("rb") as source:
+                      return b"\x00" not in source.read(8192)
+              except OSError:
+                  return False
+          files = [path for path in all_files if is_text_file(path)]
+          print(f"Text files selected for APKLeaks signature scan: {len(files)}; binary files excluded: {len(all_files) - len(files)}.")
           if not files:
-              raise SystemExit("Independent JADX output contains no files")
+              raise SystemExit("Independent JADX output contains no text files")
           config = Path(apkleaks.__file__).resolve().parent.parent / "config" / "regexes.json"
           if not config.is_file():
               raise SystemExit("Pinned APKLeaks signature configuration is missing")
@@ -125,17 +136,22 @@ jobs:
           for name, expressions in patterns.items():
               if not isinstance(expressions, list):
                   expressions = [expressions]
-              matches = set()
+              matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
                   with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line in source:
+                      for line_number, line in enumerate(source, start=1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
-                                  matches.add(match.group())
+                                  value = match.group()
+                                  matches.setdefault(value, {
+                                      "match": value,
+                                      "file_path": str(path.relative_to(root)),
+                                      "line_number": line_number,
+                                  })
               if matches:
-                  groups.append({"name": name, "matches": sorted(matches)})
+                  groups.append({"name": name, "matches": list(matches.values())})
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
@@ -182,7 +198,18 @@ jobs:
                           return match[key]
               return None
 
-          def is_benign(pattern_name, value):
+          DEPENDENCY_LITERAL_PATHS = (
+              "sources/androidx/compose/foundation/relocation/",
+              "sources/androidx/compose/runtime/",
+              "sources/com/google/android/gms/internal/nearby/",
+              "sources/kotlin/collections/",
+              "sources/kotlin/io/encoding/",
+              "sources/kotlin/text/",
+              "sources/kotlinx/coroutines/",
+              "sources/okhttp3/FormBody.java",
+          )
+
+          def is_benign(pattern_name, value, file_path=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
@@ -196,6 +223,11 @@ jobs:
                       return False
                   if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
                       return False
+                  # These exact paths are decompiled third-party SDK/runtime classes,
+                  # not FamilyTracker source. Their generated URI/type literals are
+                  # allowlisted only after the credential-pattern checks above.
+                  if isinstance(file_path, str) and file_path.startswith(DEPENDENCY_LITERAL_PATHS):
+                      return True
                   query_values = [item for _, item in parse_qsl(parsed.query, keep_blank_values=True)]
                   path_segments = [item for item in parsed.path.split("/") if item]
                   if any(len(item) >= 32 and entropy(item) >= 4.0 for item in query_values + path_segments):
@@ -221,7 +253,8 @@ jobs:
               benign_count = suspicious_count = 0
               for match in matches:
                   value = candidate_value(match)
-                  benign = is_benign(pattern, value)
+                  file_path = match.get('file_path') if isinstance(match, dict) else None
+                  benign = is_benign(pattern, value, file_path)
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}

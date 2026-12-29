@@ -28,6 +28,7 @@ class GeofenceEventReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val dao = LocalFamilyDatabase.get(context).familyDao()
+                if (!FamilyBackend(context).isSharingEnabled()) return@launch
                 event.triggeringGeofences.orEmpty().forEach { fence ->
                     val zone = dao.zone(fence.requestId) ?: return@forEach
                     if (!zone.enabled) return@forEach
@@ -51,7 +52,7 @@ class GeofenceEventReceiver : BroadcastReceiver() {
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build()
                 WorkManager.getInstance(context).enqueueUniqueWork(
-                    "family-pending-event-delivery", ExistingWorkPolicy.APPEND_OR_REPLACE, request
+                    PendingEventDeliveryWorker.WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request
                 )
             } finally {
                 pending.finish()
