@@ -27,8 +27,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
-      - name: Clean build debug APK
-        run: gradle clean assembleDebug --no-build-cache --stacktrace
+      - name: Clean build debug and minified release APKs
+        run: gradle clean assembleDebug assembleRelease --no-build-cache --stacktrace
       - name: Locate Google Sign-In class origin
         shell: bash
         run: |
@@ -97,9 +97,9 @@ jobs:
           import zipfile
           from pathlib import Path
 
-          apks = list(Path("app/build/outputs/apk/debug").glob("*.apk"))
+          apks = list(Path("app/build/outputs/apk/release").glob("*.apk"))
           if len(apks) != 1:
-              raise SystemExit(f"Expected exactly one debug APK, found {len(apks)}")
+              raise SystemExit(f"Expected exactly one minified release APK, found {len(apks)}")
 
           forbidden_prefixes = (
               "Lcom/google/android/gms/auth/api/signin/",
@@ -148,9 +148,11 @@ jobs:
               raise SystemExit("Unused Google Sign-In / Games classes are packaged in the APK")
           print(f"Verified {len(dex_files)} DEX files: no Google Sign-In or Games class definitions")
           PY
-      - name: Upload APK for forensic review
+      - name: Upload APKs for forensic review
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: FamilyTracker-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: FamilyTracker-audit-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
