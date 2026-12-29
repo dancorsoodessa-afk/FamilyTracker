@@ -49,6 +49,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -492,21 +493,19 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     LaunchedEffect(familyId, lifecycleOwner) {
         if (familyId == null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                runCatching {
-                    val conversationId = backend.familyConversationId()
-                    val rows = backend.getMessages(conversationId)
-                    val latestFlight = (0 until rows.length()).mapNotNull { index ->
-                        rows.optJSONObject(index)?.optString("body")?.let(::parseDoveFlightMessage)
-                    }.lastOrNull()
-                    if (latestFlight != null &&
-                        System.currentTimeMillis() - latestFlight.sentAt in 0L..5000L &&
-                        activeDoveFlight?.id != latestFlight.id
-                    ) {
-                        activeDoveFlight = latestFlight
-                    }
+            val conversationId = runCatching { backend.familyConversationId() }.getOrNull()
+                ?: return@repeatOnLifecycle
+            val realtime = FamilyMessageRealtime(backend, conversationId) { body ->
+                val flight = parseDoveFlightMessage(body) ?: return@FamilyMessageRealtime
+                if (System.currentTimeMillis() - flight.sentAt in 0L..5000L) {
+                    activeDoveFlight = flight
                 }
-                delay(1200)
+            }
+            realtime.connect()
+            try {
+                awaitCancellation()
+            } finally {
+                realtime.close()
             }
         }
     }
@@ -1020,7 +1019,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         rows.optJSONObject(i)?.let { ChatLine(it.optString("sender_name", "Участник"), it.optString("body")) }
                     }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
-                delay(5000)
+                delay(45000)
             }
         }
     }
