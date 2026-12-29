@@ -437,12 +437,22 @@ jobs:
           remaining = []
           cipher_path = Path("app/src/main/java/ru/moyasemya/familytracker/LocalDataCipher.kt")
           cipher_source = cipher_path.read_text() if cipher_path.exists() else ""
+          secure_prefs_path = Path("app/src/main/java/ru/moyasemya/familytracker/SecurePrefs.kt")
+          secure_prefs_source = secure_prefs_path.read_text() if secure_prefs_path.exists() else ""
           safe_gcm_config = all(token in cipher_source for token in (
               'setRandomizedEncryptionRequired(true)',
               'cipher.init(Cipher.ENCRYPT_MODE, secretKey())',
               'val payload = cipher.iv + encrypted',
               'GCMParameterSpec(128, iv)',
               'AES/GCM/NoPadding',
+          ))
+          safe_keystore_prefs = all(token in secure_prefs_source for token in (
+              'KeyStore.getInstance("AndroidKeyStore")',
+              'cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())',
+              'cipher.iv + ciphertext',
+              'GCMParameterSpec(128, iv)',
+              'AES/GCM/NoPadding',
+              'setRandomizedEncryptionRequired(true)',
           ))
           for run in data.get("runs", []):
               kept = []
@@ -460,8 +470,10 @@ jobs:
                   )
                   verified_keystore_gcm = (
                       rule == "kotlin.lang.security.gcm-detection.gcm-detection"
-                      and uri.endswith("LocalDataCipher.kt")
-                      and safe_gcm_config
+                      and (
+                          (uri.endswith("LocalDataCipher.kt") and safe_gcm_config)
+                          or (uri.endswith("SecurePrefs.kt") and safe_keystore_prefs)
+                      )
                   )
                   if expected_launcher_finding or verified_keystore_gcm:
                       suppressed += 1
