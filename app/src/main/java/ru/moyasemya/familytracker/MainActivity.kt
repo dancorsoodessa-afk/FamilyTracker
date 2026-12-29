@@ -2029,7 +2029,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var showClearDialog by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
-    var cacheMessage by remember { mutableStateOf<String?>(null) }
     var flyingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var observedOutgoingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var initialMessagesLoaded by remember { mutableStateOf(false) }
@@ -2301,9 +2300,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     }
                 }
             }
-        }
-        if (cacheMessage != null) {
-            Text(AppLocalization.text(cacheMessage!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         var emojiMenuExpanded by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
