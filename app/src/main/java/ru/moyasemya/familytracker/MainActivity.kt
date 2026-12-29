@@ -990,8 +990,15 @@ private fun FamilyScreen(
         if (familyId != null) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    runCatching { familyMembers = backend.loadFamilyMembers() }
-                        .onFailure { onError(it.message ?: "Не удалось обновить список участников") }
+                    runCatching {
+                        familyMembers = backend.loadFamilyMembers()
+                        val ownId = backend.deviceProfileId()
+                        myAvatarKey = familyMembers.optJSONObject(0)?.let { first ->
+                            (0 until familyMembers.length()).mapNotNull { familyMembers.optJSONObject(it) }
+                                .firstOrNull { it.optString("profile_id") == ownId }
+                                ?.optString("avatar_key", "person")
+                        } ?: "person"
+                    }.onFailure { onError(it.message ?: "Не удалось обновить список участников") }
                     delay(60000)
                 }
             }
