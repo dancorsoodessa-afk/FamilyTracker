@@ -396,7 +396,6 @@ class FamilyBackend(context: Context) {
                 .put("p_conversation_id", conversationId)
                 .put("p_body", body)
                 .put("p_client_message_id", clientMessageId))
-        val messageId = result.optString("value")
         // Chat messages stay inside the in-app chat block; do not create OS notifications.
         result
     }
