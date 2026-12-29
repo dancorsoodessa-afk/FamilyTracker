@@ -553,8 +553,26 @@ private fun FamilyHome(
                 onSos = {
                     playSosWarning()
                     scope.launch {
-                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                        runCatching {
+                            val alert = backend.sendSos("Сигнал SOS! Нужна помощь.")
+                            val alertId = alert.optString("value").ifBlank { alert.optString("id") }
+                            check(alertId.isNotBlank()) { "Сигнал сохранён, но сервер не вернул его номер." }
+                            backend.sendFamilyPush("sos", alertId)
+                        }.onSuccess { delivery ->
+                            error = when {
+                                delivery.optBoolean("no_tokens") ->
+                                    "Сигнал SOS записан, но у участников семьи пока нет зарегистрированных push-уведомлений."
+                                delivery.optBoolean("no_recipients") ->
+                                    "Сигнал SOS записан, но нет других участников для уведомления."
+                                delivery.optInt("failed") > 0 ->
+                                    "Сигнал SOS записан. Не удалось доставить часть уведомлений."
+                                delivery.optInt("sent") > 0 -> null
+                                else -> "Сигнал SOS записан, но доставка уведомлений не подтверждена."
+                            }
+                        }.onFailure {
+                            error = "Сигнал SOS мог быть записан, но отправка уведомлений не подтверждена: " +
+                                (it.message ?: "ошибка сервера")
+                        }
                     }
                 },
                 error = error,
@@ -626,8 +644,26 @@ private fun FamilyHome(
                 onSos = {
                     playSosWarning()
                     scope.launch {
-                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                            .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                        runCatching {
+                            val alert = backend.sendSos("Сигнал SOS! Нужна помощь.")
+                            val alertId = alert.optString("value").ifBlank { alert.optString("id") }
+                            check(alertId.isNotBlank()) { "Сигнал сохранён, но сервер не вернул его номер." }
+                            backend.sendFamilyPush("sos", alertId)
+                        }.onSuccess { delivery ->
+                            error = when {
+                                delivery.optBoolean("no_tokens") ->
+                                    "Сигнал SOS записан, но у участников семьи пока нет зарегистрированных push-уведомлений."
+                                delivery.optBoolean("no_recipients") ->
+                                    "Сигнал SOS записан, но нет других участников для уведомления."
+                                delivery.optInt("failed") > 0 ->
+                                    "Сигнал SOS записан. Не удалось доставить часть уведомлений."
+                                delivery.optInt("sent") > 0 -> null
+                                else -> "Сигнал SOS записан, но доставка уведомлений не подтверждена."
+                            }
+                        }.onFailure {
+                            error = "Сигнал SOS мог быть записан, но отправка уведомлений не подтверждена: " +
+                                (it.message ?: "ошибка сервера")
+                        }
                     }
                 },
                 error = error,
