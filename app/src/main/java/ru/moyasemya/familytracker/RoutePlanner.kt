@@ -220,6 +220,8 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("Одесса, Украина") }
+    var downloadedAreas by remember { mutableStateOf(emptyList<DownloadedMapArea>()) }
+    var areaMenuExpanded by remember { mutableStateOf(false) }
     var originSuggestions by remember { mutableStateOf(emptyList<String>()) }
     var destinationSuggestions by remember { mutableStateOf(emptyList<String>()) }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
@@ -236,9 +238,9 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        val downloaded = runCatching { OfflineMapManager.listAreas(context) }.getOrDefault(emptyList())
-        val selectedArea = downloaded.firstOrNull { it.name.contains("Одес", ignoreCase = true) }
-            ?: downloaded.firstOrNull()
+        downloadedAreas = runCatching { OfflineMapManager.listAreas(context) }.getOrDefault(emptyList())
+        val selectedArea = downloadedAreas.firstOrNull { it.name.contains("Одес", ignoreCase = true) }
+            ?: downloadedAreas.firstOrNull()
         if (selectedArea != null) {
             city = if (selectedArea.name.contains("Одес", ignoreCase = true)) {
                 "Одесса, Украина"
@@ -353,6 +355,28 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        if (downloadedAreas.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { areaMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Выбрать загруженную карту")
+                }
+                DropdownMenu(expanded = areaMenuExpanded, onDismissRequest = { areaMenuExpanded = false }) {
+                    downloadedAreas.forEach { area ->
+                        DropdownMenuItem(
+                            text = { Text(area.name) },
+                            onClick = {
+                                city = if (area.name.contains("Одес", ignoreCase = true)) {
+                                    "Одесса, Украина"
+                                } else {
+                                    "${area.name}, Украина"
+                                }
+                                areaMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = origin,
