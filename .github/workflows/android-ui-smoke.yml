@@ -62,7 +62,7 @@ jobs:
           curl --connect-timeout 10 --max-time 30 -fsS "https://cocldutmmbuqzlnffkjv.supabase.co/functions/v1/family-invite?code=ABCDEF123456" | grep -F "intent://join?code=ABCDEF123456"
           timeout 30s adb shell am start -W -a android.intent.action.VIEW -d "familytracker://join?code=ABCDEF123456" ru.moyasemya.familytracker
           sleep 2
-          timeout 10s adb shell run-as ru.moyasemya.familytracker cat shared_prefs/family_session.xml | grep -q "ABCDEF123456"
+          timeout 10s adb shell run-as ru.moyasemya.familytracker sh -c 'test -s shared_prefs/family_session_secure.xml && ! grep -q "ABCDEF123456" shared_prefs/family_session_secure.xml && { [ ! -f shared_prefs/family_session.xml ] || ! grep -q "ABCDEF123456" shared_prefs/family_session.xml; }'
           export MAESTRO_VERSION=2.14.0
           timeout 150s bash -o pipefail -c 'curl --connect-timeout 15 --max-time 120 -fsSL "https://get.maestro.mobile.dev" | bash'
           timeout 180s "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
