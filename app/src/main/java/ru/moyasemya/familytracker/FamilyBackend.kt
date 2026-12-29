@@ -341,6 +341,7 @@ class FamilyBackend(context: Context) {
             var sent = 0
             var failed = 0
             var warning: String? = null
+            var shouldRetry = false
             if (messageId.isBlank()) {
                 warning = "Сообщение сохранено, но сервер не вернул его номер. Уведомление не подтверждено."
             } else {
@@ -358,16 +359,71 @@ class FamilyBackend(context: Context) {
                     )
                     sent = delivery.optInt("sent", 0)
                     failed = delivery.optInt("failed", 0)
-                    if (sent == 0 || failed > 0 || delivery.optBoolean("truncated", false)) {
-                        warning = "Сообщение сохранено, но уведомления доставлены не всем: отправлено $sent, ошибок $failed. Проверьте регистрацию устройств."
+                    when {
+                        delivery.optBoolean("no_recipients", false) -> Unit
+                        delivery.optBoolean("no_tokens", false) -> {
+                            warning = "Сообщение сохранено. На устройствах семьи пока нет push-токенов; приложение повторит отправку."
+                            shouldRetry = true
+                        }
+                        sent == 0 || failed > 0 -> {
+                            warning = "Сообщение сохранено, но уведомления доставлены не всем: отправлено $sent, ошибок $failed. Приложение повторит попытку."
+                            shouldRetry = true
+                        }
+                        delivery.optBoolean("truncated", false) -> {
+                            warning = "Уведомление отправлено не всем устройствам: список получателей превышает предел одной отправки."
+                        }
                     }
                 } catch (_: Exception) {
-                    warning = "Сообщение сохранено, но отправку уведомления подтвердить не удалось."
+                    warning = "Сообщение сохранено, но отправку уведомления подтвердить не удалось. Приложение повторит попытку."
+                    shouldRetry = true
                 }
+                if (shouldRetry) enqueuePushRetry("message", messageId, conversationId)
             }
             result.put("push_sent", sent).put("push_failed", failed)
             warning?.let { result.put("push_warning", it) }
             result
+        }
+
+    private fun enqueuePushRetry(type: String, referenceId: String, conversationId: String? = null) {
+        val request = androidx.work.OneTimeWorkRequestBuilder<FamilyPushRetryWorker>()
+            .setInputData(
+                androidx.work.workDataOf(
+                    FamilyPushRetryWorker.KEY_TYPE to type,
+                    FamilyPushRetryWorker.KEY_REFERENCE_ID to referenceId,
+                    FamilyPushRetryWorker.KEY_CONVERSATION_ID to (conversationId ?: "")
+                )
+            )
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30,
+                java.util.concurrent.TimeUnit.SECONDS
+            )
+            .build()
+        androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+            "family-push-retry-$type-$referenceId",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    suspend fun retryPush(type: String, referenceId: String, conversationId: String? = null): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val device = deviceArgs()
+            val payload = JSONObject()
+                .put("type", type)
+                .put("p_profile_id", device.optString("p_profile_id"))
+                .put("p_device_key", device.optString("p_device_key"))
+            when (type) {
+                "message" -> payload.put("conversation_id", conversationId).put("message_id", referenceId)
+                "sos" -> payload.put("alert_id", referenceId)
+                else -> error("Неизвестный тип уведомления")
+            }
+            request("POST", "/functions/v1/family-push", payload)
         }
 
     suspend fun markMessageDelivered(messageId: String) =
@@ -416,6 +472,7 @@ class FamilyBackend(context: Context) {
         var sent = 0
         var failed = 0
         var warning: String? = null
+        var shouldRetry = false
         try {
             val device = deviceArgs()
             val delivery = request(
@@ -429,12 +486,25 @@ class FamilyBackend(context: Context) {
             )
             sent = delivery.optInt("sent", 0)
             failed = delivery.optInt("failed", 0)
-            if (sent == 0 || failed > 0 || delivery.optBoolean("truncated", false)) {
-                warning = "Сигнал SOS сохранён, но уведомление доставлено не всем: отправлено $sent, ошибок $failed. Не считайте уведомление отправленным."
+            when {
+                delivery.optBoolean("no_recipients", false) -> Unit
+                delivery.optBoolean("no_tokens", false) -> {
+                    warning = "Сигнал SOS сохранён. На устройствах семьи пока нет push-токенов; приложение повторит отправку."
+                    shouldRetry = true
+                }
+                sent == 0 || failed > 0 -> {
+                    warning = "Сигнал SOS сохранён, но уведомление доставлено не всем: отправлено $sent, ошибок $failed. Приложение повторит попытку."
+                    shouldRetry = true
+                }
+                delivery.optBoolean("truncated", false) -> {
+                    warning = "Сигнал SOS отправлен не всем устройствам: список получателей превышает предел одной отправки."
+                }
             }
         } catch (_: Exception) {
-            warning = "Сигнал SOS сохранён в базе, но отправку уведомления подтвердить не удалось. Проверьте связь и устройства семьи."
+            warning = "Сигнал SOS сохранён в базе, но отправку уведомления подтвердить не удалось. Приложение повторит попытку."
+            shouldRetry = true
         }
+        if (shouldRetry) enqueuePushRetry("sos", alertId)
         result.put("push_sent", sent).put("push_failed", failed)
         warning?.let { result.put("push_warning", it) }
         result
