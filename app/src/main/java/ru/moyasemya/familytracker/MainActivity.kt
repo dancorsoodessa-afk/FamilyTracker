@@ -1081,20 +1081,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
+    var mapMessageDraft by remember { mutableStateOf("") }
+    var mapMessageSending by remember { mutableStateOf(false) }
+    var mapDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
     var is3D by remember {
         mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getBoolean("map_3d", false))
-    }
-    var deviceLocationEnabled by remember {
-        mutableStateOf(context.getSystemService(LocationManager::class.java).isLocationEnabled)
-    }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                deviceLocationEnabled = context.getSystemService(LocationManager::class.java).isLocationEnabled
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(startZoneSelection) {
         if (startZoneSelection) {
@@ -1199,8 +1191,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
-                                    row.optString("recorded_at").takeIf { it.isNotBlank() }
-                                        ?: row.optString("updated_at").takeIf { it.isNotBlank() }
+                                    row.optString("recorded_at").takeIf { it.isNotBlank() && it != "null" },
+                                    row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" },
+                                    row.optString("last_seen_at").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                     }
@@ -1386,7 +1379,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = maxHeight * 0.68f
+        val mapHeight = (maxHeight * 0.54f).coerceAtLeast(220.dp)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -1398,6 +1391,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         val onlineCount = familyLocations.size + if (ownLocation != null) 1 else 0
                         Text(AppLocalization.text("На связи: $onlineCount"), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onOpenRoute) {
+                        Icon(Icons.Default.Route, contentDescription = AppLocalization.text("Маршрут"))
                     }
                     IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
                         Icon(
@@ -1422,34 +1418,26 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         Spacer(Modifier.width(4.dp))
                         Text(AppLocalization.text("Создать зону"))
                     }
-                    Button(
-                        onClick = { confirmSos = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) { Text(AppLocalization.text("SOS"), color = Color.White) }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onOpenRoute) {
-                        Icon(Icons.Default.Route, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(AppLocalization.text("Маршрут А–Б"))
-                    }
-                }
                 Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
                     MapLibreMap(
                         Modifier.fillMaxSize(),
                         familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                         safeZones,
                         routes = familyRoutes,
-                        doveFlights = doveFlights,
+                        doveFlights = doveFlights + mapDoveFlights,
                         is3D = is3D,
                         onToggle3D = {
                             is3D = !is3D
                             context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
                                 .edit().putBoolean("map_3d", is3D).apply()
                         },
-                        onDoveFlightsFinished = onDoveFlightsFinished,
+                        onDoveFlightsFinished = {
+                            mapDoveFlights = emptyList()
+                            onDoveFlightsFinished()
+                        },
+                        onMemberTap = { selectedMapMember = it },
                         onMapTap = { point ->
                             if (selectingZonePoint) {
                                 selectedZonePoint = point
@@ -1459,50 +1447,60 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     )
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(selectedMapMember?.displayName ?: AppLocalization.text("Выберите человека на карте"),
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    OutlinedTextField(value = mapMessageDraft, onValueChange = { mapMessageDraft = it.take(1000) },
+                        modifier = Modifier.weight(2f), placeholder = { Text(AppLocalization.text("Сообщение")) },
+                        enabled = selectedMapMember != null && !mapMessageSending, singleLine = true)
+                    IconButton(
+                        enabled = selectedMapMember?.profileId != null && mapMessageDraft.isNotBlank() && !mapMessageSending,
+                        onClick = {
+                            val recipient = selectedMapMember ?: return@IconButton
+                            val recipientId = recipient.profileId ?: return@IconButton
+                            val body = mapMessageDraft.trim()
+                            mapMessageSending = true
+                            scope.launch {
+                                runCatching {
+                                    val conversation = backend.createDirectConversation(recipientId)
+                                    backend.sendMessage(conversation, body)
+                                    val origin = ownLocation ?: runCatching {
+                                        val ownId = backend.deviceProfileId()
+                                        val rows = backend.loadFamilyLocations()
+                                        (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                            .firstOrNull { it.optString("profile_id") == ownId }
+                                            ?.let { row -> LocationPin(
+                                                row.optString("display_name", "Мой телефон"),
+                                                row.optDouble("latitude"), row.optDouble("longitude"),
+                                                if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
+                                                row.optString("recorded_at"), ownId
+                                            ) }
+                                    }.getOrNull()
+                                    if (origin != null) mapDoveFlights = listOf(DoveFlight(
+                                        "map-${System.currentTimeMillis()}", origin.latitude, origin.longitude,
+                                        recipient.latitude, recipient.longitude
+                                    ))
+                                    mapMessageDraft = ""
+                                }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
+                                mapMessageSending = false
+                            }
+                        }
+                    ) {
+                        if (mapMessageSending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Send, AppLocalization.text("Отправить сообщение"))
+                    }
+                }
             }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (!deviceLocationEnabled) {
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(AppLocalization.text("Геолокация отключена"), fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(AppLocalization.text("Включите геолокацию телефона, чтобы участники семьи видели актуальное местоположение."),
-                                color = MaterialTheme.colorScheme.onErrorContainer)
-                            TextButton(onClick = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }) { Text(AppLocalization.text("Открыть настройки геолокации")) }
-                        }
-                    }
-                }
                 (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(AppLocalization.text(lowBattery.recordedAt?.let { "Геопозиция обновлена: ${formatChatTimestamp(it)}" } ?: "Время последнего обновления не получено"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                        }
-                    }
-                }
-                familyLocations.filter { isLocationStale(it.recordedAt) }.forEach { stale ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(AppLocalization.text("Устаревшая геопозиция: ${stale.displayName}"), fontWeight = FontWeight.SemiBold)
-                            Text(
-                                stale.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" }
-                                    ?: "Время обновления неизвестно",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(AppLocalization.text("Это последнее известное местоположение, а не текущие координаты."), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1662,7 +1660,16 @@ private fun parseServerTime(value: String?): Long? =
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
     }
 
-private fun isLocationStale(recordedAt: String?, maxAgeMinutes: Long = 5): Boolean {
+private fun latestLocationTimestamp(row: JSONObject): String? {
+    val latest = maxOf(
+        parseServerTime(row.optString("recorded_at")) ?: 0L,
+        parseServerTime(row.optString("updated_at")) ?: 0L,
+        parseServerTime(row.optString("last_seen_at")) ?: 0L
+    )
+    return latest.takeIf { it > 0L }?.let { java.time.Instant.ofEpochMilli(it).toString() }
+}
+
+private fun isLocationStale(recordedAt: String?, maxAgeMinutes: Long = 15): Boolean {
     val recorded = parseServerTime(recordedAt) ?: return true
     return System.currentTimeMillis() - recorded > maxAgeMinutes * 60_000L
 }
