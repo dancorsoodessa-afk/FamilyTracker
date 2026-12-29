@@ -3002,10 +3002,10 @@ private fun GeminiScreen(
         }
 
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(enabled = geminiConfigured && !busy, onClick = {
+            IconButton(enabled = !busy, onClick = {
                 attachmentLauncher.launch("*/*")
             }) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл")) }
-            IconButton(enabled = geminiConfigured && !busy, onClick = {
+            IconButton(enabled = !busy, onClick = {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
