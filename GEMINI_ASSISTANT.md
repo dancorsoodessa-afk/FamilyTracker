@@ -22,3 +22,5 @@ The app never prints or logs the API key. The Gemini status endpoint returns onl
 ## Data boundaries
 
 The assistant receives the text the user submits and the recent chat turns shown in the Gemini tab. It does not receive family location, SOS history, contacts, or private chats automatically. News links open externally in the browser.
+
+The Gemini page presents the time-based greeting first, then current headlines, then the daily poem.
