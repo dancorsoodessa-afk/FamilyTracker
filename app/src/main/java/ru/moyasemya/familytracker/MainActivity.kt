@@ -528,6 +528,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var showZoneDialog by remember { mutableStateOf(false) }
     var selectingZonePoint by remember { mutableStateOf(false) }
     var activeDoveFlight by remember { mutableStateOf<DoveFlight?>(null) }
+    var lastPlayedFlightId by remember { mutableStateOf<String?>(null) }
     var showDoveDialog by remember { mutableStateOf(false) }
     var sendingDove by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -539,10 +540,27 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val conversationId = runCatching { backend.familyConversationId() }.getOrNull()
                 ?: return@repeatOnLifecycle
+
+            // Recover the latest flight from family chat when a participant opens the map late.
+            runCatching { backend.getMessages(conversationId) }.getOrNull()?.let { messages ->
+                val now = System.currentTimeMillis()
+                for (index in messages.length() - 1 downTo 0) {
+                    val body = messages.optJSONObject(index)?.optString("body").orEmpty()
+                    val flight = parseDoveFlightMessage(body) ?: continue
+                    val age = now - flight.sentAt
+                    if (age in 0L..86_400_000L && lastPlayedFlightId != flight.id) {
+                        lastPlayedFlightId = flight.id
+                        activeDoveFlight = flight.copy(sentAt = now)
+                        break
+                    }
+                }
+            }
+
             val realtime = FamilyMessageRealtime(backend, conversationId) { body ->
                 val flight = parseDoveFlightMessage(body) ?: return@FamilyMessageRealtime
-                if (System.currentTimeMillis() - flight.sentAt in 0L..5000L) {
-                    activeDoveFlight = flight
+                if (lastPlayedFlightId != flight.id) {
+                    lastPlayedFlightId = flight.id
+                    activeDoveFlight = flight.copy(sentAt = System.currentTimeMillis())
                 }
             }
             realtime.connect()
