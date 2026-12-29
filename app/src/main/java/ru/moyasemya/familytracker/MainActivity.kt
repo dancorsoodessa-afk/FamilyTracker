@@ -1449,7 +1449,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = (maxHeight * 0.54f).coerceAtLeast(220.dp)
+        val mapHeight = (maxHeight * 0.76f).coerceAtLeast(300.dp)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -1799,9 +1799,12 @@ private fun isLocationStale(recordedAt: String?, maxAgeMinutes: Long = 15): Bool
 
 private fun formatChatTimestamp(value: String): String =
     runCatching {
-        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
-            .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss"))
-    }.getOrDefault(value)
+        val normalized = value.trim().replace(Regex("\\+00$"), "Z")
+        val instant = runCatching { java.time.Instant.parse(normalized) }
+            .getOrElse { java.time.OffsetDateTime.parse(normalized).toInstant() }
+        instant.atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+    }.getOrDefault("")
 
 @Composable
 @Suppress("LongParameterList")
@@ -1971,8 +1974,6 @@ private fun FamilyScreen(
                                     "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                 else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
-                            val memberOnline = location != null &&
-                                !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -1984,27 +1985,9 @@ private fun FamilyScreen(
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(member.optString("display_name", "Участник"),
-                                                modifier = Modifier.weight(1f),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.SemiBold)
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = if (memberOnline) MaterialTheme.colorScheme.secondaryContainer
-                                                    else MaterialTheme.colorScheme.surfaceVariant
-                                            ) {
-                                                Text(
-                                                    if (memberOnline) "В сети" else "Не в сети",
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (memberOnline) MaterialTheme.colorScheme.onSecondaryContainer
-                                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                        Text(AppLocalization.text(locationStatus), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall)
+                                        Text(member.optString("display_name", "Участник"),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold)
                                         location?.let {
                                             Text(AppLocalization.text("Широта: %.5f").format(it.optDouble("latitude")),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2013,27 +1996,14 @@ private fun FamilyScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 style = MaterialTheme.typography.labelSmall)
                                             val gpsTime = it.optString("recorded_at").ifBlank { it.optString("updated_at") }
-                                            Text(
-                                                AppLocalization.text(
-                                                    if (gpsTime.isBlank()) "Время последней работы GPS неизвестно"
-                                                    else "Последняя работа GPS: QZVAR0QZ"
-                                                ).replace("QZVAR0QZ", if (gpsTime.isBlank()) "" else formatChatTimestamp(gpsTime)),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                            if (!it.isNull("battery_percent")) {
-                                                Text(AppLocalization.text("Заряд: ${it.optInt("battery_percent")}%"),
+                                            val formattedTime = formatChatTimestamp(gpsTime)
+                                            if (formattedTime.isNotBlank()) {
+                                                Text("Последнее обновление: $formattedTime",
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
-                                    Icon(
-                                        if (member.optBoolean("sharing_enabled", false)) Icons.Default.LocationOn else Icons.Default.LocationOff,
-                                        contentDescription = null,
-                                        tint = if (member.optBoolean("sharing_enabled", false)) FamilyDesign.Success
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
