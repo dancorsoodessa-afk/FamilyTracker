@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, build/customer-accounts ]
   pull_request:
-    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
+    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts, stitch-ui-familytracker-next ]
   workflow_dispatch:
     inputs:
       build_release:
