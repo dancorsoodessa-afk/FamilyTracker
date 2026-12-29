@@ -53,7 +53,7 @@ begin
     v_action := case when v_feminine then 'покинула' when v_masculine then 'покинул' else 'выход из' end;
     v_place := case
       when v_zone like '%работ%' then 'работу'
-      when v_zone like '%дом%' then 'дома'
+      when v_zone like '%дом%' then 'дом'
       when v_zone like '%школ%' then 'школу'
       else '«' || v_zone || '»'
     end;
