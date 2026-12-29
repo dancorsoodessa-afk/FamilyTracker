@@ -148,7 +148,8 @@ jobs:
               raise SystemExit("Unused Google Sign-In / Games classes are packaged in the APK")
           print(f"Verified {len(dex_files)} DEX files: no Google Sign-In or Games class definitions")
           PY
-      - name: Upload APK
+      - name: Upload APK for forensic review
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: FamilyTracker-debug
