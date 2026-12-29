@@ -598,7 +598,7 @@ private fun FamilyHome(
     LaunchedEffect(pushConversationId) {
         if (!pushConversationId.isNullOrBlank()) {
             activeConversationId = pushConversationId
-            tab = 0
+            tab = 2
             onPushConversationHandled()
         }
     }
@@ -800,7 +800,7 @@ private fun FamilyHome(
                         }
                     }
                 }, onFamilyChanged = { familyId = backend.familyId() },
-                onSelectConversation = { activeConversationId = it; tab = 0 },
+                onSelectConversation = { activeConversationId = it; tab = 2 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
 
             2 -> ChatScreen(
@@ -812,31 +812,33 @@ private fun FamilyHome(
                             val ownProfileId = backend.deviceProfileId()
                             val members = backend.loadConversationMembers(conversationId)
                             val recipientIds = (0 until members.length()).mapNotNull { index ->
-                                members.optJSONObject(index)?.optString("profile_id")
-                                    ?.takeIf { it.isNotBlank() && it != ownProfileId }
+                                val member = members.optJSONObject(index) ?: return@mapNotNull null
+                                val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                                profileId.takeIf { it.isNotBlank() && it != ownProfileId }
                             }.toSet()
                             val rows = backend.loadFamilyLocations()
-                            val ownRow = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                                .firstOrNull { it.optString("profile_id") == ownProfileId }
-                            if (ownRow != null) {
-                                val fromLat = ownRow.optDouble("latitude", Double.NaN)
-                                val fromLon = ownRow.optDouble("longitude", Double.NaN)
-                                if (fromLat.isFinite() && fromLon.isFinite()) {
-                                    pendingDoveFlights = (0 until rows.length()).mapNotNull { index ->
-                                        val row = rows.optJSONObject(index) ?: return@mapNotNull null
-                                        val recipientId = row.optString("profile_id")
-                                        if (recipientId !in recipientIds) return@mapNotNull null
-                                        val toLat = row.optDouble("latitude", Double.NaN)
-                                        val toLon = row.optDouble("longitude", Double.NaN)
-                                        if (!toLat.isFinite() || !toLon.isFinite()) return@mapNotNull null
-                                        DoveFlight(
-                                            "${System.currentTimeMillis()}-$recipientId",
-                                            fromLat, fromLon, toLat, toLon
-                                        )
-                                    }
-                                }
+                            val locationRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                            val ownRow = locationRows.firstOrNull { it.optString("profile_id") == ownProfileId }
+                                ?: error("Не удалось определить ваше местоположение для полёта голубя")
+                            val fromLat = ownRow.optDouble("latitude", Double.NaN)
+                            val fromLon = ownRow.optDouble("longitude", Double.NaN)
+                            require(fromLat.isFinite() && fromLon.isFinite() && fromLat in -90.0..90.0 && fromLon in -180.0..180.0) {
+                                "Включите передачу геопозиции на этом телефоне"
                             }
-                        }.onFailure { error = it.message ?: "Не удалось подготовить анимацию доставки" }
+                            val recipientLocations = locationRows.mapNotNull { row ->
+                                val recipientId = row.optString("profile_id")
+                                if (recipientId !in recipientIds) return@mapNotNull null
+                                val toLat = row.optDouble("latitude", Double.NaN)
+                                val toLon = row.optDouble("longitude", Double.NaN)
+                                if (!toLat.isFinite() || !toLon.isFinite() || toLat !in -90.0..90.0 || toLon !in -180.0..180.0) return@mapNotNull null
+                                Triple(recipientId, toLat, toLon)
+                            }
+                            require(recipientLocations.isNotEmpty()) { "Сообщение отправлено, но у получателей нет доступной геопозиции" }
+                            recipientLocations.forEach { (recipientId, toLat, toLon) ->
+                                backend.publishDoveFlight(conversationId, recipientId, fromLat, fromLon, toLat, toLon)
+                            }
+                            error = null
+                        }.onFailure { error = it.message ?: "Не удалось подготовить полёт голубя" }
                     }
                 }
             )
@@ -866,7 +868,7 @@ private fun FamilyHome(
             }
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
-                requestNotifications, { activeConversationId = it }, { tab = 0 },
+                requestNotifications, { activeConversationId = it }, { tab = 2 },
                 { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut
             )
             5 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
