@@ -121,7 +121,7 @@ internal object LocalDatabaseEncryption {
             null
         )
         try {
-            source.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { checkpoint ->
+            source.rawQuery("PRAGMA wal_checkpoint(FULL)", emptyArray<String>()).use { checkpoint ->
                 check(checkpoint.moveToFirst() && checkpoint.getInt(0) == 0) {
                     "Не удалось завершить запись локальной базы перед шифрованием"
                 }
@@ -157,7 +157,7 @@ internal object LocalDatabaseEncryption {
             null
         )
         try {
-            verification.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+            verification.rawQuery("PRAGMA integrity_check", emptyArray<String>()).use { cursor ->
                 check(cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)) {
                     "Проверка целостности зашифрованной базы не пройдена"
                 }
