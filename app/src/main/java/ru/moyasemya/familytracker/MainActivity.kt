@@ -1168,8 +1168,13 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 maxLines = 4
             )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null, onClick = {
-                val text = draft.trim(); draft = ""
-                scope.launch { runCatching { backend.sendMessage(conversationId!!, text) }.onFailure { onError(it.message ?: "Не отправлено") } }
+                val text = draft.trim()
+                val targetConversation = conversationId ?: return@IconButton
+                scope.launch {
+                    runCatching { backend.sendMessage(targetConversation, text) }
+                        .onSuccess { if (draft.trim() == text) draft = "" }
+                        .onFailure { onError(it.message ?: "Не отправлено") }
+                }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
