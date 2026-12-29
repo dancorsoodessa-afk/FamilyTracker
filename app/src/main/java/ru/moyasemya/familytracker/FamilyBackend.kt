@@ -615,6 +615,19 @@ class FamilyBackend(context: Context) {
         rpc("device_send_sos", payload)
     }
 
+    suspend fun sendFamilyPush(type: String, alertId: String): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(type == "sos") { "Неподдерживаемый тип семейного уведомления" }
+            require(runCatching { UUID.fromString(alertId) }.isSuccess) {
+                "Некорректный идентификатор сигнала SOS"
+            }
+            request(
+                "POST",
+                "/functions/v1/family-push",
+                deviceArgs().put("type", type).put("alert_id", alertId)
+            )
+        }
+
     fun uploadLocation(location: Location) {
         if (!isSharingEnabled()) return
         if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
