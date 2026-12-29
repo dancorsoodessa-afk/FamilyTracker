@@ -286,10 +286,14 @@ jobs:
                   # APKLeaks flags Kotlin compiler metadata annotations as URL
                   # candidates. These exact standard-library source locations
                   # contain annotation metadata, not app configuration or secrets.
-                  known_kotlin_metadata = (
-                      path.as_posix() == "sources/kotlin/io/encoding/StreamEncodingKt.java"
-                      or path.as_posix() == "sources/kotlinx/coroutines/ThreadPoolDispatcherKt.java"
-                  )
+                  candidate_path = None
+                  if isinstance(match, dict):
+                      candidate_path = match.get("file_path") or match.get("file") or match.get("path")
+                  normalized_path = str(candidate_path or "").replace("\\", "/").lstrip("./")
+                  known_kotlin_metadata = normalized_path in {
+                      "sources/kotlin/io/encoding/StreamEncodingKt.java",
+                      "sources/kotlinx/coroutines/ThreadPoolDispatcherKt.java",
+                  }
                   if (
                       known_kotlin_metadata
                       and metadata["source_context"] == "annotation"
