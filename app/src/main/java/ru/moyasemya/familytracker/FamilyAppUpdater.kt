@@ -35,7 +35,12 @@ object FamilyAppUpdater {
         val installed = packageManager.getPackageInfoCompat(context.packageName)
         val installedVersion = installed.longVersionCodeCompat()
 
-        val release = readJson(RELEASE_API)
+        val release = try {
+            readJson(RELEASE_API)
+        } catch (error: Exception) {
+            if (error.message?.contains("HTTP 404") == true) return "Пока нет опубликованных обновлений."
+            throw error
+        }
         if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) {
             return "Пока нет опубликованного обновления."
         }
