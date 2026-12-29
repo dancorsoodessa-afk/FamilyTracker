@@ -8,6 +8,9 @@ create table if not exists public.family_auth_rate_limits (
     updated_at timestamptz not null default now()
 );
 
+create index if not exists family_auth_rate_limits_updated_at_idx
+    on public.family_auth_rate_limits(updated_at);
+
 alter table public.family_auth_rate_limits enable row level security;
 revoke all on table public.family_auth_rate_limits from public, anon, authenticated, service_role;
 
@@ -33,6 +36,8 @@ begin
         raise exception 'Invalid family auth rate-limit request';
     end if;
 
+    delete from public.family_auth_rate_limits where updated_at < now() - interval '2 days';
+
     insert into public.family_auth_rate_limits(
         bucket_key, action, window_started_at, request_count, updated_at
     )
@@ -54,11 +59,6 @@ begin
         updated_at = now()
     returning request_count, window_started_at
     into v_count, v_window_started_at;
-
-    if v_window_started_at < now() - interval '2 days' then
-        delete from public.family_auth_rate_limits
-        where updated_at < now() - interval '2 days';
-    end if;
 
     return v_count <= p_limit;
 end;
