@@ -243,8 +243,9 @@ class FamilyBackend(context: Context) {
     suspend fun setSharing(enabled: Boolean) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         if (!enabled) {
             // Revoke local consent immediately, even if the network request fails.
-            prefs.edit().putBoolean("sharing_enabled", false)
-                .remove("last_latitude").remove("last_longitude").apply()
+            prefs.edit().putBoolean("sharing_enabled", false).apply()
+            writeSecret("last_latitude", null)
+            writeSecret("last_longitude", null)
             runCatching { GeofenceRegistration(context).register(emptyList()) }
             runCatching { LocalFamilyDatabase.get(context).familyDao().cancelPendingEvents() }
             // A route contains sensitive location intent; remove it when sharing is disabled.
@@ -702,9 +703,9 @@ class FamilyBackend(context: Context) {
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val payload = deviceArgs().put("p_message", message)
-        prefs.getString("last_latitude", null)?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
+        readSecret("last_latitude")?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
             ?: payload.put("p_latitude", JSONObject.NULL)
-        prefs.getString("last_longitude", null)?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
+        readSecret("last_longitude")?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
         val result = rpc("device_send_sos", payload)
         val alertId = result.optString("value")
@@ -744,8 +745,8 @@ class FamilyBackend(context: Context) {
     fun uploadLocation(location: Location) {
         if (!isSharingEnabled()) return
         if (!InputValidation.areCoordinatesValid(location.latitude, location.longitude)) return
-        prefs.edit().putString("last_latitude", location.latitude.toString())
-            .putString("last_longitude", location.longitude.toString()).apply()
+        writeSecret("last_latitude", location.latitude.toString())
+        writeSecret("last_longitude", location.longitude.toString())
         if (!hasDeviceProfile()) return
         val battery = applicationBatteryLevel().coerceIn(0, 100)
         val payload = deviceArgs()
