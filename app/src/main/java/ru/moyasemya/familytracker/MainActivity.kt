@@ -2865,9 +2865,11 @@ private fun GeminiScreen(
                 runCatching {
                     val mime = context.contentResolver.getType(uri)
                         ?: error("Не удалось определить формат файла.")
-                    val allowed = mime.startsWith("image/") || mime == "application/pdf" ||
-                        mime == "text/plain" || mime == "text/csv" ||
-                        mime.startsWith("audio/") || mime == "video/mp4"
+                    val allowed = mime in setOf(
+                        "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
+                        "application/pdf", "text/plain", "text/csv",
+                        "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm", "video/mp4"
+                    )
                     require(allowed) { "Этот формат файла не поддерживается." }
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("Не удалось прочитать вложение.")
@@ -2893,7 +2895,7 @@ private fun GeminiScreen(
                 Text(
                     AppLocalization.text(when {
                         checkingGemini -> "Проверяем…"
-                        geminiConfigured -> "Семья подключена"
+                        geminiConfigured -> "Семейный помощник"
                         else -> "Настроить Gemini"
                     }),
                     color = if (geminiConfigured) MaterialTheme.colorScheme.primary
