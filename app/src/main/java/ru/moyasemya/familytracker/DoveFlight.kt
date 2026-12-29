@@ -47,6 +47,27 @@ internal fun parseDoveFlightMessage(body: String): DoveFlight? {
     }.getOrNull()
 }
 
+internal fun parseDoveFlightRecord(
+    record: JSONObject,
+    senderName: String,
+    recipientName: String
+): DoveFlight? = runCatching {
+    val createdAt = java.time.Instant.parse(record.getString("created_at")).toEpochMilli()
+    DoveFlight(
+        id = record.getString("id"),
+        sender = senderName,
+        recipient = recipientName,
+        fromLatitude = record.getDouble("from_latitude"),
+        fromLongitude = record.getDouble("from_longitude"),
+        toLatitude = record.getDouble("to_latitude"),
+        toLongitude = record.getDouble("to_longitude"),
+        sentAt = createdAt
+    ).also { flight ->
+        require(flight.fromLatitude in -90.0..90.0 && flight.toLatitude in -90.0..90.0)
+        require(flight.fromLongitude in -180.0..180.0 && flight.toLongitude in -180.0..180.0)
+    }
+}.getOrNull()
+
 internal fun formatDoveChatMessage(body: String): String {
     val flight = parseDoveFlightMessage(body) ?: return body
     return "🐦 Голубь отправлен: ${flight.sender} → ${flight.recipient}"
