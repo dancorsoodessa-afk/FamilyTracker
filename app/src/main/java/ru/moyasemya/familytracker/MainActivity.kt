@@ -1830,8 +1830,8 @@ private fun FamilyScreen(
                                     "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
                                 else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
                             }
-                            val memberOnline = member.optBoolean("sharing_enabled", false) &&
-                                location != null && !isLocationStale(location.optString("recorded_at"))
+                            val memberOnline = location != null &&
+                                !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -3123,11 +3123,14 @@ private fun MapLibreMap(
     is3D: Boolean = false,
     onToggle3D: () -> Unit = {},
     onDoveFlightsFinished: () -> Unit = {},
+    onMemberTap: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val currentLocations by rememberUpdatedState(locations)
+    val currentOnMemberTap by rememberUpdatedState(onMemberTap)
     val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
@@ -3191,11 +3194,7 @@ private fun MapLibreMap(
                     .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
                     .title(pin.displayName)
                     .snippet(
-                        listOfNotNull(
-                            pin.battery?.let { "Заряд: $it%" },
-                            pin.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" },
-                            if (isLocationStale(pin.recordedAt)) "Это последнее известное местоположение" else null
-                        ).joinToString("\n").ifBlank { "Геопозиция" }
+                        pin.battery?.let { "Заряд: $it%" }.orEmpty()
                     )
             )
         }
@@ -3248,6 +3247,13 @@ private fun MapLibreMap(
                     map.addOnMapClickListener { point ->
                         currentOnMapTap(point)
                         true
+                    }
+                    map.addOnMarkerClickListener { marker ->
+                        val pin = currentLocations.firstOrNull { it.displayName == marker.title && it.profileId != null }
+                        if (pin != null) {
+                            currentOnMemberTap(pin)
+                            true
+                        } else false
                     }
                 }
             }
