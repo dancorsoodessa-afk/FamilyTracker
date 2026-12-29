@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
         if (uri.scheme != "familytracker" || uri.host != "join") return false
         val code = uri.getQueryParameter("code")?.takeIf { it.matches(Regex("[A-Fa-f0-9]{12}")) }
             ?: return false
-        getSharedPreferences("family_session", MODE_PRIVATE).edit()
+        SecureSessionPreferences.get(this).edit()
             .putString("pending_invite_code", code.uppercase()).apply()
         return true
     }
@@ -236,9 +236,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     startTracking = {
+                        SecureSessionPreferences.get(this).edit()
+                            .putBoolean("location_sharing_requested", true)
+                            .putBoolean("location_resume_pending", false).apply()
                         if (trackingGranted) ContextCompat.startForegroundService(this, Intent(this, LocationForegroundService::class.java))
                     },
-                    stopTracking = { stopService(Intent(this, LocationForegroundService::class.java)) }
+                    stopTracking = {
+                        SecureSessionPreferences.get(this).edit()
+                            .putBoolean("location_sharing_requested", false)
+                            .putBoolean("location_resume_pending", false).apply()
+                        stopService(Intent(this, LocationForegroundService::class.java))
+                    }
                     )
                 }
             }
