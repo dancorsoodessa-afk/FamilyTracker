@@ -36,6 +36,7 @@ internal object LocalSecretCipher {
     @Synchronized
     fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // Keystore creates a fresh random IV for every encryption; the IV is stored with the ciphertext.
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val payload = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         return PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
