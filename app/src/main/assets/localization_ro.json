@@ -266,5 +266,10 @@
   "Не удалось проверить состояние уведомлений.": "Starea notificărilor nu a putut fi verificată.",
   "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Semnalul SOS va fi salvat pe server. Notificările depind de configurarea Firebase și de înregistrarea dispozitivelor familiei.",
   "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Semnalul SOS a fost salvat, dar notificarea push nu a fost trimisă. Verifică starea Firebase și înregistrarea dispozitivelor.",
-  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Semnalul SOS a fost trimis doar către unele dispozitive; livrarea nu este confirmată."
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Semnalul SOS a fost trimis doar către unele dispozitive; livrarea nu este confirmată.",
+  "Путь": "Traseu",
+  "Широта: %.5f": "Latitudine: %.5f",
+  "Долгота: %.5f": "Longitudine: %.5f",
+  "Время последней работы GPS неизвестно": "Ora ultimei activități GPS nu este disponibilă",
+  "Последняя работа GPS: QZVAR0QZ": "Ultima activitate GPS: QZVAR0QZ"
 }
