@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       build_release:
-        description: "Подписать Release APK после выдачи отчёта"
+        description: "Собрать оптимизированный ARM64 Release APK"
         required: true
         type: boolean
         default: false
@@ -69,8 +69,15 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Build optimized release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        if: github.event_name != 'workflow_dispatch' || inputs.build_release == true
         run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Upload optimized ARM64 release APK
+        if: github.event_name != 'workflow_dispatch' || inputs.build_release == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: FamilyTracker-arm64-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
         shell: bash
         run: |
@@ -84,7 +91,8 @@ jobs:
           export JAVA_TOOL_OPTIONS="-Xmx5g -Xss16m"
           command -v jadx
           jadx --version
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/debug/app-debug.apk"; fi
           test -s "$APK"
           # Validate JADX independently: APKLeaks 2.6.3 does not propagate the
           # exit code from its internal decompiler process.
