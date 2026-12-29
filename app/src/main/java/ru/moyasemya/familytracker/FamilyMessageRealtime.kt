@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 internal class FamilyMessageRealtime(
     private val backend: FamilyBackend,
-    private val conversationId: String,
-    private val onFlight: (String) -> Unit
+    private val familyId: String,
+    private val onFlight: (JSONObject) -> Unit
 ) : AutoCloseable {
     private val client = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)
@@ -72,8 +72,8 @@ internal class FamilyMessageRealtime(
                         JSONObject()
                             .put("event", "INSERT")
                             .put("schema", "public")
-                            .put("table", "device_messages")
-                            .put("filter", "conversation_id=eq.$conversationId")
+                            .put("table", "device_dove_flights")
+                            .put("filter", "family_id=eq.$familyId")
                     )
                     val config = JSONObject()
                         .put("broadcast", JSONObject().put("ack", false).put("self", false))
@@ -81,7 +81,7 @@ internal class FamilyMessageRealtime(
                         .put("postgres_changes", changes)
                     webSocket.send(
                         JSONObject()
-                            .put("topic", "realtime:family-messages-$conversationId")
+                            .put("topic", "realtime:family-dove-flights-$familyId")
                             .put("event", "phx_join")
                             .put("payload", JSONObject().put("config", config).put("access_token", token))
                             .put("ref", refs.getAndIncrement().toString())
@@ -111,8 +111,7 @@ internal class FamilyMessageRealtime(
                                 val data = payload.optJSONObject("data") ?: payload
                                 val record = data.optJSONObject("record")
                                     ?: payload.optJSONObject("record") ?: return
-                                val body = record.optString("body")
-                                if (body.startsWith(DOVE_FLIGHT_PREFIX)) onFlight(body)
+                                onFlight(record)
                             }
                             "phx_error", "phx_close" -> {
                                 heartbeat?.cancel(false)
