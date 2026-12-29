@@ -22,9 +22,16 @@ object SupabaseConfig {
 class FamilyBackend(context: Context) {
     private val context = context.applicationContext
     private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
+    private val securePrefs = SecurePrefs(context)
 
-    fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
-    fun accessToken(): String? = prefs.getString("access_token", null)
+    fun hasSession(): Boolean = !securePrefs.getString("access_token").isNullOrBlank()
+    fun accessToken(): String? = securePrefs.getString("access_token")
+
+    /** Refresh the JWT before opening a Realtime socket; the socket outlives short-lived access tokens. */
+    fun realtimeAccessToken(): String? = runCatching {
+        refreshSessionIfNeeded()
+        accessToken()
+    }.getOrNull()
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun deviceProfileId(): String? = prefs.getString("device_profile_id", null)
@@ -32,7 +39,7 @@ class FamilyBackend(context: Context) {
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
-            !prefs.getString("device_profile_key", null).isNullOrBlank()
+            !securePrefs.getString("device_profile_key").isNullOrBlank()
 
     fun pendingDeviceProfileName(): String =
         prefs.getString("pending_device_profile_name", null).orEmpty()
@@ -42,6 +49,14 @@ class FamilyBackend(context: Context) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
             rpc("device_update_profile_name", deviceArgs().put("p_display_name", name.trim()))
             prefs.edit().putString("device_profile_name", name.trim()).apply()
+        }
+
+    suspend fun updateDeviceProfileAvatar(avatarKey: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(avatarKey in setOf("person", "woman", "man", "child", "family", "star", "heart", "sun")) {
+                "Неизвестный вариант аватара"
+            }
+            rpc("device_update_profile_avatar", deviceArgs().put("p_avatar_key", avatarKey))
         }
 
     fun consumePendingInviteCode(): String {
@@ -57,7 +72,7 @@ class FamilyBackend(context: Context) {
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
             ?: error("Сначала укажите имя этого телефона")
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePrefs.getString("device_profile_key")
             ?: error("Не найден ключ этого телефона. Зарегистрируйте профиль заново.")
         return JSONObject().put("p_profile_id", profileId).put("p_device_key", deviceKey)
     }
@@ -68,9 +83,9 @@ class FamilyBackend(context: Context) {
     suspend fun registerDeviceProfile(name: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
-            val key = prefs.getString("device_profile_key", null)
+            val key = securePrefs.getString("device_profile_key")
                 ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
-                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+                    .also { securePrefs.putString("device_profile_key", it) }
             val result = rpc("register_device_profile",
                 JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
             val profileId = result.optString("value").ifBlank { result.optString("id") }
@@ -84,13 +99,15 @@ class FamilyBackend(context: Context) {
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     fun signOut() {
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = securePrefs.getString("device_profile_key")
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
         prefs.edit().clear().apply()
+        securePrefs.remove("access_token")
+        securePrefs.remove("refresh_token")
+        securePrefs.putString("device_profile_key", deviceKey)
         prefs.edit()
-            .putString("device_profile_key", deviceKey)
             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
@@ -118,9 +135,9 @@ class FamilyBackend(context: Context) {
         if (token.isBlank() || id.isBlank()) {
             error("Сервер не выдал данные для входа. Повторите попытку.")
         }
+        securePrefs.putString("access_token", token)
+        securePrefs.putString("refresh_token", result.optString("refresh_token"))
         prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", result.optString("refresh_token"))
             .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
             .putString("user_id", id)
             .apply()
@@ -175,6 +192,32 @@ class FamilyBackend(context: Context) {
         rpc("device_family_conversation_id", deviceArgs()).optString("value")
     }
 
+    suspend fun addDoveFlight(
+        conversationId: String,
+        recipientProfileId: String,
+        fromLatitude: Double,
+        fromLongitude: Double,
+        toLatitude: Double,
+        toLongitude: Double
+    ): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = rpc(
+            "device_add_dove_flight",
+            deviceArgs()
+                .put("p_conversation_id", conversationId)
+                .put("p_recipient_profile_id", recipientProfileId)
+                .put("p_from_latitude", fromLatitude)
+                .put("p_from_longitude", fromLongitude)
+                .put("p_to_latitude", toLatitude)
+                .put("p_to_longitude", toLongitude)
+        )
+        result.optString("value").ifBlank { result.optString("id") }
+            .also { if (it.isBlank()) error("Сервер не подтвердил отправку голубя") }
+    }
+
+    suspend fun listDoveFlights(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_dove_flights", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
     suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_members", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
@@ -183,12 +226,20 @@ class FamilyBackend(context: Context) {
         rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
-    suspend fun sendMessage(conversationId: String, body: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
-            rpc("device_send_message",
-                deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+    suspend fun sendMessage(
+        conversationId: String,
+        body: String,
+        clientMessageId: String? = null
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
+        val args = deviceArgs()
+            .put("p_conversation_id", conversationId)
+            .put("p_body", body)
+        if (!clientMessageId.isNullOrBlank()) {
+            args.put("p_client_message_id", clientMessageId)
         }
+        rpc("device_send_message", args)
+    }
 
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -207,7 +258,7 @@ class FamilyBackend(context: Context) {
             val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
             val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
             val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
-            sendMessage(conversation, message)
+            sendMessage(conversation, message, event.eventId)
         }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -224,32 +275,33 @@ class FamilyBackend(context: Context) {
         prefs.edit().putString("last_latitude", location.latitude.toString())
             .putString("last_longitude", location.longitude.toString()).apply()
         if (!hasDeviceProfile()) return
-        val battery = applicationBatteryLevel().coerceIn(0, 100)
+        val battery = applicationBatteryLevel()
         val payload = deviceArgs()
             .put("p_latitude", location.latitude)
             .put("p_longitude", location.longitude)
             .put("p_accuracy", location.accuracy.toDouble())
-            .put("p_battery", battery)
+            .put("p_battery", battery ?: JSONObject.NULL)
             .put("p_recorded_at", java.time.Instant.ofEpochMilli(location.time).toString())
         rpc("device_upload_location", payload)
     }
 
-    private fun applicationBatteryLevel(): Int {
+    private fun applicationBatteryLevel(): Int? {
         val manager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 } ?: 0
+        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
     }
 
     @Synchronized
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
-        val refresh = prefs.getString("refresh_token", null) ?: return
+        val refresh = securePrefs.getString("refresh_token") ?: return
         val result = request("POST", "/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refresh), authenticated = false)
         val token = result.optString("access_token")
         if (token.isNotBlank()) {
-            prefs.edit().putString("access_token", token)
-                .putString("refresh_token", result.optString("refresh_token", refresh))
+            securePrefs.putString("access_token", token)
+            securePrefs.putString("refresh_token", result.optString("refresh_token", refresh))
+            prefs.edit()
                 .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
                 .apply()
         }

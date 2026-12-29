@@ -1,0 +1,1 @@
+create index if not exists idx_device_safe_zones_created_by_profile on public.device_safe_zones(created_by_profile_id);

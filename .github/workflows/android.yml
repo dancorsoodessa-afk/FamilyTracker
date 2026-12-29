@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts ]
+    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts, feature/dove-flight-animation ]
   pull_request:
     branches: [ main, device-profiles, build/customer-accounts ]
   workflow_dispatch:
@@ -27,10 +27,132 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
-      - name: Upload APK
+      - name: Clean build debug and minified release APKs
+        run: gradle clean assembleDebug assembleRelease --no-build-cache --stacktrace
+      - name: Locate Google Sign-In class origin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          needles = (
+              "com/google/android/gms/auth/api/signin/GoogleSignInAccount.class",
+              "com/google/android/gms/auth/api/signin/GoogleSignInOptions.class",
+              "com/google/android/gms/common/FirstPartyScopes.class",
+          )
+          roots = [
+              Path.home() / ".gradle/caches/modules-2/files-2.1",
+              Path.home() / ".gradle/caches/transforms-4",
+              Path("app/build/intermediates"),
+          ]
+          hits = []
+          scanned = 0
+
+          def inspect_archive(path, archive, prefix=""):
+              global scanned
+              try:
+                  for member in archive.namelist():
+                      normalized = member.replace("\\\\", "/")
+                      for needle in needles:
+                          if normalized.endswith(needle):
+                              hits.append((str(path), prefix + member, needle))
+                      if member.endswith(".jar") and "/" not in member:
+                          try:
+                              nested = zipfile.ZipFile(archive.open(member))
+                              inspect_archive(path, nested, prefix + member + "!")
+                              nested.close()
+                          except (OSError, zipfile.BadZipFile):
+                              pass
+              except (OSError, zipfile.BadZipFile):
+                  pass
+
+          for root in roots:
+              if not root.exists():
+                  continue
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix.lower() not in {".aar", ".jar"}:
+                      continue
+                  scanned += 1
+                  try:
+                      with zipfile.ZipFile(path) as archive:
+                          inspect_archive(path, archive)
+                  except (OSError, zipfile.BadZipFile):
+                      continue
+
+          print(f"Scanned {scanned} cached/build AAR and JAR archives.")
+          if hits:
+              for archive, member, needle in hits:
+                  print(f"ORIGIN: {needle} in {archive} [{member}]")
+          else:
+              print("No matching class in cached AAR/JAR archives or intermediates; investigate D8 inputs and transformed artifacts.")
+          PY
+      - name: Verify APK excludes unused Google Sign-In SDK
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import struct
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          apks = list(Path("app/build/outputs/apk/release").glob("*.apk"))
+          if len(apks) != 1:
+              raise SystemExit(f"Expected exactly one minified release APK, found {len(apks)}")
+
+          forbidden_prefixes = (
+              "Lcom/google/android/gms/auth/api/signin/",
+              "Lcom/google/android/gms/games/",
+          )
+          forbidden_exact = {"Lcom/google/android/gms/common/FirstPartyScopes;"}
+          found = []
+
+          with zipfile.ZipFile(apks[0]) as apk:
+              dex_files = sorted(
+                  (name for name in apk.namelist()
+                   if name == "classes.dex" or
+                   (name.startswith("classes") and name.endswith(".dex"))),
+                  key=lambda name: (name != "classes.dex", name)
+              )
+              for dex_name in dex_files:
+                  data = apk.read(dex_name)
+                  string_size, string_off = struct.unpack_from("<II", data, 56)
+                  type_size, type_off = struct.unpack_from("<II", data, 64)
+                  class_size, class_off = struct.unpack_from("<II", data, 96)
+
+                  strings = []
+                  for index in range(string_size):
+                      offset = struct.unpack_from("<I", data, string_off + 4 * index)[0]
+                      cursor = offset
+                      while data[cursor] & 0x80:
+                          cursor += 1
+                      cursor += 1
+                      end = data.find(b"\0", cursor)
+                      if end < 0:
+                          raise SystemExit(f"Malformed DEX string in {dex_name} at offset {offset}")
+                      strings.append(data[cursor:end].decode("utf-8", "replace"))
+
+                  types = [
+                      struct.unpack_from("<I", data, type_off + 4 * index)[0]
+                      for index in range(type_size)
+                  ]
+                  for index in range(class_size):
+                      class_idx = struct.unpack_from("<I", data, class_off + 32 * index)[0]
+                      descriptor = strings[types[class_idx]]
+                      if descriptor in forbidden_exact or descriptor.startswith(forbidden_prefixes):
+                          found.append(f"{dex_name}: {descriptor}")
+
+          if found:
+              print("\n".join(found))
+              raise SystemExit("Unused Google Sign-In / Games classes are packaged in the APK")
+          print(f"Verified {len(dex_files)} DEX files: no Google Sign-In or Games class definitions")
+          PY
+      - name: Upload APKs for forensic review
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: FamilyTracker-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: FamilyTracker-audit-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk

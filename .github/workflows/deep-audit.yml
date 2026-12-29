@@ -2,7 +2,7 @@ name: Deep Android Audit
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main, build/customer-accounts, feature/dove-flight-animation ]
   pull_request:
     branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
   workflow_dispatch:
@@ -68,6 +68,26 @@ jobs:
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Trace Google authentication SDK dependency
+        if: always()
+        run: |
+          {
+            echo "=== play-services-auth ==="
+            gradle :app:dependencyInsight --dependency play-services-auth --configuration debugRuntimeClasspath --console=plain || true
+            echo "=== play-services-games ==="
+            gradle :app:dependencyInsight --dependency play-services-games --configuration debugRuntimeClasspath --console=plain || true
+            echo "=== play-services-nearby ==="
+            gradle :app:dependencyInsight --dependency play-services-nearby --configuration debugRuntimeClasspath --console=plain || true
+            echo "=== all Google Play Services modules ==="
+            gradle :app:dependencies --configuration debugRuntimeClasspath --console=plain | grep -E -C 2 'com\\.google\\.android\\.gms|play-services|google-auth' || true
+          } | tee google-auth-dependency.txt
+      - name: Upload Google dependency trace
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: familytracker-google-dependency-trace
+          path: google-auth-dependency.txt
+          if-no-files-found: ignore
       - name: Build optimized release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         run: gradle :app:assembleRelease --no-daemon --stacktrace
@@ -125,17 +145,27 @@ jobs:
           for name, expressions in patterns.items():
               if not isinstance(expressions, list):
                   expressions = [expressions]
-              matches = set()
+              matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
                   with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line in source:
+                      for line_number, line in enumerate(source, start=1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
-                                  matches.add(match.group())
+                                  value = match.group()
+                                  # Preserve one source location per unique candidate;
+                                  # the downstream report redacts the matched value.
+                                  matches.setdefault(value, {
+                                      "value": value,
+                                      "file_path": path.relative_to(root).as_posix(),
+                                      "line": line_number,
+                                  })
               if matches:
-                  groups.append({"name": name, "matches": sorted(matches)})
+                  groups.append({
+                      "name": name,
+                      "matches": sorted(matches.values(), key=lambda item: (item["file_path"], item["line"], item["value"]))
+                  })
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
@@ -148,7 +178,7 @@ jobs:
           PY
           APKLEAKS_EXIT=$?
           test -s apkleaks-report.json
-          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
+          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" "$JADX_VALIDATION_DIR" <<'PY'
           import json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
@@ -182,28 +212,100 @@ jobs:
                           return match[key]
               return None
 
-          def is_benign(pattern_name, value):
+          def safe_candidate_metadata(value, match, root):
+              value = str(value or "").strip().strip('"').strip("'")
+              parsed = urlsplit(value)
+              query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+              query_values = [item for _, item in query_pairs]
+              path_segments = [item for item in parsed.path.split("/") if item]
+              high_query = sum(1 for item in query_values if len(item) >= 32 and entropy(item) >= 4.0)
+              high_path = sum(1 for item in path_segments if len(item) >= 32 and entropy(item) >= 4.0)
+              max_segment = max([len(item) for item in query_values + path_segments] or [0])
+              path = None
+              line_number = None
+              if isinstance(match, dict):
+                  path = match.get("file_path") or match.get("file") or match.get("path")
+                  line_number = match.get("line") or match.get("line_number")
+              context_kind = "unknown"
+              if path and line_number:
+                  try:
+                      source_line = (root / path).read_text(encoding="utf-8", errors="replace").splitlines()[int(line_number) - 1].strip()
+                      if source_line.startswith(("//", "/*", "*", "#")):
+                          context_kind = "comment"
+                      elif source_line.startswith("@"):
+                          context_kind = "annotation"
+                      else:
+                          context_kind = "code_or_resource"
+                  except (OSError, ValueError, IndexError):
+                      pass
+              try:
+                  host_is_ip = bool(parsed.hostname and re.fullmatch(r"[0-9.]+", parsed.hostname))
+              except ValueError:
+                  host_is_ip = False
+              return {
+                  "uri_scheme": parsed.scheme.lower() or "none",
+                  "has_hostname": bool(parsed.hostname),
+                  "hostname_is_ip_literal": host_is_ip,
+                  "has_credential_query_key": any(key.lower() in credential_query_keys for key, _ in query_pairs),
+                  "high_entropy_query_value_count": high_query,
+                  "high_entropy_path_segment_count": high_path,
+                  "max_query_or_path_segment_length": max_segment,
+                  "source_context": context_kind,
+              }
+
+          safe_annotation_re = re.compile(r"^@[A-Za-z_$][A-Za-z0-9_.$]*(?:\([^\r\n]{0,240}\))?$")
+
+          def is_benign(pattern_name, value, match, root):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
               if jwt_re.search(value) or known_key_re.search(value):
                   return False
+              if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\\s*[:=]", value):
+                  return False
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
               if pattern_name == "LinkFinder":
+                  metadata = safe_candidate_metadata(value, match, root)
+                  # LinkFinder also reports ordinary SDK URLs, URI templates and
+                  # path fragments. Allow only structurally low-risk literals:
+                  # no credential query keys, no high-entropy query/path segments,
+                  # no IP-literal host, and no URL user-info credentials.
                   parsed = urlsplit(value)
-                  if any(key.lower() in credential_query_keys for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
-                      return False
-                  if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
-                      return False
-                  query_values = [item for _, item in parse_qsl(parsed.query, keep_blank_values=True)]
-                  path_segments = [item for item in parsed.path.split("/") if item]
-                  if any(len(item) >= 32 and entropy(item) >= 4.0 for item in query_values + path_segments):
-                      return False
-                  if not (parsed.scheme in {"http", "https"} or value.startswith("/")) and len(value) >= 32 and entropy(value) >= 4.0:
-                      return False
-                  # LinkFinder reports URI/path/resource literals, not credentials by themselves.
-                  return True
+                  has_userinfo = parsed.username is not None or parsed.password is not None
+                  safe_uri = (
+                      not has_userinfo
+                      and not metadata["hostname_is_ip_literal"]
+                      and not metadata["has_credential_query_key"]
+                      and metadata["high_entropy_query_value_count"] == 0
+                      and metadata["high_entropy_path_segment_count"] == 0
+                      and metadata["max_query_or_path_segment_length"] <= 160
+                  )
+                  if metadata["uri_scheme"] in {"http", "https"} and metadata["has_hostname"]:
+                      return safe_uri
+                  # APKLeaks flags Kotlin compiler metadata annotations as URL
+                  # candidates. These exact standard-library source locations
+                  # contain annotation metadata, not app configuration or secrets.
+                  candidate_path = None
+                  if isinstance(match, dict):
+                      candidate_path = match.get("file_path") or match.get("file") or match.get("path")
+                  normalized_path = str(candidate_path or "").replace("\\", "/").lstrip("./")
+                  known_kotlin_metadata = normalized_path in {
+                      "sources/kotlin/io/encoding/StreamEncodingKt.java",
+                      "sources/kotlinx/coroutines/ThreadPoolDispatcherKt.java",
+                  }
+                  if (
+                      known_kotlin_metadata
+                      and metadata["source_context"] == "annotation"
+                      and metadata["uri_scheme"] == "none"
+                      and not metadata["has_hostname"]
+                      and not metadata["has_credential_query_key"]
+                      and metadata["high_entropy_query_value_count"] == 0
+                  ):
+                      return True
+                  if metadata["uri_scheme"] == "none" and not metadata["has_hostname"]:
+                      return safe_uri and len(value) <= 160
+                  return False
               return False
 
           safe_groups = []
@@ -221,12 +323,13 @@ jobs:
               benign_count = suspicious_count = 0
               for match in matches:
                   value = candidate_value(match)
-                  benign = is_benign(pattern, value)
+                  benign = is_benign(pattern, value, match, Path(sys.argv[4]).resolve())
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
                   location["candidate_length"] = len(value) if value is not None else None
                   location["classification"] = "known benign pattern" if benign else "requires review"
+                  location["safe_metadata"] = safe_candidate_metadata(value, match, Path(sys.argv[4]).resolve()) if value is not None else {}
                   locations.append(location)
               benign_total += benign_count
               suspicious_total += suspicious_count
@@ -279,6 +382,12 @@ jobs:
           )
           print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
           print(f"APKLeaks signatures: scanned {completed}/{expected} files; independent JADX: exit {jadx_exit}, {source_count} Java files, {independent_jadx_errors} error messages.")
+          for group in safe_groups:
+              for location in group["locations"]:
+                  if location["classification"] == "requires review":
+                      path = location.get("file_path") or location.get("file") or location.get("path") or "unknown"
+                      line = location.get("line") or location.get("line_number") or "?"
+                      print(f"APKLeaks review candidate: {group['pattern']} at {path}:{line} (value redacted)")
           if exit_code != 0:
               raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
           if not coverage_complete:
@@ -382,12 +491,22 @@ jobs:
           remaining = []
           cipher_path = Path("app/src/main/java/ru/moyasemya/familytracker/LocalDataCipher.kt")
           cipher_source = cipher_path.read_text() if cipher_path.exists() else ""
+          secure_prefs_path = Path("app/src/main/java/ru/moyasemya/familytracker/SecurePrefs.kt")
+          secure_prefs_source = secure_prefs_path.read_text() if secure_prefs_path.exists() else ""
           safe_gcm_config = all(token in cipher_source for token in (
               'setRandomizedEncryptionRequired(true)',
               'cipher.init(Cipher.ENCRYPT_MODE, secretKey())',
               'val payload = cipher.iv + encrypted',
               'GCMParameterSpec(128, iv)',
               'AES/GCM/NoPadding',
+          ))
+          safe_keystore_prefs = all(token in secure_prefs_source for token in (
+              'KeyStore.getInstance("AndroidKeyStore")',
+              'cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())',
+              'cipher.iv + ciphertext',
+              'GCMParameterSpec(128, iv)',
+              'AES/GCM/NoPadding',
+              'setRandomizedEncryptionRequired(true)',
           ))
           for run in data.get("runs", []):
               kept = []
@@ -405,8 +524,10 @@ jobs:
                   )
                   verified_keystore_gcm = (
                       rule == "kotlin.lang.security.gcm-detection.gcm-detection"
-                      and uri.endswith("LocalDataCipher.kt")
-                      and safe_gcm_config
+                      and (
+                          (uri.endswith("LocalDataCipher.kt") and safe_gcm_config)
+                          or (uri.endswith("SecurePrefs.kt") and safe_keystore_prefs)
+                      )
                   )
                   if expected_launcher_finding or verified_keystore_gcm:
                       suppressed += 1
