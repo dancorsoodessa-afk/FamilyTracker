@@ -2961,11 +2961,15 @@ private fun GeminiKeySettings(backend: FamilyBackend) {
     var checking by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching { backend.isGeminiConfigured() }
             .onSuccess { configured = it }
-            .onFailure { status = it.message ?: "Не удалось проверить ключ Gemini." }
+            .onFailure {
+                status = it.message ?: "Не удалось проверить ключ Gemini."
+                statusIsError = true
+            }
         checking = false
     }
 
@@ -2995,20 +2999,28 @@ private fun GeminiKeySettings(backend: FamilyBackend) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
                 }.onFailure { status = it.message ?: "Не удалось открыть страницу получения ключа." }
             }) { Text(AppLocalization.text("Получить ключ Gemini")) }
-            if (!status.isNullOrBlank()) Text(AppLocalization.text(status.orEmpty()), color = MaterialTheme.colorScheme.error)
+            if (!status.isNullOrBlank()) Text(
+                AppLocalization.text(status.orEmpty()),
+                color = if (statusIsError) MaterialTheme.colorScheme.error else FamilyDesign.Success
+            )
             Button(
                 enabled = !checking && !saving && key.trim().length in 20..512,
                 onClick = {
                     scope.launch {
                         saving = true
                         status = null
+                        statusIsError = false
                         runCatching { backend.configureGeminiKey(key) }
                             .onSuccess {
                                 configured = true
                                 key = ""
                                 status = "Ключ семьи сохранён."
+                                statusIsError = false
                             }
-                            .onFailure { status = it.message ?: "Не удалось сохранить ключ Gemini." }
+                            .onFailure {
+                                status = it.message ?: "Не удалось сохранить ключ Gemini."
+                                statusIsError = true
+                            }
                         saving = false
                     }
                 },
