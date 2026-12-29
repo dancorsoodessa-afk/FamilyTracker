@@ -133,8 +133,19 @@ object FamilyAppUpdater {
         return try {
             val status = connection.responseCode
             if (status !in 200..299) throw IllegalStateException("Сервер обновлений ответил: HTTP $status")
-            val bytes = connection.inputStream.use { it.readNBytes(128 * 1024 + 1) }
-            if (bytes.size > 128 * 1024) throw IllegalStateException("Слишком большой файл сведений о версии.")
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 128 * 1024) throw IllegalStateException("Слишком большой файл сведений о версии.")
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
             JSONObject(bytes.toString(Charsets.UTF_8))
         } finally {
             connection.disconnect()
@@ -189,6 +200,7 @@ object FamilyAppUpdater {
             getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
         }
 
+    @Suppress("DEPRECATION")
     private fun PackageInfo.longVersionCodeCompat(): Long =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else @Suppress("DEPRECATION") versionCode.toLong()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
 }
