@@ -601,7 +601,7 @@ private fun FamilyHome(
         }
     }
     var pendingDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
-    var seenDoveFlightIds by remember { mutableStateOf(emptySet<String>()) }
+    val seenDoveFlightIds = remember { mutableSetOf<String>() }
     var zoneSelectionRequested by remember { mutableStateOf(false) }
     var familyId by remember { mutableStateOf(backend.familyId()) }
     var familyName by remember { mutableStateOf("Моя семья") }
@@ -669,7 +669,7 @@ private fun FamilyHome(
                         DoveFlight(id, fromLat, fromLon, toLat, toLon)
                     }
                     if (incoming.isNotEmpty()) {
-                        seenDoveFlightIds = seenDoveFlightIds + incoming.map { it.id }
+                        seenDoveFlightIds.addAll(incoming.map { it.id })
                         pendingDoveFlights = pendingDoveFlights + incoming
                     }
                 }
@@ -2995,6 +2995,10 @@ private fun GeminiScreen(
             .onSuccess { geminiConfigured = it }
             .onFailure { keyError = it.message ?: "Не удалось проверить настройки Gemini." }
         checkingGemini = false
+    }
+
+    LaunchedEffect(Unit) {
+        speaker.speak("Привет! Я Gemini, ваш семейный помощник. Я готов помочь и ответить на вопросы.")
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
