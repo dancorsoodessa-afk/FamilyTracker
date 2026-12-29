@@ -536,7 +536,7 @@ private fun FamilyHome(
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text("Семья") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text("Чат") })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text("Безопасность") })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
+                NavigationBarItem(selected = tab == 4 || tab >= 6, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("Профиль") })
             }
         }
     ) { padding ->
@@ -640,9 +640,41 @@ private fun FamilyHome(
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                { zoneSelectionRequested = true; tab = 0 }, onSignOut
+                { zoneSelectionRequested = true; tab = 0 }, onSignOut,
+                onOpenGemini = { tab = 6 },
+                onOpenGreeting = { tab = 7 },
+                onOpenProfile = { tab = 8 }
             )
-            else -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
+            5 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
+            6 -> FamilyGeminiScreen(backend, onBack = { tab = 4 })
+            7 -> FamilyGreetingScreen(
+                backend = backend,
+                onContinue = { tab = 0 },
+                onAskGemini = { tab = 6 }
+            )
+            else -> FamilyProfileScreen(
+                modifier = Modifier.padding(padding),
+                displayName = backend.deviceProfileName().orEmpty(),
+                sharing = sharing,
+                onSharingChange = { enabled ->
+                    if (enabled && !trackingGranted) {
+                        pendingEnableSharing = true
+                        requestLocation()
+                    } else if (enabled) {
+                        pendingEnableSharing = true
+                    } else {
+                        sharing = false
+                        stopTracking()
+                        scope.launch {
+                            runCatching { backend.setSharing(false) }
+                                .onSuccess { error = null }
+                                .onFailure { error = it.message ?: "Не удалось выключить передачу геопозиции" }
+                        }
+                    }
+                },
+                onOpenSettings = { tab = 4 },
+                onSignOut = onSignOut
+            )
         }
     }
 }
@@ -1989,7 +2021,8 @@ private fun MoreScreen(
     modifier: Modifier, backend: FamilyBackend, familyId: String?, darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
-    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSignOut: () -> Unit
+    onOpenChats: () -> Unit, onAddSafeZone: () -> Unit, onSignOut: () -> Unit,
+    onOpenGemini: () -> Unit, onOpenGreeting: () -> Unit, onOpenProfile: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2029,6 +2062,13 @@ private fun MoreScreen(
     }
     Column(modifier.fillMaxSize().padding(FamilyDesign.PageMarginDp.dp).verticalScroll(rememberScrollState())) {
         Text("Профиль", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenProfile, modifier = Modifier.weight(1f)) { Text("Мой профиль") }
+            OutlinedButton(onClick = onOpenGemini, modifier = Modifier.weight(1f)) { Text("Gemini") }
+        }
+        OutlinedButton(onClick = onOpenGreeting, modifier = Modifier.fillMaxWidth()) {
+            Text("Приветствие и рубаи дня")
+        }
         Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
