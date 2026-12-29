@@ -295,6 +295,29 @@ class FamilyBackend(context: Context) {
         rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
+    suspend fun publishDoveFlight(
+        conversationId: String,
+        recipientProfileId: String,
+        fromLatitude: Double,
+        fromLongitude: Double,
+        toLatitude: Double,
+        toLongitude: Double
+    ): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(conversationId.isNotBlank() && recipientProfileId.isNotBlank()) { "Не выбран получатель полёта" }
+        rpc("device_add_dove_flight", deviceArgs()
+            .put("p_conversation_id", conversationId)
+            .put("p_recipient_profile_id", recipientProfileId)
+            .put("p_from_latitude", fromLatitude)
+            .put("p_from_longitude", fromLongitude)
+            .put("p_to_latitude", toLatitude)
+            .put("p_to_longitude", toLongitude))
+            .optString("value").also { if (it.isBlank()) error("Сервер не сохранил полёт голубя") }
+    }
+
+    suspend fun loadDoveFlights(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_dove_flights", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
     suspend fun loadSafeZones(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_safe_zones", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
@@ -374,17 +397,7 @@ class FamilyBackend(context: Context) {
                 .put("p_body", body)
                 .put("p_client_message_id", clientMessageId))
         val messageId = result.optString("value")
-        if (messageId.isNotBlank()) {
-            // The message is already stored. A push failure must never make the
-            // sender see a failed message or retry and create a duplicate.
-            runCatching {
-                request("POST", "/functions/v1/family-push",
-                    deviceArgs()
-                        .put("type", "message")
-                        .put("conversation_id", conversationId)
-                        .put("message_id", messageId))
-            }
-        }
+        // Chat messages stay inside the in-app chat block; do not create OS notifications.
         result
     }
 
