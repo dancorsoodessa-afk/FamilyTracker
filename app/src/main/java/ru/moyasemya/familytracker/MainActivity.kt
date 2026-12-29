@@ -2812,7 +2812,7 @@ private fun MoreScreen(
         ) { Text(AppLocalization.text("Прослушать приветствие")) }
         Spacer(Modifier.height(18.dp))
         Text(AppLocalization.text("Карты областей Украины"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(AppLocalization.text("Выберите область. MapLibre загрузит её карту на телефон для работы без интернета. Повторная загрузка заменит прежнюю карту этой области."),
+        Text(AppLocalization.text("Нажмите на область — MapLibre сразу загрузит её карту на телефон. Повторная загрузка заменит старую карту этой же области."),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Box {
             OutlinedButton(
@@ -2830,38 +2830,30 @@ private fun MoreScreen(
             ) {
                 OfflineMapManager.ukraineAreas.forEach { area ->
                     DropdownMenuItem(
+                        enabled = !offlineMapBusy && deletingOfflineRegionId == null,
                         text = { Text(area.name) },
-                        onClick = { selectedOfflineArea = area; offlineAreaMenuExpanded = false }
+                        onClick = {
+                            selectedOfflineArea = area
+                            offlineAreaMenuExpanded = false
+                            scope.launch {
+                                offlineMapBusy = true
+                                offlineMapStatus = "Определяем границы области…"
+                                runCatching {
+                                    OfflineMapManager.downloadArea(context, area) { progress ->
+                                        scope.launch { offlineMapStatus = progress }
+                                    }
+                                    downloadedOfflineAreas = OfflineMapManager.listAreas(context)
+                                }.onSuccess {
+                                    offlineMapStatus = "Карта «${area.name}» загружена и готова для офлайн-работы."
+                                }.onFailure {
+                                    offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
+                                }
+                                offlineMapBusy = false
+                            }
+                        }
                     )
                 }
             }
-        }
-        Button(
-            enabled = !offlineMapBusy && deletingOfflineRegionId == null,
-            onClick = {
-                scope.launch {
-                    offlineMapBusy = true
-                    offlineMapStatus = "Определяем границы области…"
-                    runCatching {
-                        OfflineMapManager.downloadArea(context, selectedOfflineArea) { progress ->
-                            scope.launch { offlineMapStatus = progress }
-                        }
-                        downloadedOfflineAreas = OfflineMapManager.listAreas(context)
-                    }.onSuccess {
-                        offlineMapStatus = "Карта «${selectedOfflineArea.name}» загружена и готова для офлайн-работы."
-                    }.onFailure {
-                        offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
-                    }
-                    offlineMapBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (offlineMapBusy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(AppLocalization.text(if (offlineMapBusy) "Загрузка карты…" else "Загрузить выбранную область"))
         }
         if (downloadedOfflineAreas.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
