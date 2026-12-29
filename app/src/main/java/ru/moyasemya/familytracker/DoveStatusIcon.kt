@@ -51,7 +51,7 @@ internal fun DoveStatusIcon(
     )
     val sending = state == DoveMessageState.Sending
     val bodyColor = when (state) {
-        DoveMessageState.Sending -> Color.White
+        DoveMessageState.Sending -> Color(0xFF182D54)
         DoveMessageState.WaitingForDelivery -> Color(0xFF929292)
         DoveMessageState.Delivered -> FamilyDesign.DoveDelivered
         DoveMessageState.Read -> FamilyDesign.DoveRead
@@ -100,7 +100,7 @@ internal fun DoveStatusIcon(
         }
     }
 
-    Canvas(modifier = modifier.size(28.dp)) {
+    Canvas(modifier = modifier.size(56.dp)) {
         val sx = size.width / 40f
         val sy = size.height / 40f
         scale(sx, sy, pivot = Offset.Zero) {
@@ -114,7 +114,7 @@ internal fun DoveStatusIcon(
 
             val fill = if (sending) {
                 Brush.linearGradient(
-                    colors = listOf(Color.White, Color(0xFFE2E8F0)),
+                    colors = listOf(Color(0xFF4F8FE8), Color(0xFF182D54)),
                     start = Offset(8f, 8f),
                     end = Offset(32f, 28f)
                 )
