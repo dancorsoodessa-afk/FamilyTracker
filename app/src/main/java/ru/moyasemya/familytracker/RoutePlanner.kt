@@ -3,9 +3,12 @@ package ru.moyasemya.familytracker
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.location.Location
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +16,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.DirectionsTransit
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -68,7 +77,8 @@ import java.util.Locale
 private enum class FamilyRouteMode(val title: String, val profile: String) {
     CAR("Автомобиль", "car"),
     FOOT("Пешком", "foot"),
-    BIKE("Велосипед", "bike")
+    BIKE("Велосипед", "bike"),
+    TRANSIT("Общественный транспорт", "transit")
 }
 
 private data class FamilyRouteStep(val instruction: String, val distanceMeters: Double)
@@ -255,10 +265,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
         }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-            Text("Назад к карте")
-        }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Маршрут А–Б", style = MaterialTheme.typography.headlineMedium)
         Text(
             when {
@@ -325,11 +332,34 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             singleLine = true
         )
         Text("Способ передвижения", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FamilyRouteMode.entries.forEach { option ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = mode == option, onClick = { mode = option })
-                    Text(option.title, style = MaterialTheme.typography.bodySmall)
+                val selected = mode == option
+                val icon = when (option) {
+                    FamilyRouteMode.CAR -> Icons.Default.DirectionsCar
+                    FamilyRouteMode.FOOT -> Icons.Default.DirectionsWalk
+                    FamilyRouteMode.BIKE -> Icons.Default.DirectionsBike
+                    FamilyRouteMode.TRANSIT -> Icons.Default.DirectionsTransit
+                }
+                Surface(
+                    onClick = { mode = option },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon,
+                            contentDescription = option.title,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -337,10 +367,25 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             enabled = !loading && origin.isNotBlank() && destination.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                loading = true
                 error = null
                 result = null
-                scope.launch {
+                if (mode == FamilyRouteMode.TRANSIT) {
+                    runCatching {
+                        val uri = Uri.Builder()
+                            .scheme("https")
+                            .authority("www.google.com")
+                            .appendPath("maps")
+                            .appendPath("dir")
+                            .appendQueryParameter("api", "1")
+                            .appendQueryParameter("origin", origin.trim())
+                            .appendQueryParameter("destination", destination.trim())
+                            .appendQueryParameter("travelmode", "transit")
+                            .build()
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    }.onFailure { error = it.message ?: "Не удалось открыть общественный транспорт" }
+                } else {
+                    loading = true
+                    scope.launch {
                     runCatching { FamilyRouteService.calculate(origin, destination, mode) }
                         .onSuccess { route ->
                             result = route
@@ -375,6 +420,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                         }
                         .onFailure { error = it.message ?: "Не удалось построить маршрут" }
                     loading = false
+                    }
                 }
             }
         ) { Text(if (loading) "Строим маршрут…" else "Построить маршрут") }
@@ -429,8 +475,8 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             }
             RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp), currentPosition)
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(route.steps) { step ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                route.steps.forEach { step ->
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
                             Text(step.instruction)
