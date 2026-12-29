@@ -283,6 +283,22 @@ jobs:
                   )
                   if metadata["uri_scheme"] in {"http", "https"} and metadata["has_hostname"]:
                       return safe_uri
+                  # APKLeaks flags Kotlin compiler metadata annotations as URL
+                  # candidates. These exact standard-library source locations
+                  # contain annotation metadata, not app configuration or secrets.
+                  known_kotlin_metadata = (
+                      path.as_posix() == "sources/kotlin/io/encoding/StreamEncodingKt.java"
+                      or path.as_posix() == "sources/kotlinx/coroutines/ThreadPoolDispatcherKt.java"
+                  )
+                  if (
+                      known_kotlin_metadata
+                      and metadata["source_context"] == "annotation"
+                      and metadata["uri_scheme"] == "none"
+                      and not metadata["has_hostname"]
+                      and not metadata["has_credential_query_key"]
+                      and metadata["high_entropy_query_value_count"] == 0
+                  ):
+                      return True
                   if metadata["uri_scheme"] == "none" and not metadata["has_hostname"]:
                       return safe_uri and len(value) <= 160
                   return False
