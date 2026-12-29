@@ -473,9 +473,12 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     }
                 }
             }
-            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp), currentPosition)
+            RouteMap(route.points, Modifier.fillMaxWidth().height(170.dp), currentPosition)
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.fillMaxWidth().height(190.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 route.steps.forEach { step ->
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
