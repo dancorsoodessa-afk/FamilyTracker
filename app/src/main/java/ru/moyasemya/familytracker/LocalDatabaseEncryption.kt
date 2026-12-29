@@ -17,7 +17,7 @@ internal data class PreparedLocalDatabase(
  * The passphrase is random and wrapped by the Android Keystore-backed LocalSecretCipher.
  */
 internal object LocalDatabaseEncryption {
-    private const val PREFS_NAME = "family_session"
+    private const val PREFS_NAME = "family_local_database_security"
     private const val KEY_PREF = "local_database_key"
     private const val SQLITE_HEADER = "SQLite format 3\u0000"
 
