@@ -175,6 +175,32 @@ class FamilyBackend(context: Context) {
         rpc("device_family_conversation_id", deviceArgs()).optString("value")
     }
 
+    suspend fun addDoveFlight(
+        conversationId: String,
+        recipientProfileId: String,
+        fromLatitude: Double,
+        fromLongitude: Double,
+        toLatitude: Double,
+        toLongitude: Double
+    ): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = rpc(
+            "device_add_dove_flight",
+            deviceArgs()
+                .put("p_conversation_id", conversationId)
+                .put("p_recipient_profile_id", recipientProfileId)
+                .put("p_from_latitude", fromLatitude)
+                .put("p_from_longitude", fromLongitude)
+                .put("p_to_latitude", toLatitude)
+                .put("p_to_longitude", toLongitude)
+        )
+        result.optString("value").ifBlank { result.optString("id") }
+            .also { if (it.isBlank()) error("Сервер не подтвердил отправку голубя") }
+    }
+
+    suspend fun listDoveFlights(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_dove_flights", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
+    }
+
     suspend fun loadFamilyMembers(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_members", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
