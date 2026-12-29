@@ -2712,7 +2712,7 @@ private fun GeminiScreen(
     val speaker = remember(context) { FamilyGreeting(context) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
 
-    val greetingText = remember { FamilyGreeting.textForCurrentTime() }
+    val greetingText = remember { AppLocalization.text(FamilyGreeting.textForCurrentTime()) }
     var messages by remember { mutableStateOf(emptyList<GeminiLine>()) }
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
