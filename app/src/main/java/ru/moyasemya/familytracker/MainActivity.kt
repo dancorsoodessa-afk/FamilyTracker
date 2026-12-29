@@ -1203,7 +1203,8 @@ private fun MapLibreMap(
             .zoom(12.0)
             .build()
     }
-    LaunchedEffect(is3D, nativeMap.value) {
+    LaunchedEffect(is3D, nativeMap.value, flight?.id) {
+        if (flight != null) return@LaunchedEffect
         val map = nativeMap.value ?: return@LaunchedEffect
         val current = map.cameraPosition
         map.cameraPosition = CameraPosition.Builder()
