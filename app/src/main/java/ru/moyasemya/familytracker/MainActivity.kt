@@ -94,6 +94,7 @@ private data class DoveFlight(val id: String, val fromLatitude: Double, val from
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
 private data class SosAlert(val id: String, val displayName: String, val message: String, val createdAt: String, val profileId: String? = null)
+private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
 class MainActivity : ComponentActivity() {
@@ -1057,6 +1058,7 @@ private fun SafeZonesListScreen(
 private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: () -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
+    var familyNotifications by remember { mutableStateOf(emptyList<FamilyNotification>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var familyRoutes by remember { mutableStateOf(emptyList<FamilyRoutePin>()) }
@@ -1182,6 +1184,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 row.optString("created_at"),
                                 row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
                             )
+                        }
+                    }
+                    runCatching {
+                        val notifications = backend.loadFamilyNotifications()
+                        familyNotifications = (0 until notifications.length()).mapNotNull { index ->
+                            notifications.optJSONObject(index)?.let { row ->
+                                val id = row.optString("id")
+                                val message = row.optString("message").substringBefore(". Координаты:").trim()
+                                if (id.isBlank() || message.isBlank()) null
+                                else FamilyNotification(id, message, row.optString("occurred_at").ifBlank { row.optString("created_at") })
+                            }
                         }
                     }
                     val rows = backend.loadFamilyLocations()
@@ -1517,6 +1530,21 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
                 if (mapStatus != null) Text(AppLocalization.text(mapStatus!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                familyNotifications.forEach { notification ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(notification.message, modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            IconButton(onClick = {
+                                scope.launch {
+                                    runCatching { backend.dismissFamilyNotification(notification.id) }
+                                        .onSuccess { familyNotifications = familyNotifications.filterNot { it.id == notification.id } }
+                                }
+                            }) { Icon(Icons.Default.Close, AppLocalization.text("Скрыть уведомление")) }
+                        }
+                    }
+                }
                 sosAlerts.forEach { alert ->
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
@@ -2989,9 +3017,7 @@ private fun MapLibreMap(
                     .title(pin.displayName)
                     .snippet(
                         listOfNotNull(
-                            pin.battery?.let { "Заряд: $it%" },
-                            pin.recordedAt?.let { "Последнее обновление: ${formatChatTimestamp(it)}" },
-                            if (isLocationStale(pin.recordedAt)) "Это последнее известное местоположение" else null
+                            pin.battery?.let { "Заряд: $it%" }
                         ).joinToString("\n").ifBlank { "Геопозиция" }
                     )
             )
