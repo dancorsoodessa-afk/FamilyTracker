@@ -839,7 +839,8 @@ private fun SecurityOverviewScreen(
     onCreateZone: () -> Unit
 ) {
     val familyId = backend.familyId()
-    val dao = remember { LocalFamilyDatabase.get(LocalContext.current).familyDao() }
+    val context = LocalContext.current
+    val dao = remember(context) { LocalFamilyDatabase.get(context).familyDao() }
     var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
     LaunchedEffect(familyId) {
         zones = if (familyId.isNullOrBlank()) emptyList()
