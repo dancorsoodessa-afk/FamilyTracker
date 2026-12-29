@@ -11,6 +11,7 @@ create index if not exists idx_family_api_usage_updated
   on public.family_api_usage(updated_at);
 
 alter table public.family_api_usage enable row level security;
+drop policy if exists deny_direct_access on public.family_api_usage;
 create policy deny_direct_access on public.family_api_usage
   for all to anon, authenticated using (false) with check (false);
 revoke all on public.family_api_usage from public, anon, authenticated;
