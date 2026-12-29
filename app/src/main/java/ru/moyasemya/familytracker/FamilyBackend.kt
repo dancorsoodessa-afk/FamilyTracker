@@ -559,6 +559,95 @@ class FamilyBackend(context: Context) {
         return bytes
     }
 
+    suspend fun isGeminiConfigured(): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            request("POST", "/functions/v1/family-gemini", JSONObject().put("action", "status"))
+                .optBoolean("configured", false)
+        }
+
+    suspend fun configureGeminiKey(apiKey: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            require(cleanKey.length in 20..512) { "Ключ Gemini должен содержать от 20 до 512 символов." }
+            val response = request("POST", "/functions/v1/family-gemini",
+                JSONObject().put("action", "configure_key").put("api_key", cleanKey))
+            check(response.optBoolean("configured", false)) {
+                response.optString("error").ifBlank { "Не удалось сохранить ключ Gemini." }
+            }
+        }
+
+    suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList()): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
+            val historyJson = JSONArray()
+            history.takeLast(12).forEach { (role, text) ->
+                if (role in setOf("user", "model") && text.isNotBlank()) {
+                    historyJson.put(JSONObject().put("role", role).put("text", text.take(4000)))
+                }
+            }
+            val response = request("POST", "/functions/v1/family-gemini",
+                JSONObject().put("prompt", prompt.trim()).put("language", languageCode).put("history", historyJson))
+            response.optString("answer").takeIf { it.isNotBlank() }
+                ?: error(response.optString("error").ifBlank { "Gemini не вернул ответ." })
+        }
+
+    suspend fun loadDailyPoem(poemNumber: Int, languageCode: String): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(poemNumber in 1..178) { "Неверный номер стихотворения." }
+            request("POST", "/functions/v1/family-daily-poem",
+                JSONObject().put("poem_number", poemNumber).put("language", languageCode))
+        }
+
+    suspend fun loadDailyNews(languageCode: String): JSONArray =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val feedLanguage = languageCode.takeIf { it.matches(Regex("[a-z]{2}(?:-[A-Z]{2})?")) } ?: "ru"
+            val feedUrl = URL("https://news.google.com/rss?hl=$feedLanguage&gl=UA&ceid=UA:$feedLanguage")
+            val connection = (feedUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "FamilyTracker/0.6")
+            }
+            try {
+                if (connection.responseCode !in 200..299) error("Не удалось получить новости.")
+                val parser = android.util.Xml.newPullParser()
+                val result = JSONArray()
+                connection.inputStream.use { input ->
+                    parser.setInput(input, "UTF-8")
+                    var current: JSONObject? = null
+                    var activeTag = ""
+                    var event = parser.eventType
+                    while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT && result.length() < 5) {
+                        when (event) {
+                            org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                                if (parser.name == "item") current = JSONObject()
+                                else if (current != null && parser.name in setOf("title", "link", "pubDate")) activeTag = parser.name
+                            }
+                            org.xmlpull.v1.XmlPullParser.TEXT -> if (current != null && activeTag.isNotBlank()) {
+                                current.put(activeTag, current.optString(activeTag) + parser.text.trim())
+                            }
+                            org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                                if (parser.name == "item") {
+                                    val item = current
+                                    val title = item?.optString("title").orEmpty()
+                                    val link = item?.optString("link").orEmpty()
+                                    if (title.isNotBlank() && link.startsWith("https://")) {
+                                        result.put(JSONObject().put("title", title).put("link", link)
+                                            .put("published", item?.optString("pubDate").orEmpty()))
+                                    }
+                                    current = null
+                                    activeTag = ""
+                                } else if (parser.name == activeTag) activeTag = ""
+                            }
+                        }
+                        event = parser.next()
+                    }
+                }
+                result
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     suspend fun loadSosAlerts(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_list_sos", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }

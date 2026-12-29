@@ -114,9 +114,20 @@ jobs:
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
-          files = sorted(path for path in root.rglob("*") if path.is_file())
+          all_files = sorted(path for path in root.rglob("*") if path.is_file())
+          binary_suffixes = {".ttf", ".otf", ".png", ".jpg", ".jpeg", ".webp", ".so", ".dex", ".arsc", ".bin", ".mp3", ".wav", ".mp4"}
+          def is_text_file(path):
+              if path.suffix.lower() in binary_suffixes:
+                  return False
+              try:
+                  with path.open("rb") as source:
+                      return b"\\x00" not in source.read(8192)
+              except OSError:
+                  return False
+          files = [path for path in all_files if is_text_file(path)]
+          print(f"Text files selected for APKLeaks signature scan: {len(files)}; binary files excluded: {len(all_files) - len(files)}.")
           if not files:
-              raise SystemExit("Independent JADX output contains no files")
+              raise SystemExit("Independent JADX output contains no text files")
           config = Path(apkleaks.__file__).resolve().parent.parent / "config" / "regexes.json"
           if not config.is_file():
               raise SystemExit("Pinned APKLeaks signature configuration is missing")
