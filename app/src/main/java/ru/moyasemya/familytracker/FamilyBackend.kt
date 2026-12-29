@@ -608,6 +608,18 @@ class FamilyBackend(context: Context) {
             }
         }
 
+    suspend fun generateGeminiGreeting(languageCode: String): Pair<String, String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val response = request("POST", "/functions/v1/family-gemini",
+                JSONObject().put("action", "greeting").put("language", languageCode))
+            val greeting = response.optString("answer").trim()
+            val audio = response.optString("audio_base64")
+            require(greeting.isNotBlank() && audio.isNotBlank()) {
+                response.optString("error").ifBlank { "Gemini не вернул голосовое приветствие." }
+            }
+            greeting to audio
+        }
+
     suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList(), attachment: JSONObject? = null): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
