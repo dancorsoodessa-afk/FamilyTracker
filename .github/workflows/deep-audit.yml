@@ -405,6 +405,17 @@ jobs:
               'GCMParameterSpec(128, iv)',
               'AES/GCM/NoPadding',
           ))
+          secret_cipher_path = Path("app/src/main/java/ru/moyasemya/familytracker/LocalSecretCipher.kt")
+          secret_cipher_source = secret_cipher_path.read_text() if secret_cipher_path.exists() else ""
+          safe_secret_gcm_config = all(token in secret_cipher_source for token in (
+              'KeyStore.getInstance("AndroidKeyStore")',
+              'KeyGenParameterSpec.Builder',
+              'setRandomizedEncryptionRequired(true)',
+              'cipher.init(Cipher.ENCRYPT_MODE, secretKey())',
+              'val payload = cipher.iv + cipher.doFinal',
+              'GCMParameterSpec(128, iv)',
+              'AES/GCM/NoPadding',
+          ))
           for run in data.get("runs", []):
               kept = []
               for finding in run.get("results", []):
@@ -421,8 +432,10 @@ jobs:
                   )
                   verified_keystore_gcm = (
                       rule == "kotlin.lang.security.gcm-detection.gcm-detection"
-                      and uri.endswith("LocalDataCipher.kt")
-                      and safe_gcm_config
+                      and (
+                          (uri.endswith("LocalDataCipher.kt") and safe_gcm_config)
+                          or (uri.endswith("LocalSecretCipher.kt") and safe_secret_gcm_config)
+                      )
                   )
                   if expected_launcher_finding or verified_keystore_gcm:
                       suppressed += 1
