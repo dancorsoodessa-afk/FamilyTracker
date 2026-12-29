@@ -1058,8 +1058,6 @@ private fun FamilyScreen(
             ) { Text("Вступить в семью") }
             Text("Чтобы вступить в семью, откройте полученную ссылку или отсканируйте QR-код.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         } else {
-            Text("Семья подключена", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
             Button(onClick = {
                 scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
             }, modifier = Modifier.fillMaxWidth()) { Text("Создать код приглашения") }
