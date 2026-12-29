@@ -2889,12 +2889,12 @@ private fun GeminiScreen(
             Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Gemini Agent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Gemini", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
                     AppLocalization.text(when {
-                        checkingGemini -> "Проверка подключения…"
-                        geminiConfigured -> "Помощник подключён"
-                        else -> "Требуется подключение Gemini"
+                        checkingGemini -> "Проверяем…"
+                        geminiConfigured -> "Семья подключена"
+                        else -> "Настроить Gemini"
                     }),
                     color = if (geminiConfigured) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2904,7 +2904,7 @@ private fun GeminiScreen(
             IconButton(onClick = { voiceReplies = !voiceReplies }) {
                 Icon(
                     if (voiceReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                    contentDescription = AppLocalization.text(if (voiceReplies) "Отключить озвучивание" else "Включить озвучивание"),
+                    contentDescription = AppLocalization.text("Озвучить"),
                     tint = if (voiceReplies) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2957,7 +2957,7 @@ private fun GeminiScreen(
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                AppLocalization.text(if (message.fromAssistant) "Gemini Agent" else "Вы"),
+                                AppLocalization.text(if (message.fromAssistant) "Gemini" else "Вы"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2991,7 +2991,7 @@ private fun GeminiScreen(
                     Icon(Icons.Default.AttachFile, contentDescription = null)
                     Text(file.name, modifier = Modifier.weight(1f), maxLines = 1)
                     IconButton(onClick = { attachment = null }) {
-                        Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Удалить вложение"))
+                        Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Удалить"))
                     }
                 }
             }
@@ -3004,7 +3004,7 @@ private fun GeminiScreen(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconButton(enabled = geminiConfigured && !busy, onClick = {
                 attachmentLauncher.launch("*/*")
-            }) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Добавить вложение")) }
+            }) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл")) }
             IconButton(enabled = geminiConfigured && !busy, onClick = {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -3110,7 +3110,6 @@ private fun GeminiScreen(
             }
         )
     }
-}
 }
 
 private fun safeZoneCircle(center: LatLng, radiusMeters: Float, segments: Int = 48): List<LatLng> {
