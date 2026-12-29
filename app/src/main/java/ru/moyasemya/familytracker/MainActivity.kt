@@ -883,7 +883,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             )
         }
         Spacer(Modifier.height(6.dp))
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
                 onClick = {
