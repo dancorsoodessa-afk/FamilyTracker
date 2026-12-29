@@ -1820,16 +1820,21 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     targetState = receiptState,
                                     label = "message-receipt-state"
                                 ) { state ->
-                                    Text(
-                                        when (state) {
-                                            "sending" -> "◷"
-                                            "read", "delivered" -> "✓✓"
-                                            else -> "✓"
+                                    val stateColor = when (state) {
+                                        "read" -> Color(0xFF16A34A)
+                                        "delivered" -> Color(0xFF2563EB)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    DoveFlightIndicator(
+                                        label = when (state) {
+                                            "sending" -> "Отправляется"
+                                            "read" -> "Прочитано"
+                                            "delivered" -> "Доставлено"
+                                            else -> "Отправлено"
                                         },
-                                        color = if (state == "read") Color(0xFF1E7D4B)
-                                            else if (state == "delivered") MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall
+                                        statusColor = stateColor,
+                                        isFlying = state == "sending",
+                                        repeatWhileFlying = state == "sending"
                                     )
                                 }
                             }
