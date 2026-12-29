@@ -2117,7 +2117,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     rows = backend.getMessages(id)
                     pendingChatMessages = localDao.pendingChatMessages(id)
                     if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
-                    zoneNotifications = if (id == familyConversationId) {
+                    zoneNotifications = if (id == familyConversationId) runCatching {
                         val notifications = backend.loadFamilyNotifications()
                         (0 until notifications.length()).mapNotNull { index ->
                             notifications.optJSONObject(index)?.let { row ->
@@ -2129,7 +2129,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                 })
                             }
                         }
-                    } else emptyList()
+                    }.getOrDefault(zoneNotifications) else emptyList()
                     val loadedMessages = (0 until rows.length()).mapNotNull { i ->
                         rows.optJSONObject(i)?.let { row ->
                             ChatLine(
@@ -2291,7 +2291,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             } else {
                                 Text(
                                     message.body,
-                                    color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    color = when {
+                                        message.isSystem -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        isMine -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             }
                         }
