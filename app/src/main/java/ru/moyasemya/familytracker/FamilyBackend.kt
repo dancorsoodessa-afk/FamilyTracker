@@ -215,12 +215,20 @@ class FamilyBackend(context: Context) {
         rpc("device_list_locations", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
-    suspend fun sendMessage(conversationId: String, body: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
-            rpc("device_send_message",
-                deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
+    suspend fun sendMessage(
+        conversationId: String,
+        body: String,
+        clientMessageId: String? = null
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(InputValidation.isMessageValid(body)) { "Сообщение должно содержать от 1 до 5000 символов" }
+        val args = deviceArgs()
+            .put("p_conversation_id", conversationId)
+            .put("p_body", body)
+        if (!clientMessageId.isNullOrBlank()) {
+            args.put("p_client_message_id", clientMessageId)
         }
+        rpc("device_send_message", args)
+    }
 
     suspend fun getMessages(conversationId: String): JSONArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -239,7 +247,7 @@ class FamilyBackend(context: Context) {
             val action = if (event.type == "ZONE_EXIT") "покинул(а)" else "прибыл(а) в"
             val time = java.time.Instant.ofEpochMilli(event.occurredAt).toString()
             val message = "⚠️ Геозона: участник $action «$label». Время события: $time"
-            sendMessage(conversation, message)
+            sendMessage(conversation, message, event.eventId)
         }
 
     suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
