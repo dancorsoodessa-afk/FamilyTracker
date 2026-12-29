@@ -687,6 +687,7 @@ private fun FamilyHome(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(AppLocalization.text("Карта")) })
+                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text(AppLocalization.text("Путь")) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(AppLocalization.text("Семья")) })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(AppLocalization.text("Чат")) })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text(AppLocalization.text("Безопасность")) })
@@ -1956,6 +1957,21 @@ private fun FamilyScreen(
                                         Text(AppLocalization.text(locationStatus), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall)
                                         location?.let {
+                                            Text(AppLocalization.text("Широта: %.5f").format(it.optDouble("latitude")),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall)
+                                            Text(AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall)
+                                            val gpsTime = it.optString("recorded_at").ifBlank { it.optString("updated_at") }
+                                            Text(
+                                                AppLocalization.text(
+                                                    if (gpsTime.isBlank()) "Время последней работы GPS неизвестно"
+                                                    else "Последняя работа GPS: QZVAR0QZ"
+                                                ).replace("QZVAR0QZ", if (gpsTime.isBlank()) "" else formatChatTimestamp(gpsTime)),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
                                             if (!it.isNull("battery_percent")) {
                                                 Text(AppLocalization.text("Заряд: ${it.optInt("battery_percent")}%"),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
