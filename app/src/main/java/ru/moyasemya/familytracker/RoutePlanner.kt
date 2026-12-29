@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -255,7 +257,10 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
         }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
             Text("Назад к карте")
         }
@@ -427,10 +432,13 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     }
                 }
             }
-            RouteMap(route.points, Modifier.fillMaxWidth().height(230.dp), currentPosition)
+            RouteMap(route.points, Modifier.fillMaxWidth().height(170.dp), currentPosition)
             Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(route.steps) { step ->
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                route.steps.forEach { step ->
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
                             Text(step.instruction)
