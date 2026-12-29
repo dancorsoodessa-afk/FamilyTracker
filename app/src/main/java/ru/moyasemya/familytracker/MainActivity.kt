@@ -455,7 +455,8 @@ private fun FamilyHome(
                 }
         } else if (sharing && trackingGranted && locationEnabled) {
             startTracking()
-        } else if (!sharing) {
+        } else if (!locationEnabled || !sharing) {
+            // Never keep a foreground tracker running while the phone-level GPS is off.
             stopTracking()
         }
     }
