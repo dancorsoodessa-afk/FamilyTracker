@@ -76,7 +76,9 @@ import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.PropertyFactory
@@ -399,6 +401,7 @@ private fun FamilyApp(
 private fun DoveFlightReceipt(
     isDelivered: Boolean,
     isRead: Boolean,
+    isSending: Boolean,
     shouldFly: Boolean,
     onFlightFinished: () -> Unit
 ) {
@@ -418,7 +421,7 @@ private fun DoveFlightReceipt(
         }
     }
     val state = when {
-        shouldFly -> DoveMessageState.Sending
+        shouldFly || isSending -> DoveMessageState.Sending
         isRead -> DoveMessageState.Read
         isDelivered -> DoveMessageState.Delivered
         else -> DoveMessageState.WaitingForDelivery
@@ -720,7 +723,7 @@ private fun FamilyHome(
                 error = error,
                 securityOnly = false,
                 doveFlights = pendingDoveFlights,
-                onDoveFlightsFinished = { pendingDoveFlights = emptyList() },
+                onDoveFlightsFinished = { finishedIds -> pendingDoveFlights = pendingDoveFlights.filterNot { it.id in finishedIds } },
                 onOpenRoute = { tab = 5 },
                 onCreateZone = { zoneSelectionRequested = true; tab = 0 }
             )
@@ -752,31 +755,40 @@ private fun FamilyHome(
                             val ownProfileId = backend.deviceProfileId()
                             val members = backend.loadConversationMembers(conversationId)
                             val recipientIds = (0 until members.length()).mapNotNull { index ->
-                                members.optJSONObject(index)?.optString("profile_id")
-                                    ?.takeIf { it.isNotBlank() && it != ownProfileId }
+                                val member = members.optJSONObject(index) ?: return@mapNotNull null
+                                val profileId = member.optString("profile_id")
+                                    .ifBlank { member.optString("user_id") }
+                                profileId.takeIf { it.isNotBlank() && it != ownProfileId }
                             }.toSet()
                             val rows = backend.loadFamilyLocations()
-                            val ownRow = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                                .firstOrNull { it.optString("profile_id") == ownProfileId }
-                            if (ownRow != null) {
-                                val fromLat = ownRow.optDouble("latitude", Double.NaN)
-                                val fromLon = ownRow.optDouble("longitude", Double.NaN)
-                                if (fromLat.isFinite() && fromLon.isFinite()) {
-                                    pendingDoveFlights = (0 until rows.length()).mapNotNull { index ->
-                                        val row = rows.optJSONObject(index) ?: return@mapNotNull null
-                                        val recipientId = row.optString("profile_id")
-                                        if (recipientId !in recipientIds) return@mapNotNull null
-                                        val toLat = row.optDouble("latitude", Double.NaN)
-                                        val toLon = row.optDouble("longitude", Double.NaN)
-                                        if (!toLat.isFinite() || !toLon.isFinite()) return@mapNotNull null
-                                        DoveFlight(
-                                            "${System.currentTimeMillis()}-$recipientId",
-                                            fromLat, fromLon, toLat, toLon
-                                        )
-                                    }
-                                }
+                            val locationRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                            val ownRow = locationRows.firstOrNull { it.optString("profile_id") == ownProfileId }
+                                ?: error("Не удалось определить ваше местоположение для полёта голубя")
+                            val fromLat = ownRow.optDouble("latitude", Double.NaN)
+                            val fromLon = ownRow.optDouble("longitude", Double.NaN)
+                            require(fromLat.isFinite() && fromLon.isFinite() &&
+                                fromLat in -90.0..90.0 && fromLon in -180.0..180.0) {
+                                "Включите передачу геопозиции на этом телефоне"
                             }
-                        }.onFailure { error = it.message ?: "Не удалось подготовить анимацию доставки" }
+                            val flights = locationRows.mapNotNull { row ->
+                                val recipientId = row.optString("profile_id")
+                                if (recipientId !in recipientIds) return@mapNotNull null
+                                val toLat = row.optDouble("latitude", Double.NaN)
+                                val toLon = row.optDouble("longitude", Double.NaN)
+                                if (!toLat.isFinite() || !toLon.isFinite() ||
+                                    toLat !in -90.0..90.0 || toLon !in -180.0..180.0) return@mapNotNull null
+                                DoveFlight(
+                                    java.util.UUID.randomUUID().toString(),
+                                    fromLat, fromLon, toLat, toLon
+                                )
+                            }
+                            require(flights.isNotEmpty()) {
+                                "Сообщение отправлено, но голубь не может долететь: у получателя нет доступной геопозиции"
+                            }
+                            pendingDoveFlights = pendingDoveFlights + flights
+                            tab = 0
+                            error = null
+                        }.onFailure { error = it.message ?: "Не удалось подготовить полёт голубя" }
                     }
                 }
             )
@@ -1162,7 +1174,7 @@ private fun SafeZonesListScreen(
 
 @Composable
 @Suppress("LongParameterList")
-private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: () -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
+private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, familyName: String, darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, granted: Boolean, sharing: Boolean, backgroundGranted: Boolean, enableLocation: () -> Unit, requestBackgroundLocation: () -> Unit, startZoneSelection: Boolean, onZoneSelectionHandled: () -> Unit, onSos: () -> Unit, error: String?, securityOnly: Boolean, doveFlights: List<DoveFlight>, onDoveFlightsFinished: (Set<String>) -> Unit, onOpenRoute: () -> Unit, onCreateZone: () -> Unit) {
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
@@ -2459,6 +2471,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         DoveFlightReceipt(
                             isDelivered = message.deliveredAt != null,
                             isRead = message.readAt != null,
+                            isSending = message.isSending,
                             shouldFly = flightId in flyingMessageIds,
                             onFlightFinished = {
                                 flyingMessageIds = flyingMessageIds - flightId
@@ -3247,19 +3260,69 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
 
 private fun createDoveMarkerBitmap(context: Context): Bitmap {
     val density = context.resources.displayMetrics.density
-    val size = (42f * density).toInt().coerceAtLeast(42)
+    val size = (44f * density).toInt().coerceAtLeast(44)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = 31f * density
-        typeface = Typeface.DEFAULT
-        colorFilter = android.graphics.PorterDuffColorFilter(
-            android.graphics.Color.rgb(146, 146, 146),
-            android.graphics.PorterDuff.Mode.SRC_IN
-        )
+    canvas.save()
+    canvas.scale(density, density)
+
+    val white = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.FILL
     }
-    canvas.drawText(AppLocalization.text("🕊"), size / 2f, size * 0.76f, paint)
+    val branchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(22, 163, 74)
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f
+        strokeCap = Paint.Cap.ROUND
+    }
+    val leafPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(34, 197, 94)
+        style = Paint.Style.FILL
+    }
+    val beakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(245, 158, 11)
+        style = Paint.Style.FILL
+    }
+    val body = Path().apply {
+        moveTo(8f, 25f)
+        cubicTo(12f, 28f, 21f, 28f, 27f, 22f)
+        cubicTo(29f, 20f, 31f, 17f, 32f, 15f)
+        cubicTo(30f, 14f, 27f, 15f, 25f, 16f)
+        cubicTo(22f, 13f, 18f, 14f, 15f, 17f)
+        cubicTo(13f, 20f, 10f, 23f, 8f, 25f)
+        close()
+    }
+    val backWing = Path().apply {
+        moveTo(19f, 19f)
+        cubicTo(16f, 11f, 10f, 8f, 6f, 10f)
+        cubicTo(9f, 14f, 13f, 18f, 17f, 20f)
+        close()
+    }
+    val frontWing = Path().apply {
+        moveTo(20f, 18f)
+        cubicTo(16f, 9f, 9f, 6f, 4f, 9f)
+        cubicTo(8f, 14f, 13f, 19f, 18f, 21f)
+        close()
+    }
+    val beak = Path().apply {
+        moveTo(31f, 15f)
+        lineTo(35f, 14.2f)
+        lineTo(32f, 17f)
+        close()
+    }
+    val branch = Path().apply {
+        moveTo(33.5f, 15.5f)
+        cubicTo(36f, 16.2f, 37.5f, 18f, 38.5f, 20f)
+    }
+    canvas.drawPath(backWing, white)
+    canvas.drawPath(body, white)
+    canvas.drawPath(frontWing, white)
+    canvas.drawPath(beak, beakPaint)
+    canvas.drawPath(branch, branchPaint)
+    canvas.drawOval(android.graphics.RectF(34.2f, 16.1f, 38.2f, 18.3f), leafPaint)
+    canvas.drawOval(android.graphics.RectF(33.3f, 17.8f, 36.7f, 19.8f), leafPaint)
+    canvas.restore()
     return bitmap
 }
 
@@ -3272,43 +3335,72 @@ private fun MapLibreMap(
     doveFlights: List<DoveFlight> = emptyList(),
     is3D: Boolean = false,
     onToggle3D: () -> Unit = {},
-    onDoveFlightsFinished: () -> Unit = {},
+    onDoveFlightsFinished: (Set<String>) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
+    val currentDoveFlights by rememberUpdatedState(doveFlights)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
     // Keep base map annotations separate so refreshing family data never erases flying doves.
     val baseMarkers = remember { mutableListOf<org.maplibre.android.annotations.Marker>() }
     val basePolylines = remember { mutableListOf<org.maplibre.android.annotations.Polyline>() }
     val basePolygons = remember { mutableListOf<org.maplibre.android.annotations.Polygon>() }
-    LaunchedEffect(doveFlights, nativeMap.value) {
+    LaunchedEffect(nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
-        if (doveFlights.isEmpty()) return@LaunchedEffect
+        val handledFlightIds = mutableSetOf<String>()
         val factory = IconFactory.getInstance(context)
-        doveFlights.forEach { flight ->
-            val marker = map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(flight.fromLatitude, flight.fromLongitude))
-                    .icon(factory.fromBitmap(createDoveMarkerBitmap(context)))
-                    .title("Голубь доставляет сообщение")
-            )
-            val frames = 72
-            for (frame in 0..frames) {
-                val t = frame.toDouble() / frames
-                val eased = t * t * (3.0 - 2.0 * t)
-                val latitude = flight.fromLatitude + (flight.toLatitude - flight.fromLatitude) * eased
-                val longitude = flight.fromLongitude + (flight.toLongitude - flight.fromLongitude) * eased
-                val arc = kotlin.math.sin(Math.PI * t) * 0.0018
-                marker.position = LatLng(latitude + arc, longitude)
-                delay(35)
+        while (true) {
+            val batch = currentDoveFlights.filter { it.id !in handledFlightIds }
+            if (batch.isEmpty()) {
+                delay(120)
+                continue
             }
-            map.removeMarker(marker)
+
+            val allCoordinates = batch.flatMap { flight ->
+                listOf(
+                    LatLng(flight.fromLatitude, flight.fromLongitude),
+                    LatLng(flight.toLatitude, flight.toLongitude)
+                )
+            }
+            if (allCoordinates.isNotEmpty()) {
+                val north = allCoordinates.maxOf { it.latitude }
+                val south = allCoordinates.minOf { it.latitude }
+                val east = allCoordinates.maxOf { it.longitude }
+                val west = allCoordinates.minOf { it.longitude }
+                val bounds = LatLngBounds.from(north, east, south, west)
+                map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 88), 900)
+            }
+
+            val completedIds = mutableSetOf<String>()
+            for (flight in batch) {
+                handledFlightIds += flight.id
+                val marker = map.addMarker(
+                    MarkerOptions()
+                        .position(LatLng(flight.fromLatitude, flight.fromLongitude))
+                        .icon(factory.fromBitmap(createDoveMarkerBitmap(context)))
+                        .title("Голубь доставляет сообщение")
+                )
+                val frames = 72
+                for (frame in 0..frames) {
+                    val t = frame.toDouble() / frames
+                    val eased = t * t * (3.0 - 2.0 * t)
+                    val latitude = flight.fromLatitude + (flight.toLatitude - flight.fromLatitude) * eased
+                    val longitude = flight.fromLongitude + (flight.toLongitude - flight.fromLongitude) * eased
+                    val arc = kotlin.math.sin(Math.PI * t) *
+                        maxOf(kotlin.math.abs(flight.toLatitude - flight.fromLatitude), 0.002) * 0.035
+                    marker.position = LatLng((latitude + arc).coerceIn(-90.0, 90.0), longitude)
+                    delay(35)
+                }
+                marker.position = LatLng(flight.toLatitude, flight.toLongitude)
+                map.removeMarker(marker)
+                completedIds += flight.id
+            }
+            if (completedIds.isNotEmpty()) currentOnDoveFlightsFinished(completedIds)
         }
-        currentOnDoveFlightsFinished()
     }
     LaunchedEffect(locations, zones, routes, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
