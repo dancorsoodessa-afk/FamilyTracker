@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 7
         versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.7.0"
-        buildConfigField("String", "APP_VERSION_NAME", "\"\u0024{versionName}\"")
+        buildConfigField("String", "APP_VERSION_NAME", "\"\${versionName}\"")
         buildConfigField("int", "APP_VERSION_CODE", versionCode.toString())
     }
     val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
