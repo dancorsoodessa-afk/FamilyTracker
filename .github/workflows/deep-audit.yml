@@ -106,6 +106,27 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Prepare release signing keystore
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (("${#missing[@]}")); then
+            printf 'Missing required GitHub Actions secret: %s\n' "${missing[@]}"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/familytracker-release.keystore"
+          test -s "$RUNNER_TEMP/familytracker-release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/familytracker-release.keystore" >> "$GITHUB_ENV"
       - name: Build optimized release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         env:
@@ -113,7 +134,20 @@ jobs:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        run: apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+      - name: Upload signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: familytracker-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
         shell: bash
         run: |
