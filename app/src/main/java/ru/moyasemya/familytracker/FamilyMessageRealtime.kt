@@ -1,5 +1,7 @@
 package ru.moyasemya.familytracker
 
+import android.os.Handler
+import android.os.Looper
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -22,6 +24,7 @@ internal class FamilyMessageRealtime(
     private val familyId: String,
     private val onFlight: (JSONObject) -> Unit
 ) : AutoCloseable {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val client = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
@@ -111,7 +114,7 @@ internal class FamilyMessageRealtime(
                                 val data = payload.optJSONObject("data") ?: payload
                                 val record = data.optJSONObject("record")
                                     ?: payload.optJSONObject("record") ?: return
-                                onFlight(record)
+                                mainHandler.post { if (!stopped.get()) onFlight(record) }
                             }
                             "phx_error", "phx_close" -> {
                                 heartbeat?.cancel(false)
