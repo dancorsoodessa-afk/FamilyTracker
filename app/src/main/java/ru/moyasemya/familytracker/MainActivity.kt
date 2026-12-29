@@ -607,7 +607,6 @@ private fun FamilyHome(
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var announcedSosIds by remember { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -635,13 +634,10 @@ private fun FamilyHome(
                         val row = alerts.optJSONObject(index) ?: return@mapNotNull null
                         val alertId = row.optString("id")
                         val senderProfileId = row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
-                        if (alertId.isBlank() || alertId in announcedSosIds || senderProfileId == ownProfileId) null
+                        if (alertId.isBlank() || senderProfileId == ownProfileId) null
                         else alertId
                     }
                     if (newIncomingAlerts.isNotEmpty()) playSosWarning()
-                    announcedSosIds = announcedSosIds + (0 until alerts.length()).mapNotNull {
-                        alerts.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)
-                    }
                 }
                 delay(15000)
             }
@@ -1853,9 +1849,14 @@ private fun FamilyScreen(
         } else {
             Text(AppLocalization.text("Семья подключена"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = {
-                scope.launch { runCatching { onInviteCode(backend.createInviteCode()) }.onFailure { onError(it.message ?: "Ошибка") } }
-            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Создать код приглашения")) }
+            Button(enabled = !busy, onClick = {
+                scope.launch {
+                    busy = true
+                    runCatching { onInviteCode(backend.createInviteCode()) }
+                        .onFailure { onError(it.message ?: "Не удалось создать код участника") }
+                    busy = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text(if (busy) "Создаём код…" else "Создать код нового участника")) }
             if (inviteCode.isNotBlank()) {
                 val inviteLink = "${SupabaseConfig.URL}/functions/v1/family-invite?code=" + Uri.encode(inviteCode)
                 Text(AppLocalization.text("Код: $inviteCode"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
@@ -2522,8 +2523,6 @@ private fun MoreScreen(
     val greetingPreview = remember { FamilyGreeting(context) }
     DisposableEffect(greetingPreview) { onDispose { greetingPreview.shutdown() } }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    var directProfileCode by remember { mutableStateOf("") }
-    var chatBusy by remember { mutableStateOf(false) }
     var offlineAreaQuery by remember { mutableStateOf("Одесса, Украина") }
     var offlineMapBusy by remember { mutableStateOf(false) }
     var offlineMapStatus by remember { mutableStateOf<String?>(null) }
@@ -2747,39 +2746,7 @@ private fun MoreScreen(
         Text(AppLocalization.text("Бесплатный источник ограничивает размер одной загрузки; для большой области выберите город или район."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(AppLocalization.text("Создание зоны с выбором места на карте."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = onAddSafeZone, enabled = familyId != null, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.AddLocationAlt, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(AppLocalization.text("Добавить безопасную зону"))
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(AppLocalization.text("Личный чат"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = directProfileCode,
-            onValueChange = { directProfileCode = it.trim().take(80) },
-            label = { Text(AppLocalization.text("Код профиля участника")) },
-            singleLine = true,
-            enabled = familyId != null,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedButton(
-            enabled = familyId != null && directProfileCode.isNotBlank() && !chatBusy,
-            onClick = {
-                scope.launch {
-                    chatBusy = true
-                    runCatching { backend.createDirectConversation(directProfileCode.trim()) }
-                        .onSuccess { onSelectConversation(it); onOpenChats(); directProfileCode = "" }
-                        .onFailure { android.widget.Toast.makeText(context, AppLocalization.text(it.message ?: "Не удалось открыть личный чат"), android.widget.Toast.LENGTH_LONG).show() }
-                    chatBusy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(AppLocalization.text(if (chatBusy) "Открываем…" else "Открыть личный чат")) }
-        Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        )        Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(AppLocalization.text(if (notificationsGranted) "Уведомления разрешены." else "Разрешите уведомления, чтобы получать важные сигналы и видеть состояние приложения."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
             OutlinedButton(onClick = requestNotifications, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text("Разрешить уведомления")) }
