@@ -35,6 +35,8 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   val data=message.data
   val kind=data["type"] ?: "general"
   val sos=kind=="sos"
+  // Chat messages are shown only inside the in-app chat block.
+  if (kind == "message") return
   val channel=if(sos) SOS_CHANNEL else CHAT_CHANNEL
   val manager=getSystemService(NotificationManager::class.java)
   if(Build.VERSION.SDK_INT>=26 && manager.getNotificationChannel(channel)==null) {
