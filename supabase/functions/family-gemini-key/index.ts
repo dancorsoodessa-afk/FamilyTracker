@@ -120,9 +120,9 @@ Deno.serve(async (req: Request) => {
           console.error("Legacy Gemini key migration failed", seedError.message);
           return json({ error: "Не удалось перенести ключ в защищённое хранилище семьи." }, 503);
         }
-        return json({ configured: true, canManage: membership.role === "owner", source: "vault_migrated" });
+        return json({ configured: true, canManage, source: "vault_migrated" });
       }
-      return json({ configured: false, canManage: membership.role === "owner" });
+      return json({ configured: false, canManage });
     }
 
     if (!canManage) {
@@ -131,7 +131,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "set") {
       const apiKey = typeof body?.api_key === "string" ? body.api_key.trim() : "";
-      if (apiKey.length < 20 || apiKey.length > 512 || /\s/.test(apiKey)) {
+      if (apiKey.length < 20 || apiKey.length > 512 || /\\s/.test(apiKey)) {
         return json({ error: "Ключ Gemini имеет неверный формат." }, 400);
       }
       const valid = await verifyGeminiKey(apiKey);
