@@ -266,5 +266,10 @@
   "Не удалось проверить состояние уведомлений.": "Không thể kiểm tra trạng thái thông báo.",
   "Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.": "Tín hiệu SOS sẽ được lưu trên máy chủ. Thông báo phụ thuộc vào cấu hình Firebase và việc đăng ký thiết bị của gia đình.",
   "Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.": "Tín hiệu SOS đã được lưu nhưng thông báo đẩy chưa được gửi. Hãy kiểm tra trạng thái Firebase và đăng ký thiết bị.",
-  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Tín hiệu SOS chỉ được gửi đến một số thiết bị; chưa xác nhận việc gửi đến nơi."
+  "Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.": "Tín hiệu SOS chỉ được gửi đến một số thiết bị; chưa xác nhận việc gửi đến nơi.",
+  "Путь": "Đường đi",
+  "Широта: %.5f": "Vĩ độ: %.5f",
+  "Долгота: %.5f": "Kinh độ: %.5f",
+  "Время последней работы GPS неизвестно": "Không có thời gian hoạt động GPS gần nhất",
+  "Последняя работа GPS: QZVAR0QZ": "Hoạt động GPS gần nhất: QZVAR0QZ"
 }
