@@ -72,7 +72,12 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   private const val SOS_CHANNEL="family_sos"
   suspend fun syncToken(context:Context,backend:FamilyBackend) {
    val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-   val token=prefs.getString(PENDING,null)?.let { LocalDataCipher.decrypt(it) } ?: FirebaseMessaging.getInstance().token.await()
+   val stored=prefs.getString(PENDING,null)
+   val token=stored?.let {
+    val decoded=LocalDataCipher.decrypt(it)
+    if(!it.startsWith("v1:")) prefs.edit().putString(PENDING,LocalDataCipher.encrypt(decoded)).apply()
+    decoded
+   } ?: FirebaseMessaging.getInstance().token.await()
    if(!token.isNullOrBlank()) { backend.registerPushToken(token); prefs.edit().remove(PENDING).apply() }
   }
  }
