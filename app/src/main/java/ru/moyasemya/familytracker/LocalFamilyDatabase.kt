@@ -1,6 +1,10 @@
 package ru.moyasemya.familytracker
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase as PlainSQLiteDatabase
+import android.util.Base64
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,6 +16,11 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.sqlite.db.SupportSQLiteDatabase
+import net.sqlcipher.database.SQLiteDatabase
+import net.sqlcipher.database.SupportFactory
+import java.io.File
+import java.security.SecureRandom
 
 @Entity(tableName = "safe_zones", indices = [Index("familyId"), Index("enabled")])
 data class SafeZoneEntity(
@@ -78,15 +87,124 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
     abstract fun familyDao(): LocalFamilyDao
 
     companion object {
+        private const val DATABASE_NAME = "my-family-local.db"
+        private const val KEY_PREF = "local_database_encryption_key"
         @Volatile private var instance: LocalFamilyDatabase? = null
 
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    LocalFamilyDatabase::class.java,
-                    "my-family-local.db"
-                ).build().also { instance = it }
+                instance ?: openEncrypted(context.applicationContext).also { instance = it }
             }
+
+        private fun openEncrypted(context: Context): LocalFamilyDatabase {
+            SQLiteDatabase.loadLibs(context)
+            val securePrefs = SecureSessionPreferences.get(context)
+            val passphrase = securePrefs.getString(KEY_PREF, null) ?: run {
+                val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                Base64.encodeToString(bytes, Base64.NO_WRAP).also {
+                    check(securePrefs.edit().putString(KEY_PREF, it).commit()) {
+                        "Не удалось сохранить ключ локальной базы"
+                    }
+                }
+            }
+            val databaseFile = context.getDatabasePath(DATABASE_NAME)
+            val legacyBackup = File(databaseFile.parentFile, "$DATABASE_NAME.plaintext-backup")
+            prepareLegacyDatabase(databaseFile, legacyBackup, passphrase)
+
+            val factory = SupportFactory(passphrase.toByteArray(Charsets.UTF_8), null, true)
+            val callback = object : RoomDatabase.Callback() {
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    super.onOpen(db)
+                    if (legacyBackup.exists()) importLegacyData(db, legacyBackup)
+                }
+            }
+            return Room.databaseBuilder(context, LocalFamilyDatabase::class.java, DATABASE_NAME)
+                .openHelperFactory(factory)
+                .addCallback(callback)
+                .build()
+        }
+
+        private fun prepareLegacyDatabase(databaseFile: File, backup: File, passphrase: String) {
+            if (!databaseFile.exists()) return
+
+            val alreadyEncrypted = try {
+                SQLiteDatabase.openDatabase(
+                    databaseFile.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READONLY
+                ).use { it.version >= 0 }
+            } catch (_: Exception) {
+                false
+            }
+            if (alreadyEncrypted) return
+            if (backup.exists()) return
+
+            val plain = try {
+                PlainSQLiteDatabase.openDatabase(
+                    databaseFile.absolutePath, null, PlainSQLiteDatabase.OPEN_READWRITE
+                )
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "Локальная база не открывается. Исходный файл сохранён без изменений.", error
+                )
+            }
+            try {
+                plain.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                    check(cursor.moveToFirst() && cursor.getString(0) == "ok") {
+                        "Локальная база повреждена; исходный файл сохранён."
+                    }
+                }
+                plain.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
+            } finally {
+                plain.close()
+            }
+            check(databaseFile.renameTo(backup)) {
+                "Не удалось безопасно подготовить шифрование локальной базы."
+            }
+        }
+
+        private fun importLegacyData(db: SupportSQLiteDatabase, backup: File) {
+            val old = PlainSQLiteDatabase.openDatabase(
+                backup.absolutePath, null, PlainSQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                db.beginTransaction()
+                try {
+                    copyTable(old, db, "safe_zones")
+                    copyTable(old, db, "pending_events")
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                check(backup.delete()) { "Не удалось удалить незашифрованную копию локальной базы." }
+                File(backup.absolutePath + "-wal").delete()
+                File(backup.absolutePath + "-shm").delete()
+            } finally {
+                old.close()
+            }
+        }
+
+        private fun copyTable(old: PlainSQLiteDatabase, target: SupportSQLiteDatabase, table: String) {
+            val exists = old.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf(table)
+            ).use { it.moveToFirst() }
+            if (!exists) return
+
+            old.query(table, null, null, null, null, null, null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val values = ContentValues()
+                    for (index in 0 until cursor.columnCount) {
+                        val name = cursor.getColumnName(index)
+                        when (cursor.getType(index)) {
+                            Cursor.FIELD_TYPE_NULL -> values.putNull(name)
+                            Cursor.FIELD_TYPE_INTEGER -> values.put(name, cursor.getLong(index))
+                            Cursor.FIELD_TYPE_FLOAT -> values.put(name, cursor.getDouble(index))
+                            Cursor.FIELD_TYPE_STRING -> values.put(name, cursor.getString(index))
+                            Cursor.FIELD_TYPE_BLOB -> values.put(name, cursor.getBlob(index))
+                        }
+                    }
+                    target.insert(table, PlainSQLiteDatabase.CONFLICT_REPLACE, values)
+                }
+            }
+        }
     }
 }
