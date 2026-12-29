@@ -596,20 +596,31 @@ class FamilyBackend(context: Context) {
             }
         }
 
-    suspend fun askGemini(prompt: String, languageCode: String, history: List<Pair<String, String>> = emptyList()): String =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
-            val historyJson = JSONArray()
-            history.takeLast(12).forEach { (role, text) ->
-                if (role in setOf("user", "model") && text.isNotBlank()) {
-                    historyJson.put(JSONObject().put("role", role).put("text", text.take(4000)))
-                }
+    suspend fun askGemini(
+        prompt: String,
+        languageCode: String,
+        history: List<Pair<String, String>> = emptyList(),
+        attachmentBase64: String? = null,
+        attachmentMime: String? = null,
+        attachmentName: String? = null
+    ): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(prompt.isNotBlank() && prompt.length <= 4000) { "Сообщение должно содержать от 1 до 4000 символов." }
+        require(attachmentBase64 == null || attachmentBase64.length <= 14_000_000) { "Вложение слишком большое." }
+        val historyJson = JSONArray()
+        history.takeLast(12).forEach { (role, text) ->
+            if (role in setOf("user", "model") && text.isNotBlank()) {
+                historyJson.put(JSONObject().put("role", role).put("text", text.take(4000)))
             }
-            val response = request("POST", "/functions/v1/family-gemini",
-                JSONObject().put("prompt", prompt.trim()).put("language", languageCode).put("history", historyJson))
-            response.optString("answer").takeIf { it.isNotBlank() }
-                ?: error(response.optString("error").ifBlank { "Gemini не вернул ответ." })
         }
+        val body = JSONObject().put("prompt", prompt.trim()).put("language", languageCode).put("history", historyJson)
+        if (!attachmentBase64.isNullOrBlank() && !attachmentMime.isNullOrBlank()) {
+            body.put("attachment", JSONObject().put("name", attachmentName ?: "Вложение")
+                .put("mime_type", attachmentMime).put("data", attachmentBase64))
+        }
+        val response = request("POST", "/functions/v1/family-gemini", body)
+        response.optString("answer").takeIf { it.isNotBlank() }
+            ?: error(response.optString("error").ifBlank { "Gemini не вернул ответ." })
+    }
 
     suspend fun loadDailyPoem(poemNumber: Int, languageCode: String): JSONObject =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -759,6 +770,11 @@ class FamilyBackend(context: Context) {
         check(result.optString("value").equals("true", ignoreCase = true)) {
             "Сервер не принял геопозицию. Проверьте, включена ли передача координат для этого телефона."
         }
+        runCatching { rpc("device_touch_presence", deviceArgs()) }
+    }
+
+    suspend fun touchPresence() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_touch_presence", deviceArgs())
     }
 
     private fun applicationBatteryLevel(): Int {
