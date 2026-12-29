@@ -31,11 +31,26 @@ class FamilyBackend(context: Context) {
     private val context = context.applicationContext
     private val prefs = context.getSharedPreferences("family_session", Context.MODE_PRIVATE)
 
-    fun hasSession(): Boolean = !prefs.getString("access_token", null).isNullOrBlank()
-    fun accessToken(): String? = prefs.getString("access_token", null)
+    fun hasSession(): Boolean = !accessToken().isNullOrBlank()
+    fun accessToken(): String? = readSecret("access_token")
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
+
+    // Upgrade old plaintext credentials on first read, then keep them encrypted by Android Keystore.
+    private fun readSecret(name: String): String? {
+        val stored = prefs.getString(name, null) ?: return null
+        val plain = LocalDataCipher.decrypt(stored)
+        if (!stored.startsWith("v1:")) writeSecret(name, plain)
+        return plain
+    }
+
+    private fun writeSecret(name: String, value: String?) {
+        val editor = prefs.edit()
+        if (value.isNullOrBlank()) editor.remove(name)
+        else editor.putString(name, LocalDataCipher.encrypt(value))
+        editor.apply()
+    }
 
     fun reconcileSharingConsent(remoteEnabled: Boolean): Boolean {
         val hasLocalDecision = prefs.contains("sharing_enabled")
@@ -51,7 +66,7 @@ class FamilyBackend(context: Context) {
     fun hasDeviceProfile(): Boolean =
         !deviceProfileName().isNullOrBlank() &&
             !prefs.getString("device_profile_id", null).isNullOrBlank() &&
-            !prefs.getString("device_profile_key", null).isNullOrBlank()
+            !readSecret("device_profile_key").isNullOrBlank()
 
     fun pendingDeviceProfileName(): String =
         prefs.getString("pending_device_profile_name", null).orEmpty()
@@ -96,7 +111,7 @@ class FamilyBackend(context: Context) {
     private fun deviceArgs(): JSONObject {
         val profileId = prefs.getString("device_profile_id", null)
             ?: error("Сначала укажите имя этого телефона")
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = readSecret("device_profile_key")
             ?: error("Не найден ключ этого телефона. Зарегистрируйте профиль заново.")
         return JSONObject().put("p_profile_id", profileId).put("p_device_key", deviceKey)
     }
@@ -107,9 +122,9 @@ class FamilyBackend(context: Context) {
     suspend fun registerDeviceProfile(name: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isDisplayNameValid(name)) { "Имя должно содержать от 1 до 80 символов" }
-            val key = prefs.getString("device_profile_key", null)
+            val key = readSecret("device_profile_key")
                 ?: (UUID.randomUUID().toString() + UUID.randomUUID().toString().replace("-", ""))
-                    .also { prefs.edit().putString("device_profile_key", it).apply() }
+                    .also { writeSecret("device_profile_key", it) }
             val result = rpc("register_device_profile",
                 JSONObject().put("p_display_name", name.trim()).put("p_device_key", key))
             val profileId = result.optString("value").ifBlank { result.optString("id") }
@@ -123,7 +138,7 @@ class FamilyBackend(context: Context) {
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     suspend fun signOut() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val deviceKey = prefs.getString("device_profile_key", null)
+        val deviceKey = readSecret("device_profile_key")
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
@@ -138,11 +153,11 @@ class FamilyBackend(context: Context) {
         prefs.edit().clear().apply()
         prefs.edit()
             .putBoolean("sharing_enabled", false)
-            .putString("device_profile_key", deviceKey)
-            .putString("device_profile_id", profileId)
+             .putString("device_profile_id", profileId)
             .putString("device_profile_name", profileName)
             .putString("device_profile_auth_user_id", profileUserId)
             .apply()
+        writeSecret("device_profile_key", deviceKey)
     }
 
     suspend fun authenticate(email: String, password: String, register: Boolean) =
@@ -187,11 +202,11 @@ class FamilyBackend(context: Context) {
             error("Сервер не выдал данные для входа. Повторите попытку.")
         }
         prefs.edit()
-            .putString("access_token", token)
-            .putString("refresh_token", result.optString("refresh_token"))
             .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
             .putString("user_id", id)
             .apply()
+        writeSecret("access_token", token)
+        writeSecret("refresh_token", result.optString("refresh_token"))
         if (!displayName.isNullOrBlank()) {
             val profile = JSONObject().put("id", id).put("display_name", displayName)
             request("POST", "/rest/v1/profiles?on_conflict=id", profile,
@@ -750,13 +765,14 @@ class FamilyBackend(context: Context) {
     private fun refreshSessionIfNeeded() {
         val expiry = prefs.getLong("token_expires_at", 0L)
         if (expiry > System.currentTimeMillis() + 60000L) return
-        val refresh = prefs.getString("refresh_token", null) ?: return
+        val refresh = readSecret("refresh_token") ?: return
         val result = request("POST", "/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refresh), authenticated = false)
         val token = result.optString("access_token")
         if (token.isNotBlank()) {
-            prefs.edit().putString("access_token", token)
-                .putString("refresh_token", result.optString("refresh_token", refresh))
+            writeSecret("access_token", token)
+            writeSecret("refresh_token", result.optString("refresh_token", refresh))
+            prefs.edit()
                 .putLong("token_expires_at", System.currentTimeMillis() + result.optLong("expires_in", 3600L) * 1000L)
                 .apply()
         }
