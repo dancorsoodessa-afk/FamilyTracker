@@ -1056,6 +1056,7 @@ private fun SafeZonesListScreen(
                     )
                     scope.launch {
                         runCatching {
+                            // Persist locally first; syncSafeZones reconciles this timestamp with the remote row on the next refresh.
                             dao.putZone(updated)
                             runCatching { backend.upsertSafeZone(updated) }
                         }.onSuccess {
