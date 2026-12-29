@@ -121,7 +121,7 @@ jobs:
                   return False
               try:
                   with path.open("rb") as source:
-                      return b"\\x00" not in source.read(8192)
+                      return b"\x00" not in source.read(8192)
               except OSError:
                   return False
           files = [path for path in all_files if is_text_file(path)]
