@@ -1210,8 +1210,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
-                                    row.optString("recorded_at").takeIf { it.isNotBlank() }
-                                        ?: row.optString("updated_at").takeIf { it.isNotBlank() },
+                                    latestLocationTimestamp(row),
                                     row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
@@ -1683,6 +1682,14 @@ private fun parseServerTime(value: String?): Long? =
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
     }
 
+private fun latestLocationTimestamp(row: JSONObject): String? {
+    val latest = maxOf(
+        parseServerTime(row.optString("recorded_at")) ?: 0L,
+        parseServerTime(row.optString("updated_at")) ?: 0L
+    )
+    return latest.takeIf { it > 0L }?.let { java.time.Instant.ofEpochMilli(it).toString() }
+}
+
 private fun isLocationStale(recordedAt: String?, maxAgeMinutes: Long = 15): Boolean {
     val recorded = parseServerTime(recordedAt) ?: return true
     return System.currentTimeMillis() - recorded > maxAgeMinutes * 60_000L
@@ -1836,13 +1843,12 @@ private fun FamilyScreen(
                             val locationStatus = when {
                                 !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
                                 location == null -> "Местоположение пока не получено"
-                                location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
-                                isLocationStale(location.optString("recorded_at")) ->
-                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                latestLocationTimestamp(location) == null -> "Местоположение пока не получено"
+                                isLocationStale(latestLocationTimestamp(location)) ->
+                                    "Последнее известное место: ${formatChatTimestamp(latestLocationTimestamp(location).orEmpty())}"
+                                else -> "Обновлено: ${formatChatTimestamp(latestLocationTimestamp(location).orEmpty())}"
                             }
-                            val memberOnline = member.optBoolean("sharing_enabled", false) &&
-                                location != null && !isLocationStale(location.optString("recorded_at"))
+                            val memberOnline = location != null && !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -2305,9 +2311,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Icon(Icons.Default.EmojiEmotions, contentDescription = AppLocalization.text("Эмодзи"))
             }
             DropdownMenu(expanded = emojiMenuExpanded, onDismissRequest = { emojiMenuExpanded = false }) {
-                listOf("😀","😃","😄","😁","😆","😂","🤣","😊","😍","🥰","😘","😎","🤔","😢","😭","😡","🙏","👏","👍","👎","❤️","💙","💚","🎉","🎂","🏠","🚗","🕊").chunked(4).forEach { row ->
-                    DropdownMenuItem(text = { Text(row.joinToString("  ")) }, onClick = {
-                        draft += row.joinToString("")
+                listOf("😀","😃","😄","😁","😆","😂","🤣","😊","😍","🥰","😘","😎","🤔","😢","😭","😡","🙏","👏","👍","👎","❤️","💙","💚","🎉","🎂","🏠","🚗","🕊").forEach { emoji ->
+                    DropdownMenuItem(text = { Text(emoji) }, onClick = {
+                        draft += emoji
                         emojiMenuExpanded = false
                     })
                 }
@@ -2770,9 +2776,9 @@ private fun GeminiScreen(
                     Icon(Icons.Default.EmojiEmotions, AppLocalization.text("Эмодзи"))
                 }
                 DropdownMenu(expanded = emojiExpanded, onDismissRequest = { emojiExpanded = false }) {
-                    listOf("😀","😂","❤️","👍","🙏","😢","😊","😍","🎉","🕊","🏠","🚗").chunked(3).forEach { group ->
-                        DropdownMenuItem(text = { Text(group.joinToString("  ")) }, onClick = {
-                            draft += group.joinToString("")
+                    listOf("😀","😂","❤️","👍","🙏","😢","😊","😍","🎉","🕊","🏠","🚗").forEach { emoji ->
+                        DropdownMenuItem(text = { Text(emoji) }, onClick = {
+                            draft += emoji
                             emojiExpanded = false
                         })
                     }
@@ -2952,6 +2958,7 @@ private fun MapLibreMap(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
+    val currentLocations by rememberUpdatedState(locations)
     val currentOnMemberTap by rememberUpdatedState(onMemberTap)
     val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
@@ -3073,7 +3080,7 @@ private fun MapLibreMap(
                         true
                     }
                     map.addOnMarkerClickListener { marker ->
-                        val pin = locations.firstOrNull { it.displayName == marker.title && it.profileId != null }
+                        val pin = currentLocations.firstOrNull { it.displayName == marker.title && it.profileId != null }
                         if (pin != null) {
                             currentOnMemberTap(pin)
                             true
