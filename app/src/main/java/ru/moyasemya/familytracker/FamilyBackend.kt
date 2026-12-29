@@ -338,22 +338,24 @@ class FamilyBackend(context: Context) {
             val result = rpc("device_send_message",
                 deviceArgs().put("p_conversation_id", conversationId).put("p_body", body))
             val messageId = result.optString("value").ifBlank { result.optString("id") }
-            if (messageId.isNotBlank()) {
-                runCatching {
-                    val device = deviceArgs()
-                    request(
-                        "POST",
-                        "/functions/v1/family-push",
-                        JSONObject()
-                            .put("type", "message")
-                            .put("p_profile_id", device.optString("p_profile_id"))
-                            .put("p_device_key", device.optString("p_device_key"))
-                            .put("conversation_id", conversationId)
-                            .put("message_id", messageId)
-                    )
-                }
+            if (messageId.isBlank()) error("Сообщение сохранено, но сервер не вернул его номер. Уведомление не отправлено.")
+            val device = deviceArgs()
+            val delivery = request(
+                "POST",
+                "/functions/v1/family-push",
+                JSONObject()
+                    .put("type", "message")
+                    .put("p_profile_id", device.optString("p_profile_id"))
+                    .put("p_device_key", device.optString("p_device_key"))
+                    .put("conversation_id", conversationId)
+                    .put("message_id", messageId)
+            )
+            val sent = delivery.optInt("sent", 0)
+            val failed = delivery.optInt("failed", 0)
+            if (sent == 0 || failed > 0 || delivery.optBoolean("truncated", false)) {
+                error("Сообщение сохранено, но уведомления доставлены не всем: отправлено $sent, ошибок $failed. Проверьте регистрацию устройств.")
             }
-            result
+            result.put("push_sent", sent).put("push_failed", failed)
         }
 
     suspend fun markMessageDelivered(messageId: String) =
@@ -398,21 +400,23 @@ class FamilyBackend(context: Context) {
             ?: payload.put("p_longitude", JSONObject.NULL)
         val result = rpc("device_send_sos", payload)
         val alertId = result.optString("value").ifBlank { result.optString("id") }
-        if (alertId.isNotBlank()) {
-            runCatching {
-                val device = deviceArgs()
-                request(
-                    "POST",
-                    "/functions/v1/family-push",
-                    JSONObject()
-                        .put("type", "sos")
-                        .put("p_profile_id", device.optString("p_profile_id"))
-                        .put("p_device_key", device.optString("p_device_key"))
-                        .put("alert_id", alertId)
-                )
-            }
+        if (alertId.isBlank()) error("Сигнал SOS не подтверждён сервером. Повторите попытку.")
+        val device = deviceArgs()
+        val delivery = request(
+            "POST",
+            "/functions/v1/family-push",
+            JSONObject()
+                .put("type", "sos")
+                .put("p_profile_id", device.optString("p_profile_id"))
+                .put("p_device_key", device.optString("p_device_key"))
+                .put("alert_id", alertId)
+        )
+        val sent = delivery.optInt("sent", 0)
+        val failed = delivery.optInt("failed", 0)
+        if (sent == 0 || failed > 0 || delivery.optBoolean("truncated", false)) {
+            error("Сигнал SOS сохранён в базе, но уведомление не доставлено всем членам семьи: отправлено $sent, ошибок $failed. Не считайте уведомление отправленным.")
         }
-        result
+        result.put("push_sent", sent).put("push_failed", failed)
     }
 
     fun uploadLocation(location: Location) {
