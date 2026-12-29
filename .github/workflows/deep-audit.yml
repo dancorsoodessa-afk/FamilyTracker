@@ -125,17 +125,33 @@ jobs:
           for name, expressions in patterns.items():
               if not isinstance(expressions, list):
                   expressions = [expressions]
-              matches = set()
+              # Keep each occurrence's source location while deduplicating exact
+              # repeats at the same file and line. The raw value stays in the
+              # private runner workspace and is removed from the public report.
+              matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
+                  relative_path = path.relative_to(root).as_posix()
                   with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line in source:
+                      for line_number, line in enumerate(source, start=1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
-                                  matches.add(match.group())
+                                  value = match.group()
+                                  key = (value, relative_path, line_number)
+                                  matches[key] = {
+                                      "value": value,
+                                      "file_path": relative_path,
+                                      "line": line_number
+                                  }
               if matches:
-                  groups.append({"name": name, "matches": sorted(matches)})
+                  groups.append({
+                      "name": name,
+                      "matches": sorted(
+                          matches.values(),
+                          key=lambda item: (item["file_path"], item["line"], item["value"])
+                      )
+                  })
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
