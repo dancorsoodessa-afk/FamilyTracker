@@ -597,17 +597,24 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val id = familyId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
+                // Load each section independently: an SOS or location error must not
+                // prevent the family member list from appearing in the recipient picker.
                 runCatching {
                     val alerts = backend.loadSosAlerts()
                     latestSos = alerts.optJSONObject(0)?.let { it.optString("display_name", "Участник") + ": " + it.optString("message") }.orEmpty()
+                }
+                runCatching {
                     val members = backend.loadFamilyMembers()
                     familyMembers = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
+                    if (familyMembers.isEmpty()) mapStatus = "В этой семейной группе пока нет других устройств."
+                }.onFailure {
+                    mapStatus = "Не удалось загрузить участников семьи: ${it.message ?: "ошибка"}"
+                }
+                runCatching {
                     val rows = backend.loadFamilyLocations()
                     val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)
-                            // The backend returns the current device's real display name, not a fixed placeholder.
-                            // Filter by stable device profile ID to avoid drawing the same phone twice.
                             ?.takeUnless { row -> !ownProfileId.isNullOrBlank() && row.optString("profile_id") == ownProfileId }
                             ?.let { row ->
                                 LocationPin(
@@ -620,6 +627,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 )
                             }
                     }
+                }.onFailure {
+                    mapStatus = "Не удалось загрузить геопозиции: ${it.message ?: "ошибка"}"
                 }
                 delay(60000)
             }
@@ -821,7 +830,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             )
         }
         OutlinedButton(
-            enabled = familyId != null && ownLocation != null && familyMembers.any { it.optString("profile_id") != backend.deviceProfileId() } && !sendingDove,
+            // Opening the recipient list must not depend on GPS or a completed location sync.
+            enabled = familyId != null && !sendingDove,
             onClick = { showDoveDialog = true },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (sendingDove) "Отправка голубя…" else "🐦 Отправить голубя участнику семьи") }
