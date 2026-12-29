@@ -13,6 +13,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -156,11 +157,33 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
 
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    LocalFamilyDatabase::class.java,
-                    "my-family-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                instance ?: buildEncrypted(context.applicationContext).also { instance = it }
             }
+
+        private fun buildEncrypted(context: Context): LocalFamilyDatabase {
+            val databaseName = "my-family-local.db"
+            val prepared = LocalDatabaseEncryption.prepare(context, databaseName)
+            val databaseFile = context.getDatabasePath(databaseName)
+            val database = Room.databaseBuilder(
+                context,
+                LocalFamilyDatabase::class.java,
+                databaseName
+            )
+                .openHelperFactory(
+                    SupportOpenHelperFactory(prepared.passphrase.toByteArray(Charsets.UTF_8))
+                )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .build()
+
+            return try {
+                database.openHelper.writableDatabase
+                LocalDatabaseEncryption.complete(prepared)
+                database
+            } catch (error: Throwable) {
+                database.close()
+                LocalDatabaseEncryption.rollback(databaseFile, prepared)
+                throw error
+            }
+        }
     }
 }
