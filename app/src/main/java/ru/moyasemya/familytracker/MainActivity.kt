@@ -742,13 +742,13 @@ private fun FamilyHome(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, AppLocalization.text("Карта")) }, label = null)
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, AppLocalization.text("Семья")) }, label = null)
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, AppLocalization.text("Чат")) }, label = null)
-                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, AppLocalization.text("Путь")) }, label = null)
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, AppLocalization.text("Безопасность")) }, label = null)
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, AppLocalization.text("Профиль")) }, label = null)
-                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, AppLocalization.text("Gemini")) }, label = null)
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, AppLocalization.text("Карта")) }, label = { Text(AppLocalization.text("Карта"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, AppLocalization.text("Семья")) }, label = { Text(AppLocalization.text("Семья"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, AppLocalization.text("Чат")) }, label = { Text(AppLocalization.text("Чат"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, AppLocalization.text("Путь")) }, label = { Text(AppLocalization.text("Путь"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, AppLocalization.text("Безопасность")) }, label = { Text(AppLocalization.text("Безопасность"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, AppLocalization.text("Профиль")) }, label = { Text(AppLocalization.text("Профиль"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
+                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, AppLocalization.text("Gemini")) }, label = { Text(AppLocalization.text("Gemini"), maxLines = 1, style = MaterialTheme.typography.labelSmall) }, alwaysShowLabel = false)
             }
         }
     ) { padding ->
@@ -2549,7 +2549,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 Icon(Icons.Default.EmojiEmotions, contentDescription = AppLocalization.text("Эмодзи"))
             }
             DropdownMenu(expanded = emojiMenuExpanded, onDismissRequest = { emojiMenuExpanded = false }) {
-                listOf("😀","😃","😄","😁","😆","😂","🤣","😊","😍","🥰","😘","😎","🤔","😢","😭","😡","🙏","👏","👍","👎","❤️","💙","💚","🎉","🎂","🏠","🚗","🕊").forEach { emoji ->
+                listOf("😀","😃","😄","😁","😆","😂","🤣","😊","😍","🥰","😘","😎","🤔","😢","😭","😡","🙏","👏","👍","👎","🙂","🙃","😉","😋","😜","🤗","🤩","🥳","😴","😇","😏","😬","😱","😤","😔","😌","🫡","❤️","🧡","💛","💚","💙","💜","🤍","🖤","💖","💕","💞","💗","💓","💘","💝","💟","👨‍👩‍👧‍👦","👩‍👧‍👦","👨‍👧‍👦","👶","👧","👦","🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯","🦁","🐸","🐵","🐧","🐦","🕊","🐬","🐳","🐢","🦋","🐝","🍎","🍓","🍒","🍉","🍇","🍌","🍍","🥑","🍕","🍔","🍟","🌮","🍣","🍰","☕","🚗","🚕","🚌","🚲","🏍️","🚀","✈️","🚢","🚤","🏖️","🏝️","⛺","⚽","🏀","🏈","⚾","🎾","🏐","🏓","🏸","🥊","🏆","🏅","🎈","🎁","🎊","🎄","🎅","✨","🌟","🔥","🎆","🎇","🌞","🌙","⭐","🌈","🌻","🌹","🌷","🌺","🍀","🌳","🌴","✅","❌","💯","⚠️","🔔","📍","📌").forEach { emoji ->
                     DropdownMenuItem(text = { Text(emoji) }, onClick = {
                         draft += emoji
                         emojiMenuExpanded = false
