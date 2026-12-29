@@ -120,12 +120,13 @@ private object FamilyRouteService {
         }
     }
 
-    suspend fun calculate(from: String, to: String, mode: FamilyRouteMode): FamilyRouteResult =
+    suspend fun calculate(from: String, to: String, mode: FamilyRouteMode, city: String): FamilyRouteResult =
         withContext(Dispatchers.IO) {
-            val origin = geocode(from)
+            require(city.trim().length >= 2) { "Укажите город, чтобы не искать одноимённую улицу в другой стране." }
+            val origin = geocode(from, city)
             // Nominatim's public service policy allows at most one request per second.
             Thread.sleep(1100)
-            val destination = geocode(to)
+            val destination = geocode(to, city)
             val coordinates = "${origin.first},${origin.second};${destination.first},${destination.second}"
             val url = "https://routing.openstreetmap.de/routed-${mode.profile}/route/v1/driving/$coordinates?overview=full&geometries=geojson&steps=true"
             val root = getJson(url)
@@ -167,7 +168,7 @@ private object FamilyRouteService {
             FamilyRouteResult(points, route.optDouble("distance"), route.optDouble("duration"), steps)
         }
 
-    private fun geocode(query: String): Pair<Double, Double> {
+    private fun geocode(query: String, city: String): Pair<Double, Double> {
         val coordinateParts = query.trim().split(Regex("[,;\\s]+"))
         if (coordinateParts.size == 2) {
             val latitude = coordinateParts[0].toDoubleOrNull()
@@ -177,9 +178,13 @@ private object FamilyRouteService {
             ) return longitude to latitude
         }
         require(query.trim().length >= 3) { "Введите полный адрес или название места" }
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&limit=1")
-        val first = rows.optJSONObject(0) ?: error("Не удалось найти место: $query")
+        val scopedQuery = "${query.trim()}, ${city.trim()}"
+        val encoded = URLEncoder.encode(scopedQuery, "UTF-8")
+        val rows = getArray("https://nominatim.openstreetmap.org/search?q=$encoded&format=jsonv2&addressdetails=1&limit=5")
+        val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        val first = candidates.firstOrNull { candidate ->
+            candidate.optString("display_name").contains(city.trim(), ignoreCase = true)
+        } ?: candidates.firstOrNull() ?: error("Не удалось найти адрес «$query» в городе «$city». Уточните улицу или выберите другой город.")
         val lat = first.optString("lat").toDoubleOrNull()
             ?: error("Не удалось определить широту: $query")
         val lon = first.optString("lon").toDoubleOrNull()
@@ -192,6 +197,7 @@ private object FamilyRouteService {
 fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: FamilyBackend, familyId: String?, onBack: () -> Unit) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Одесса, Украина") }
     var mode by remember { mutableStateOf(FamilyRouteMode.CAR) }
     var result by remember { mutableStateOf<FamilyRouteResult?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -289,9 +295,16 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
             ) { Text("Скрыть мой маршрут от семьи") }
         }
         OutlinedTextField(
+            value = city,
+            onValueChange = { city = it.take(100) },
+            label = { Text("Город / область загруженной карты") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        OutlinedTextField(
             value = origin,
             onValueChange = { origin = it },
-            label = { Text("Откуда") },
+            label = { Text("Откуда — улица и номер дома") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -327,7 +340,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
         OutlinedTextField(
             value = destination,
             onValueChange = { destination = it },
-            label = { Text("Куда") },
+            label = { Text("Куда — улица и номер дома") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -386,7 +399,7 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                 } else {
                     loading = true
                     scope.launch {
-                    runCatching { FamilyRouteService.calculate(origin, destination, mode) }
+                    runCatching { FamilyRouteService.calculate(origin, destination, mode, city) }
                         .onSuccess { route ->
                             result = route
                             if (familyId != null && backend.isSharingEnabled()) {
@@ -473,21 +486,11 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     }
                 }
             }
-            RouteMap(route.points, Modifier.fillMaxWidth().height(170.dp), currentPosition)
-            Text("Пошаговый маршрут", style = MaterialTheme.typography.titleMedium)
-            Column(
-                Modifier.fillMaxWidth().height(190.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                route.steps.forEach { step ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(step.instruction)
-                            Text(formatRouteDistance(step.distanceMeters), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
+            Text(
+                "Линия маршрута отображается на главной семейной карте и синхронизируется для участников семьи.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Text(
             "Маршрут строится по данным OpenStreetMap. Для построения нужен интернет; во время движения показываются только визуальные подсказки. Точность дорог зависит от данных карты.",
