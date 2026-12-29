@@ -20,7 +20,7 @@ import kotlinx.coroutines.tasks.await
 class FamilyFirebaseMessagingService : FirebaseMessagingService() {
  override fun onNewToken(token: String) {
   super.onNewToken(token)
-  getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(PENDING,token).apply()
+  getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(PENDING,LocalDataCipher.encrypt(token)).apply()
   CoroutineScope(SupervisorJob()+Dispatchers.IO).launch {
    runCatching {
     val backend=FamilyBackend(this@FamilyFirebaseMessagingService)
@@ -72,7 +72,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   private const val SOS_CHANNEL="family_sos"
   suspend fun syncToken(context:Context,backend:FamilyBackend) {
    val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-   val token=prefs.getString(PENDING,null) ?: FirebaseMessaging.getInstance().token.await()
+   val token=prefs.getString(PENDING,null)?.let { LocalDataCipher.decrypt(it) } ?: FirebaseMessaging.getInstance().token.await()
    if(!token.isNullOrBlank()) { backend.registerPushToken(token); prefs.edit().remove(PENDING).apply() }
   }
  }
