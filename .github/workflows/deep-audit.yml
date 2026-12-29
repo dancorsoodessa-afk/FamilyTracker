@@ -279,6 +279,12 @@ jobs:
           )
           print(f"APKLeaks: {total} candidate(s); {benign_total} allowlisted false positive(s); {suspicious_total} requiring review.")
           print(f"APKLeaks signatures: scanned {completed}/{expected} files; independent JADX: exit {jadx_exit}, {source_count} Java files, {independent_jadx_errors} error messages.")
+          for group in safe_groups:
+              for location in group["locations"]:
+                  if location["classification"] == "requires review":
+                      path = location.get("file_path") or location.get("file") or location.get("path") or "unknown"
+                      line = location.get("line") or location.get("line_number") or "?"
+                      print(f"APKLeaks review candidate: {group['pattern']} at {path}:{line} (value redacted)")
           if exit_code != 0:
               raise SystemExit(f"APKLeaks exited with code {exit_code}; inspect the redacted summary.")
           if not coverage_complete:
