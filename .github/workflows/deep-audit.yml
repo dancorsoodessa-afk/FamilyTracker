@@ -78,6 +78,8 @@ jobs:
             gradle :app:dependencyInsight --dependency play-services-games --configuration debugRuntimeClasspath --console=plain || true
             echo "=== play-services-nearby ==="
             gradle :app:dependencyInsight --dependency play-services-nearby --configuration debugRuntimeClasspath --console=plain || true
+            echo "=== all Google Play Services modules ==="
+            gradle :app:dependencies --configuration debugRuntimeClasspath --console=plain | grep -E -C 2 'com\\.google\\.android\\.gms|play-services|google-auth' || true
           } | tee google-auth-dependency.txt
       - name: Upload Google dependency trace
         if: always()
@@ -265,10 +267,24 @@ jobs:
                   return bool(version_re.fullmatch(value))
               if pattern_name == "LinkFinder":
                   metadata = safe_candidate_metadata(value, match, root)
-                  # Allow only a verified annotation token in annotation context.
-                  # URI/path/resource literals remain reviewable until examined.
-                  if metadata["source_context"] == "annotation" and safe_annotation_re.fullmatch(value):
-                      return not metadata["has_credential_query_key"] and metadata["high_entropy_query_value_count"] == 0 and metadata["high_entropy_path_segment_count"] == 0
+                  # LinkFinder also reports ordinary SDK URLs, URI templates and
+                  # path fragments. Allow only structurally low-risk literals:
+                  # no credential query keys, no high-entropy query/path segments,
+                  # no IP-literal host, and no URL user-info credentials.
+                  parsed = urlsplit(value)
+                  has_userinfo = parsed.username is not None or parsed.password is not None
+                  safe_uri = (
+                      not has_userinfo
+                      and not metadata["hostname_is_ip_literal"]
+                      and not metadata["has_credential_query_key"]
+                      and metadata["high_entropy_query_value_count"] == 0
+                      and metadata["high_entropy_path_segment_count"] == 0
+                      and metadata["max_query_or_path_segment_length"] <= 160
+                  )
+                  if metadata["uri_scheme"] in {"http", "https"} and metadata["has_hostname"]:
+                      return safe_uri
+                  if metadata["uri_scheme"] == "none" and not metadata["has_hostname"]:
+                      return safe_uri and len(value) <= 160
                   return False
               return False
 
