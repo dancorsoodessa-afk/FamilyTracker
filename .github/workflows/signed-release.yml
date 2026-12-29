@@ -281,14 +281,10 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             # The emulator can report offline briefly after its boot animation ends.
             # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
+            for attempt in $(seq 1 90); do if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi; adb start-server; sleep 2; done
             adb -s emulator-5554 get-state | grep -qx device
             timeout 30s adb -s emulator-5554 wait-for-device
             timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
@@ -312,14 +308,10 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             # The emulator can report offline briefly after its boot animation ends.
             # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
+            for attempt in $(seq 1 90); do if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi; adb start-server; sleep 2; done
             adb -s emulator-5554 get-state | grep -qx device
             timeout 30s adb -s emulator-5554 wait-for-device
             timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
