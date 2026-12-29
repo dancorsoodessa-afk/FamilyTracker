@@ -3232,7 +3232,7 @@ private fun MapLibreMap(
                         currentOnMapTap(point)
                         true
                     }
-                    map.addOnMarkerClickListener { marker ->
+                    map.setOnMarkerClickListener { marker ->
                         val pin = currentLocations.firstOrNull { it.displayName == marker.title && it.profileId != null }
                         if (pin != null) {
                             currentOnMemberTap(pin)
