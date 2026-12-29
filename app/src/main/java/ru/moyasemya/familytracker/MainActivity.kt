@@ -644,6 +644,16 @@ private fun FamilyHome(
         }
     }
 
+    LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
+        if (familyId == null || !familyLoaded) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching { backend.touchPresence() }
+                delay(60000)
+            }
+        }
+    }
+
     LaunchedEffect(joinCode, familyId, familyLoaded) {
         if (familyLoaded && joinCode.isNotBlank() && familyId == null) {
             runCatching { backend.joinFamily(joinCode) }
@@ -683,13 +693,12 @@ private fun FamilyHome(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, null) }, label = { Text(AppLocalization.text("Карта")) })
-                NavigationBarItem(selected = tab == 5, onClick = { tab = 5 }, icon = { Icon(Icons.Default.Route, null) }, label = { Text(AppLocalization.text("Путь")) })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, null) }, label = { Text(AppLocalization.text("Семья")) })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, null) }, label = { Text(AppLocalization.text("Чат")) })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text(AppLocalization.text("Безопасность")) })
-                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, null) }, label = { Text(AppLocalization.text("Профиль")) })
-                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, null) }, label = { Text("Gemini") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Map, AppLocalization.text("Карта")) }, label = null)
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.PeopleAlt, AppLocalization.text("Семья")) }, label = null)
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.ChatBubbleOutline, AppLocalization.text("Чат")) }, label = null)
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Shield, AppLocalization.text("Безопасность")) }, label = null)
+                NavigationBarItem(selected = tab == 4, onClick = { tab = 4 }, icon = { Icon(Icons.Default.Person, AppLocalization.text("Профиль")) }, label = null)
+                NavigationBarItem(selected = tab == 6, onClick = { tab = 6 }, icon = { Icon(Icons.Default.AutoAwesome, AppLocalization.text("Gemini")) }, label = null)
             }
         }
     ) { padding ->
@@ -711,7 +720,7 @@ private fun FamilyHome(
                                 error = when (result.optString("push_status")) {
                                     "accepted" -> null
                                     "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
-                                    else -> AppLocalization.text("Сигнал SOS сохранён, но push-уведомление не отправлено. Проверьте состояние Firebase и регистрацию устройств.")
+                                    else -> AppLocalization.text("Сигнал SOS сохранён, но уведомление не отправлено. Проверьте подключение уведомлений на телефонах.")
                                 }
                             }
                             .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS" }
@@ -826,175 +835,64 @@ private fun SecurityOverviewScreen(
     onOpenZones: () -> Unit,
     onCreateZone: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val familyId = backend.familyId()
-    val dao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    val context = LocalContext.current
+    val dao = remember(context) { LocalFamilyDatabase.get(context).familyDao() }
     var zones by remember { mutableStateOf(emptyList<SafeZoneEntity>()) }
-    var confirmSos by remember { mutableStateOf(false) }
-    var pushHealth by remember { mutableStateOf<JSONObject?>(null) }
-    var pushHealthLoading by remember { mutableStateOf(true) }
-    var pushHealthError by remember { mutableStateOf<String?>(null) }
-
-    suspend fun refreshPushHealth() {
-        pushHealthLoading = true
-        pushHealthError = null
-        runCatching { backend.checkPushHealth() }
-            .onSuccess { pushHealth = it }
-            .onFailure {
-                pushHealth = null
-                pushHealthError = it.message ?: "Не удалось проверить состояние уведомлений."
-            }
-        pushHealthLoading = false
-    }
-
     LaunchedEffect(familyId) {
-        if (familyId.isNullOrBlank()) {
-            zones = emptyList()
-        } else {
-            zones = runCatching { syncSafeZones(backend, dao, familyId) }
-                .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
-        }
-        refreshPushHealth()
+        zones = if (familyId.isNullOrBlank()) emptyList()
+        else runCatching { syncSafeZones(backend, dao, familyId) }
+            .getOrElse { dao.zones(familyId).filter { zone -> zone.deletedAt == null } }
     }
-
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.headlineLarge)
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(AppLocalization.text("Безопасность"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        zones.count { it.enabled }.toString() + " · " + AppLocalization.text("Безопасные зоны"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, AppLocalization.text("Безопасность"), tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(AppLocalization.text("Активно: ${zones.count { it.enabled }}"),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("SOS", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Text("SOS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-                }
-                Button(
-                    onClick = { confirmSos = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("SOS") }
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
+                    Text(AppLocalization.text("Состояние телефона"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(if (trackingGranted) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Уведомления"), modifier = Modifier.weight(1f))
+                    Icon(if (notificationsGranted) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                        tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
                     Text(AppLocalization.text("Безопасные зоны"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Text(zones.count { it.enabled }.toString(), style = FamilyDesign.TechnicalData)
-                    IconButton(onClick = onOpenZones) { Icon(Icons.Default.ChevronRight, contentDescription = AppLocalization.text("Безопасные зоны")) }
+                    IconButton(onClick = onOpenZones) { Icon(Icons.Default.ChevronRight, AppLocalization.text("Открыть зоны")) }
                 }
                 OutlinedButton(onClick = onCreateZone, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, contentDescription = null)
+                    Icon(Icons.Default.AddLocationAlt, null)
                     Spacer(Modifier.width(8.dp))
                     Text(AppLocalization.text("Добавить безопасную зону"))
                 }
             }
         }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(AppLocalization.text("Уведомления"), style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Геопозиция"), modifier = Modifier.weight(1f))
-                    Icon(
-                        if (trackingGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = if (trackingGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
-                    )
-                }
-                HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(AppLocalization.text("Уведомления"), modifier = Modifier.weight(1f))
-                    Icon(
-                        if (notificationsGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = if (notificationsGranted) FamilyDesign.Success else MaterialTheme.colorScheme.error
-                    )
-                }
-                HorizontalDivider()
-                Text(AppLocalization.text("Состояние push-уведомлений"), style = MaterialTheme.typography.titleSmall)
-                if (pushHealthLoading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else if (pushHealthError != null) {
-                    Text(AppLocalization.text("Не удалось проверить состояние уведомлений."),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLocalization.text("Сервер Firebase"), modifier = Modifier.weight(1f))
-                        Text(AppLocalization.text(if (pushHealth?.optBoolean("serverConfigured") == true) "Настроен" else "Не настроен"),
-                            color = if (pushHealth?.optBoolean("serverConfigured") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(AppLocalization.text("Это устройство"), modifier = Modifier.weight(1f))
-                        Text(AppLocalization.text(if (pushHealth?.optBoolean("deviceRegistered") == true) "Зарегистрировано" else "Не зарегистрировано"),
-                            color = if (pushHealth?.optBoolean("deviceRegistered") == true) FamilyDesign.Success else MaterialTheme.colorScheme.error)
-                    }
-                }
-                TextButton(enabled = !pushHealthLoading, onClick = { scope.launch { refreshPushHealth() } }) {
-                    Text(AppLocalization.text("Проверить снова"))
-                }
-                OutlinedButton(
-                    onClick = { SosVoiceAlert.speak(context, "Внимание! Внимание! Нужна помощь.", "ru") },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(AppLocalization.text("Проверить голосовой сигнал SOS"))
-                }
-                Text(AppLocalization.text("Проверка голоса не отправляет сигнал SOS."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            }
-        }
-    }
-
-    if (confirmSos) {
-        AlertDialog(
-            onDismissRequest = { confirmSos = false },
-            title = { Text("SOS") },
-            text = { Text(AppLocalization.text("Сигнал SOS сохранится на сервере. Уведомления зависят от настройки Firebase и регистрации устройств семьи.")) },
-            confirmButton = {
-                TextButton(onClick = { confirmSos = false; onSos() }) { Text(AppLocalization.text("Отправить")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSos = false }) { Text(AppLocalization.text("Отмена")) }
-            }
-        )
     }
 }
-
 @Composable
 private fun SafeZonesListScreen(
     modifier: Modifier,
