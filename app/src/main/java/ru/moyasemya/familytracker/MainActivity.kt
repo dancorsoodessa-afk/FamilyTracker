@@ -662,6 +662,15 @@ private fun FamilyHome(
                 }
         }
     }
+    LaunchedEffect(familyId) {
+        if (familyId != null) {
+            while (true) {
+                runCatching { backend.touchPresence() }
+                delay(60_000)
+            }
+        }
+    }
+
     LaunchedEffect(sharing, trackingGranted, pendingEnableSharing) {
         // A user-started location foreground service can continue after the app
         // is backgrounded. "Allow all the time" is reserved for geofencing.
@@ -1685,7 +1694,8 @@ private fun parseServerTime(value: String?): Long? =
 private fun latestLocationTimestamp(row: JSONObject): String? {
     val latest = maxOf(
         parseServerTime(row.optString("recorded_at")) ?: 0L,
-        parseServerTime(row.optString("updated_at")) ?: 0L
+        parseServerTime(row.optString("updated_at")) ?: 0L,
+        parseServerTime(row.optString("last_seen_at")) ?: 0L
     )
     return latest.takeIf { it > 0L }?.let { java.time.Instant.ofEpochMilli(it).toString() }
 }
