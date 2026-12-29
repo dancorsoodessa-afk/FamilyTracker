@@ -90,20 +90,20 @@ jobs:
             cp "$APK_INPUT" "$APK_SIGNED"
             echo "Release APK already signed with the configured release key."
           else
-            mkdir -p app/build/outputs/keystore
+            TEST_KEYSTORE="$RUNNER_TEMP/familytracker-test.keystore"
             keytool -genkeypair -v \
-              -keystore app/build/outputs/keystore/familytracker-test.keystore \
+              -keystore "$TEST_KEYSTORE" \
               -storepass android -alias familytracker -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=FamilyTracker Development,O=FamilyTracker,C=US" -noprompt
             "$ZIPALIGN" -f 4 "$APK_INPUT" "$APK_ALIGNED"
             "$APKSIGNER" sign \
-              --ks app/build/outputs/keystore/familytracker-test.keystore \
+              --ks "$TEST_KEYSTORE" \
               --ks-key-alias familytracker \
               --ks-pass pass:android --key-pass pass:android \
               --out "$APK_SIGNED" "$APK_ALIGNED"
             "$APKSIGNER" verify --verbose "$APK_SIGNED"
-            printf 'Alias: familytracker\nStore password: android\nKey password: android\nDevelopment/test key only; never use for production. Keep this file for future updates.\n' > app/build/outputs/keystore/README.txt
+            rm -f "$TEST_KEYSTORE"
           fi
       - name: Upload optimized ARM64 release APK
         if: github.event_name != 'workflow_dispatch' || inputs.build_release == true
@@ -111,13 +111,6 @@ jobs:
         with:
           name: FamilyTracker-arm64-release-test-signed
           path: app/build/outputs/apk/release/app-release-signed.apk
-          if-no-files-found: error
-      - name: Upload development signing key
-        if: (github.event_name != 'workflow_dispatch' || inputs.build_release == true) && hashFiles('app/build/outputs/keystore/familytracker-test.keystore') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: FamilyTracker-development-signing-key
-          path: app/build/outputs/keystore/
           if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
         shell: bash
