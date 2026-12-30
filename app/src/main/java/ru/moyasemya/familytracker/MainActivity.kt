@@ -2141,51 +2141,45 @@ private fun FamilyScreen(
             .firstOrNull { it.optString("profile_id").ifBlank { it.optString("user_id") } == backend.deviceProfileId() }
         val canRemoveMember = ownMember?.optString("role") == "owner" && selectedId != backend.deviceProfileId()
         if (member != null && !confirmRemoveMember) {
-            val sharingEnabled = member.optBoolean("sharing_enabled", false)
+            val lastSeenTimestamp = member.optString("last_seen_at")
+                .takeIf { it.isNotBlank() && it != "null" }
+                ?: location?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
+                ?: location?.optString("recorded_at")?.takeIf { it.isNotBlank() && it != "null" }
+            val locationTimestamp = location?.optString("recorded_at")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            val memberOnline = lastSeenTimestamp?.let { !isLocationStale(it) } ?: false
             AlertDialog(
                 onDismissRequest = { if (!openingMemberChat) selectedMemberId = null },
                 title = { Text(AppLocalization.text("Карточка участника")) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        ) {
-                            Text(avatarEmoji(member.optString("avatar_key", "person")),
-                                modifier = Modifier.padding(12.dp), fontSize = 34.sp)
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(member.optString("display_name", "Участник"),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Text(AppLocalization.text(if (sharingEnabled) "Передача геопозиции включена" else "Передача геопозиции выключена"),
-                            color = if (sharingEnabled) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(AppLocalization.text("Текущее местоположение"), fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    when {
-                                        !sharingEnabled -> "Участник отключил передачу координат."
-                                        location == null -> "Местоположение ещё не получено."
-                                        isLocationStale(location.optString("recorded_at")) ->
-                                            "Последнее известное местоположение: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                        else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                if (location != null) {
-                                    Text(AppLocalization.text("Координаты: %.5f, %.5f").format(
-                                        location.optDouble("latitude"), location.optDouble("longitude")
-                                    ), style = MaterialTheme.typography.bodySmall)
-                                    if (!location.isNull("battery_percent")) {
-                                        Text(AppLocalization.text("Заряд: ${location.optInt("battery_percent")}%"),
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        }
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold)
+                        Text(AppLocalization.text(if (memberOnline) "В сети" else "Не в сети"),
+                            color = if (memberOnline) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AppLocalization.text(
+                            locationTimestamp?.let { "Последнее местоположение: ${formatChatTimestamp(it)}" }
+                                ?: "Последнее местоположение: нет данных"
+                        ))
+                        Text(AppLocalization.text(
+                            lastSeenTimestamp?.let { "Дата и время последнего получения: ${formatChatTimestamp(it)}" }
+                                ?: "Дата и время последнего получения: нет данных"
+                        ))
+                        Text(AppLocalization.text(
+                            location?.let { "Широта: %.5f".format(it.optDouble("latitude")) }
+                                ?: "Широта: нет данных"
+                        ))
+                        Text(AppLocalization.text(
+                            location?.let { "Долгота: %.5f".format(it.optDouble("longitude")) }
+                                ?: "Долгота: нет данных"
+                        ))
+                        Text(AppLocalization.text(
+                            location?.let {
+                                if (it.isNull("battery_percent")) "Заряд батареи: нет данных"
+                                else "Заряд батареи: ${it.optInt("battery_percent")}%"
+                            } ?: "Заряд батареи: нет данных"
+                        ))
                     }
                 },
                 confirmButton = {
