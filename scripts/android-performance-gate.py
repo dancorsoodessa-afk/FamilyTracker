@@ -63,7 +63,7 @@ if errors:
     sys.exit(1)
 
 print("ANDROID PERFORMANCE/PRIVACY GATE: PASSED")
-print(" - balanced, batched, distance-filtered background location")
-print(" - no continuous high-accuracy GPS request")
+print(" - native Android location with 60-second interval and 50 m distance filter")
+print(" - local safe-zone transitions are queued for offline delivery")
 print(" - UI/network polling is lifecycle-aware")
 print(" - privacy-sensitive manifest defaults verified")
