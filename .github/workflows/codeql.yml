@@ -1,6 +1,4 @@
 name: CodeQL Security Audit
-# Kotlin analysis uses an explicit Gradle build.
-
 on:
   push:
     branches: [ main ]
@@ -8,32 +6,42 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
-
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
 permissions:
   contents: read
-  actions: read
   security-events: write
+  actions: read
 
 jobs:
   analyze:
-    name: Analyze Kotlin and workflows
+    name: Analyze ${{ matrix.language }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build_mode: manual
+          - language: actions
+            build_mode: none
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
         with:
           persist-credentials: false
+
       - name: Set up Java
+        if: matrix.language == 'java-kotlin'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
+        if: matrix.language == 'java-kotlin'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
@@ -41,11 +49,14 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
-          languages: java-kotlin, actions
-          build-mode: manual
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
 
-      - name: Build for Kotlin analysis
+      - name: Build Android for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Run CodeQL analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          category: "/language:${{ matrix.language }}"
