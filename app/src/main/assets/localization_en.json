@@ -310,5 +310,6 @@
   "Подсказки личного помощника": "Personal assistant suggestions",
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analysis uses personal entries. Content is sent directly to Google, not Supabase.",
   "ежегодно": "annually",
-  "Удалить событие?": "Delete event?"
+  "Удалить событие?": "Delete event?",
+  "Подключить личного агента": "Connect personal agent"
 }
