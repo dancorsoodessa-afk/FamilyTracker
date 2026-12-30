@@ -6,7 +6,7 @@ create unique index if not exists idx_device_sos_profile_client_event
   on public.device_sos_alerts(profile_id, client_event_id)
   where client_event_id is not null;
 
-create or replace function private.device_send_sos(
+create or replace function private.device_send_sos_idempotent(
   p_profile_id uuid,
   p_device_key text,
   p_message text,
@@ -62,12 +62,12 @@ begin
 end;
 $$;
 
-revoke all on function private.device_send_sos(uuid,text,text,double precision,double precision,uuid)
+revoke all on function private.device_send_sos_idempotent(uuid,text,text,double precision,double precision,uuid)
   from public, anon;
-grant execute on function private.device_send_sos(uuid,text,text,double precision,double precision,uuid)
+grant execute on function private.device_send_sos_idempotent(uuid,text,text,double precision,double precision,uuid)
   to authenticated;
 
-create or replace function public.device_send_sos(
+create or replace function public.device_send_sos_idempotent(
   p_profile_id uuid,
   p_device_key text,
   p_message text,
@@ -80,12 +80,12 @@ language sql
 security invoker
 set search_path = public, private, pg_temp
 as $$
-  select private.device_send_sos(
+  select private.device_send_sos_idempotent(
     p_profile_id, p_device_key, p_message, p_latitude, p_longitude, p_client_event_id
   );
 $$;
 
-revoke all on function public.device_send_sos(uuid,text,text,double precision,double precision,uuid)
+revoke all on function public.device_send_sos_idempotent(uuid,text,text,double precision,double precision,uuid)
   from public, anon;
-grant execute on function public.device_send_sos(uuid,text,text,double precision,double precision,uuid)
+grant execute on function public.device_send_sos_idempotent(uuid,text,text,double precision,double precision,uuid)
   to authenticated;
