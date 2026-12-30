@@ -1,4 +1,3 @@
--- Separate customer usernames. Passwords remain in Supabase Auth only.
 create table if not exists public.customer_usernames (
   username text primary key check (username ~ '^[a-z0-9._-]{3,32}$'),
   auth_user_id uuid not null unique references auth.users(id) on delete cascade,

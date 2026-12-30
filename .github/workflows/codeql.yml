@@ -3,9 +3,9 @@ name: CodeQL Security Audit
 
 on:
   push:
-    branches: [ main, device-profiles, feature/map-3d-toggle, build/customer-accounts ]
+    branches: [ main, device-profiles, feature/map-3d-toggle, build/customer-accounts, stitch-ui-familytracker-next, familytracker-final-audit-v2, familytracker-map-chat-presence-v6-20261229 ]
   pull_request:
-    branches: [ main, device-profiles, build/customer-accounts ]
+    branches: [ main, device-profiles, build/customer-accounts, familytracker-final-audit-v2 ]
   workflow_dispatch:
 
 

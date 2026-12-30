@@ -1,5 +1,3 @@
--- Reusable family invitations: one link/QR may onboard any number of devices
--- until the seven-day expiry. Membership remains unique per device profile.
 create or replace function private.device_join_family_by_code(
   p_profile_id uuid,
   p_device_key text,
