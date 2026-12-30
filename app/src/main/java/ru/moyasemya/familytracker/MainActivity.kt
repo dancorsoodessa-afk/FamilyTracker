@@ -1265,10 +1265,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                     val rows = backend.loadFamilyLocations()
-                    val memberRows = backend.loadFamilyMembers()
-                    zoneFamilyMembers = memberRows
-                    val membersByProfile = (0 until memberRows.length()).mapNotNull { memberRows.optJSONObject(it) }
-                        .associateBy { it.optString("profile_id").ifBlank { it.optString("user_id") } }
                     val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)
@@ -1276,17 +1272,14 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             // Filter by stable device profile ID to avoid drawing the same phone twice.
                             ?.takeUnless { row -> !ownProfileId.isNullOrBlank() && row.optString("profile_id") == ownProfileId }
                             ?.let { row ->
-                                val profileId = row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
-                                val lastSeenAt = profileId?.let { membersByProfile[it]?.optString("last_seen_at") }
-                                    ?.takeIf { it.isNotBlank() && it != "null" }
                                 LocationPin(
                                     row.optString("display_name").ifBlank { "Участник" },
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
                                     row.optString("recorded_at").takeIf { it.isNotBlank() && it != "null" },
-                                    profileId,
-                                    lastSeenAt
+                                    row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" },
+                                    row.optString("last_seen_at").takeIf { it.isNotBlank() && it != "null" }
                                 )
                             }
                     }
@@ -2478,7 +2471,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (conversationId != null && conversationId == familyConversationId) "Чат" else "Личная переписка",
+                "Чат",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
