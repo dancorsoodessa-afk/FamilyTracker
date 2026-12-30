@@ -70,7 +70,7 @@ abstract class NotebookDatabase : RoomDatabase() {
 
 class NotebookReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val title = inputData.getString("title") ?: "Напоминание"
+        val title = inputData.getString("title") ?: AppLocalization.text("Напоминание")
         val body = inputData.getString("body") ?: "Пора выполнить задачу."
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
@@ -92,7 +92,7 @@ private fun scheduleNotebookReminder(context: Context, entry: NotebookEntry) {
     if (delayMs <= 0) return
     val request = OneTimeWorkRequestBuilder<NotebookReminderWorker>()
         .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-        .setInputData(workDataOf("id" to entry.id, "title" to entry.title.ifBlank { "Напоминание" }, "body" to entry.body))
+        .setInputData(workDataOf("id" to entry.id, "title" to entry.title.ifBlank { AppLocalization.text("Напоминание") }, "body" to entry.body))
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork("notebook-${entry.id}", ExistingWorkPolicy.REPLACE, request)
 }
@@ -116,16 +116,16 @@ fun NotebookSection(modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(9.dp))
-                Text("Блокнот", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(AppLocalization.text("Блокнот"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = { editing = null; showEditor = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить заметку")
+                    Icon(Icons.Default.Add, contentDescription = AppLocalization.text("Добавить заметку"))
                 }
             }
-            Text("Личные заметки и задачи хранятся на этом телефоне.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Поиск по заметкам") })
+            Text(AppLocalization.text("Личные заметки и задачи хранятся только на этом телефоне."), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(AppLocalization.text("Поиск по заметкам")) })
             val visible = entries.filter { search.isBlank() || it.title.contains(search, true) || it.body.contains(search, true) }
             if (visible.isEmpty()) {
-                Text(if (search.isBlank()) "Пока нет заметок. Нажмите +, чтобы создать первую." else "Ничего не найдено.",
+                Text(if (search.isBlank()) AppLocalization.text("Пока нет заметок. Нажмите +, чтобы создать первую.") else AppLocalization.text("Ничего не найдено."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
                 visible.forEach { entry ->
@@ -146,16 +146,16 @@ fun NotebookSection(modifier: Modifier = Modifier) {
                                 } else if (entry.pinned) Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary)
                                 Text(entry.title.ifBlank { "Без названия" }, modifier = Modifier.weight(1f).clickable { editing = entry; showEditor = true },
                                     fontWeight = FontWeight.SemiBold, color = if (entry.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                IconButton(onClick = { confirmDelete = entry }) { Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { confirmDelete = entry }) { Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (entry.body.isNotBlank()) Text(entry.body, modifier = Modifier.fillMaxWidth().clickable { editing = entry; showEditor = true },
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             entry.dueAt?.let {
-                                Text("Напомнить: " + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
+                                Text(AppLocalization.text("Напомнить: ") + java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
                                     .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            Text("Изменено: " + java.time.Instant.ofEpochMilli(entry.updatedAt).atZone(java.time.ZoneId.systemDefault())
+                            Text(AppLocalization.text("Изменено: ") + java.time.Instant.ofEpochMilli(entry.updatedAt).atZone(java.time.ZoneId.systemDefault())
                                 .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -178,21 +178,21 @@ fun NotebookSection(modifier: Modifier = Modifier) {
         var dueError by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showEditor = false },
-            title = { Text(if (initial == null) "Новая запись" else "Редактирование") },
+            title = { Text(if (initial == null) AppLocalization.text("Новая запись") else AppLocalization.text("Редактирование")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(title, { title = it.take(120) }, label = { Text("Название") }, singleLine = true)
-                    OutlinedTextField(body, { body = it.take(12000) }, label = { Text("Заметка") }, minLines = 4, maxLines = 8)
+                    OutlinedTextField(title, { title = it.take(120) }, label = { Text(AppLocalization.text("Название")) }, singleLine = true)
+                    OutlinedTextField(body, { body = it.take(12000) }, label = { Text(AppLocalization.text("Заметка")) }, minLines = 4, maxLines = 8)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(isTask, { isTask = it })
-                        Text("Это задача")
+                        Text(AppLocalization.text("Это задача"))
                         Spacer(Modifier.weight(1f))
                         Checkbox(pinned, { pinned = it })
-                        Text("Закрепить")
+                        Text(AppLocalization.text("Закрепить"))
                     }
                     if (isTask) {
-                        OutlinedTextField(dueText, { dueText = it; dueError = null }, label = { Text("Срок: ДД.ММ.ГГГГ ЧЧ:ММ") }, singleLine = true)
-                        Text("Оставь поле пустым, если напоминание не нужно.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(dueText, { dueText = it; dueError = null }, label = { Text(AppLocalization.text("Срок: ДД.ММ.ГГГГ ЧЧ:ММ")) }, singleLine = true)
+                        Text(AppLocalization.text("Оставь поле пустым, если напоминание не нужно."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         dueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -200,8 +200,8 @@ fun NotebookSection(modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     val due = if (isTask && dueText.isNotBlank()) runCatching { LocalDateTime.parse(dueText, formatter).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull() else null
-                    if (isTask && dueText.isNotBlank() && due == null) { dueError = "Проверь дату и время."; return@TextButton }
-                    if (isTask && due != null && due <= System.currentTimeMillis()) { dueError = "Укажи время в будущем."; return@TextButton }
+                    if (isTask && dueText.isNotBlank() && due == null) { dueError = AppLocalization.text("Проверь дату и время."); return@TextButton }
+                    if (isTask && due != null && due <= System.currentTimeMillis()) { dueError = AppLocalization.text("Укажи время в будущем."); return@TextButton }
                     scope.launch {
                         val entry = NotebookEntry(initial?.id ?: java.util.UUID.randomUUID().toString(), title.trim(), body.trim(), isTask,
                             if (isTask) initial?.completed ?: false else false, pinned, due, System.currentTimeMillis())
@@ -211,18 +211,18 @@ fun NotebookSection(modifier: Modifier = Modifier) {
                         refresh()
                         showEditor = false
                     }
-                }) { Text("Сохранить") }
+                }) { Text(AppLocalization.text("Сохранить")) }
             },
-            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("Отмена") } }
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text(AppLocalization.text("Отмена")) } }
         )
     }
     confirmDelete?.let { entry ->
-        AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("Удалить запись?") },
-            text = { Text("Эту запись нельзя будет восстановить.") },
+        AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text(AppLocalization.text("Удалить запись?")) },
+            text = { Text(AppLocalization.text("Эту запись нельзя будет восстановить.")) },
             confirmButton = { TextButton(onClick = {
                 scope.launch { dao.delete(entry.id); WorkManager.getInstance(context).cancelUniqueWork("notebook-${entry.id}"); refresh() }
                 confirmDelete = null
-            }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Отмена") } })
+            }) { Text(AppLocalization.text("Удалить")) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(AppLocalization.text("Отмена")) } })
     }
 }
