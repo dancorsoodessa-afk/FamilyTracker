@@ -3345,13 +3345,11 @@ private fun GeminiScreen(
                         keyError = null
                         GeminiPrivateAgent.saveApiKey(context, keyDraft)
                         PersonalAgentScheduler.onAppOpened(context)
-                        scope.launch {
-                            runCatching { backend.configureGeminiKey(keyDraft) }
-                                .onFailure { keyError = "Личный агент настроен. Семейный чат Gemini пока не подключён: ${it.message ?: "ошибка"}" }
-                            geminiConfigured = true
-                            keyDialog = false
-                            keyDraft = ""
-                        }
+                        runCatching { backend.configureGeminiKey(keyDraft) }
+                            .onFailure { onError("Личный агент настроен. Семейный чат Gemini пока не подключён: ${it.message ?: "ошибка"}") }
+                        geminiConfigured = true
+                        keyDialog = false
+                        keyDraft = ""
                         keyBusy = false
                     }
                 }) { Text(AppLocalization.text(if (keyBusy) "Сохраняем…" else "Сохранить ключ")) }
