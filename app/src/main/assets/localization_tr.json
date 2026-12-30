@@ -303,5 +303,13 @@
   "Новое событие": "Yeni etkinlik",
   "Изменить событие": "Etkinliği düzenle",
   "Подсказки личного помощника": "Kişisel asistan önerileri",
-  "Повторять каждый год": "Her yıl tekrarla"
+  "Повторять каждый год": "Her yıl tekrarla",
+  "Описание": "Açıklama",
+  "Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ": "Tarih ve saat: GG.AA.YYYY SS:DD",
+  "Напомнить за минут (0 — без напоминания)": "Dakika önce hatırlat (0 — hatırlatma yok)",
+  "Проверь название, дату и напоминание.": "Başlığı, tarihi ve hatırlatmayı kontrol edin.",
+  "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini kişisel kayıtları analiz eder. İçerik Supabase'e değil, doğrudan Google'a gönderilir.",
+  "ежегодно": "her yıl",
+  "Удалить событие?": "Etkinlik silinsin mi?",
+  "Подключить личного агента": "Kişisel asistanı bağla"
 }
