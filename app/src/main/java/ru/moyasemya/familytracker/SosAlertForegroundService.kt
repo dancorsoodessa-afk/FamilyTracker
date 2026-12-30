@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -33,8 +32,7 @@ class SosAlertForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        languageTag = getSharedPreferences("family_preferences", MODE_PRIVATE)
-            .getString("app_language", "ru") ?: "ru"
+        languageTag = "ru"
         AppLocalization.initialize(this, languageTag)
         activeAlertIds.addAll(preferences.getStringSet(ACTIVE_IDS, emptySet()).orEmpty())
         mutedAlertIds.addAll(preferences.getStringSet(MUTED_IDS, emptySet()).orEmpty())
