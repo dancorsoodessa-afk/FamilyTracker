@@ -94,8 +94,6 @@ internal object GeminiPrivateAgent {
     private fun apiKey(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getString(KEY, null)?.let { runCatching { LocalDataCipher.decrypt(it) }.getOrNull() }
 
-    fun latestSummary(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("latest_summary", "").orEmpty()
 
     fun saveSummary(context: Context, value: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -118,7 +116,9 @@ internal object GeminiPrivateAgent {
             "- ${entry.title}: ${entry.body}; задача=${entry.isTask}; срок=$due"
         }.ifBlank { "Активных заметок и задач нет." }
         val eventText = events.take(150).joinToString("\n") { event ->
-            val at = java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).format(dateFormat)
+            val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now.toLocalDate()) else
+                java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalDate()
+            val at = eventDate.atTime(java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalTime()).format(dateFormat)
             "- ${event.title}; дата=$at; ежегодно=${event.isAnnual}; категория=${event.category}; напоминание за ${event.reminderMinutes} минут"
         }.ifBlank { "Событий календаря нет." }
         val prompt = """
@@ -194,7 +194,7 @@ internal object PersonalAgentScheduler {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "personal-agent-open", ExistingWorkPolicy.REPLACE, request
+            "personal-agent-open", ExistingWorkPolicy.KEEP, request
         )
         scheduleDaily(context)
     }
@@ -209,29 +209,55 @@ internal object PersonalAgentScheduler {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "personal-agent-daily", ExistingPeriodicWorkPolicy.UPDATE, request
+            "personal-agent-daily", ExistingPeriodicWorkPolicy.KEEP, request
         )
     }
 }
 
-private fun seedUkrainianHistoricalDates(context: Context, dao: PersonalCalendarDao, events: List<PersonalCalendarEvent>) {
+private fun nextAnnualOccurrence(timestamp: Long, today: LocalDate): LocalDate {
+    val original = java.time.Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
+    val thisYear = runCatching { LocalDate.of(today.year, original.month, original.day) }.getOrElse { today }
+    return if (thisYear.isBefore(today)) thisYear.plusYears(1) else thisYear
+}
+
+private suspend fun seedUkrainianHistoricalDates(
+    context: Context,
+    dao: PersonalCalendarDao,
+    events: List<PersonalCalendarEvent>
+) {
     val prefs = context.getSharedPreferences("personal_calendar", Context.MODE_PRIVATE)
     if (prefs.getBoolean("ukraine_dates_seeded_v1", false)) return
     val fixed = listOf(
-        Triple(1, 1, "Новый год"), Triple(1, 7, "Рождество Христово (старый календарный стиль)"),
-        Triple(1, 19, "Крещение Господне"), Triple(3, 8, "Международный женский день"),
-        Triple(5, 1, "Праздник труда"), Triple(5, 9, "День Победы"),
-        Triple(6, 28, "День Конституции Украины"), Triple(7, 7, "Ивана Купала"),
-        Triple(8, 24, "День независимости Украины"), Triple(12, 19, "День святого Николая"),
-        Triple(12, 25, "Рождество Христово (новый календарный стиль)")
+        Triple(1, 1, "Новый год" to "holiday_soviet"),
+        Triple(1, 7, "Рождество Христово (старый календарный стиль)" to "holiday_religious"),
+        Triple(1, 14, "Старый Новый год" to "holiday_folk"),
+        Triple(1, 19, "Крещение Господне" to "holiday_religious"),
+        Triple(2, 23, "День защитника Отечества (историческая дата)" to "holiday_soviet"),
+        Triple(3, 8, "Международный женский день" to "holiday_soviet"),
+        Triple(5, 1, "Праздник труда" to "holiday_soviet"),
+        Triple(5, 2, "Второй день праздника труда (историческая дата)" to "holiday_soviet"),
+        Triple(5, 9, "День Победы" to "holiday_soviet"),
+        Triple(6, 22, "День памяти и скорби" to "holiday_remembrance"),
+        Triple(6, 28, "День Конституции Украины" to "holiday_ukraine"),
+        Triple(7, 7, "Ивана Купала" to "holiday_folk"),
+        Triple(8, 2, "Ильин день" to "holiday_folk"),
+        Triple(8, 24, "День независимости Украины" to "holiday_ukraine"),
+        Triple(9, 1, "День знаний" to "holiday_soviet"),
+        Triple(11, 7, "Годовщина Октябрьской революции (историческая дата)" to "holiday_soviet"),
+        Triple(12, 19, "День святого Николая (старый календарный стиль)" to "holiday_religious"),
+        Triple(12, 25, "Рождество Христово (новый календарный стиль)" to "holiday_religious")
     )
     val existing = events.map { it.title }.toSet()
-    fixed.filterNot { it.third in existing }.forEach { (month, day, title) ->
-        val date = LocalDate.of(2026, month, day).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        kotlinx.coroutines.runBlocking { dao.save(PersonalCalendarEvent(
-            UUID.randomUUID().toString(), title, "Историческая и памятная дата Украины. Дата повторяется ежегодно.",
-            date, 0, true, "holiday"
-        )) }
+    fixed.filterNot { it.third.first in existing }.forEach { item ->
+        val (month, day, namedCategory) = item
+        val (title, category) = namedCategory
+        val timestamp = LocalDate.of(2026, month, day).atTime(9, 0)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        dao.save(PersonalCalendarEvent(
+            UUID.randomUUID().toString(), title,
+            "Историческая, народная или религиозная дата Украины. Повторяется ежегодно; официальный статус и выходной день могут меняться.",
+            timestamp, 0, true, category
+        ))
     }
     prefs.edit().putBoolean("ukraine_dates_seeded_v1", true).apply()
 }
@@ -256,13 +282,17 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
     LaunchedEffect(refreshToken) { refresh() }
     val now = LocalDate.now()
     val visible = events.filter { event ->
-        val date = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).toLocalDate()
+        val date = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now)
+            else java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).toLocalDate()
         when (mode) {
-            "Неделя" -> !date.isBefore(now.minusDays(1)) && !date.isAfter(now.plusDays(7)) || event.isAnnual
-            "Год" -> date.year == now.year || event.isAnnual
-            else -> (date.year == now.year && date.month == now.month) || event.isAnnual
+            "Неделя" -> !date.isBefore(now) && !date.isAfter(now.plusDays(7))
+            "Год" -> date.year == now.year
+            else -> date.year == now.year && date.month == now.month
         }
-    }.sortedBy { it.eventAt }
+    }.sortedBy { event ->
+        if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now).toEpochDay()
+        else java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+    }
 
     Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -290,7 +320,9 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                         Column(Modifier.weight(1f).clickable { editing = event; showEditor = true }) {
                             Text(event.title, fontWeight = FontWeight.SemiBold)
                             Text(
-                                java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).format(formatter) +
+                                (if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now).atTime(
+                                    java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).toLocalTime()
+                                ).format(formatter) else java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).format(formatter)) +
                                     if (event.isAnnual) " · " + AppLocalization.text("ежегодно") else "",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -380,6 +412,28 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(AppLocalization.text("Отмена")) } }
         )
+    }
+}
+
+@Composable
+fun PersonalAgentSummarySection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var summary by remember { mutableStateOf(GeminiPrivateAgent.readSummary(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            summary = GeminiPrivateAgent.readSummary(context)
+            kotlinx.coroutines.delay(5000)
+        }
+    }
+    if (summary.isNotBlank()) {
+        Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(AppLocalization.text("Подсказки личного помощника"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                Text(AppLocalization.text("Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase."),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
