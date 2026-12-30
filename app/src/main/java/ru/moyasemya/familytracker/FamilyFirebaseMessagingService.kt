@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.RingtoneManager
 import android.os.Build
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -41,7 +40,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
    val ch=NotificationChannel(channel,AppLocalization.text(if(sos) "Сигналы SOS" else "Сообщения семьи"),if(sos) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
    ch.enableVibration(true)
    if(sos) ch.vibrationPattern=longArrayOf(0,500,250,500,250,800)
-   ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),null)
+   if(sos) ch.setSound(null,null)
    manager.createNotificationChannel(ch)
   }
   val conversation=data["conversation_id"]
@@ -68,7 +67,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
   private const val PREFS="firebase_push"
   private const val PENDING="pending_token"
   private const val CHAT_CHANNEL="family_messages"
-  private const val SOS_CHANNEL="family_sos"
+  private const val SOS_CHANNEL="family_sos_mayday_v2"
   suspend fun syncToken(context:Context,backend:FamilyBackend) {
    val prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
    val stored=prefs.getString(PENDING,null)
