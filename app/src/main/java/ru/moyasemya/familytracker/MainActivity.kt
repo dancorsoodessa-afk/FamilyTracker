@@ -2560,7 +2560,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (!message.isSystem) {
-                                Surface(color = FamilyDesign.Ral5003, shape = RoundedCornerShape(6.dp)) {
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
                                     Text(message.senderName,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         color = Color.White,
@@ -3595,7 +3595,7 @@ private fun MapLibreMap(
                     })
             )
             baseMarkers += marker
-            if (pin.profileId != null) markerPins[marker] = pin
+            // Keep every visible family marker tappable, even if the server omitted its profile ID.\n            markerPins[marker] = pin
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
