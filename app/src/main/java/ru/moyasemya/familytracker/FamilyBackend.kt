@@ -816,7 +816,7 @@ class FamilyBackend(context: Context) {
         } else {
             result.put("push_status", "not_sent")
         }
-        result
+        return result
     }
 
     fun uploadLocation(location: Location) {
