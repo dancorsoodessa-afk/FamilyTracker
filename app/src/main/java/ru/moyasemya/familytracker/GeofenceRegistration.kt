@@ -12,6 +12,12 @@ import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.tasks.await
 
+internal fun isZoneAssignedToProfile(zone: SafeZoneEntity, profileId: String?): Boolean {
+    if (zone.targetProfileIds.isBlank()) return true
+    if (profileId.isNullOrBlank()) return false
+    return profileId in zone.targetProfileIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
 class GeofenceRegistration(private val context: Context) {
     private val client = LocationServices.getGeofencingClient(context)
 
@@ -25,15 +31,20 @@ class GeofenceRegistration(private val context: Context) {
         val pendingIntent = receiverPendingIntent()
         // Replace the complete set so deleted or edited zones cannot remain registered.
         runCatching { client.removeGeofences(pendingIntent).await() }
+        // A stale registration must never outlive the device's explicit sharing consent.
+        if (!FamilyBackend(context).isSharingEnabled()) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         if (Build.VERSION.SDK_INT >= 29 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) return
 
-        val geofences = zones.filter { it.enabled }.take(100).map { zone ->
+        val ownProfileId = FamilyBackend(context).deviceProfileId()
+        val geofences = zones.filter { zone ->
+            zone.enabled && isZoneAssignedToProfile(zone, ownProfileId)
+        }.take(100).map { zone ->
             Geofence.Builder()
                 .setRequestId(zone.id)
-                .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters.coerceIn(100f, 1000f))
+                .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters.coerceIn(25f, 1000f))
                 .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT)
                 .setLoiteringDelay(30_000)
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
@@ -51,6 +62,8 @@ class GeofenceRegistration(private val context: Context) {
         val intent = Intent(context, GeofenceEventReceiver::class.java)
         // GeofencingClient must attach transition extras; MUTABLE is required here.
         // The explicit intent targets our non-exported receiver, limiting its scope.
+        // GeofencingClient must append transition/location extras to this explicit broadcast PendingIntent.
+        // FLAG_MUTABLE is therefore required by the Play Services geofence contract, not an accidental omission.
         return PendingIntent.getBroadcast(
             context, 7319, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE

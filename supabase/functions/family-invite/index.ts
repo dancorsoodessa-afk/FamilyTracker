@@ -26,7 +26,8 @@ Deno.serve((req: Request) => {
   const html = `<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Приглашение в семью — Моя семья</title>
   <style>
@@ -41,11 +42,12 @@ Deno.serve((req: Request) => {
     <h1>Вас пригласили в семью</h1>
     <p>Откройте приглашение в приложении «Моя семья».</p>
     <a href="${intentUrl}">Открыть приложение</a>
+    <p><a href="familytracker://join?code=${encodeURIComponent(code)}">Открыть приложение напрямую</a></p>
     <p>Если приложение не открылось, запустите его и введите код вручную:</p>
     <p><code>${code}</code></p>
   </main>
 </body>
 </html>`;
 
-  return new Response(html, { status: 200, headers });
+  return new Response(new TextEncoder().encode(html), { status: 200, headers });
 });
