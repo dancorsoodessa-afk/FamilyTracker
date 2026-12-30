@@ -103,7 +103,9 @@ Deno.serve(async (req: Request) => {
       if (typeof existing === "string" && existing.length > 0) {
         return json({ configured: true, canManage, source: "vault" });
       }
-      const legacyKey = Deno.env.get("GEMINI_API_KEY");
+      const legacyKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+      // Validate before the Vault RPC; invalid legacy secrets must not generate server errors.
+      const legacyKeyIsValid = /^[A-Za-z0-9_-]{20,512}$/.test(legacyKey);
       const { count: familyCount, error: countError } = await admin
         .from("families")
         .select("id", { count: "exact", head: true });
@@ -111,7 +113,7 @@ Deno.serve(async (req: Request) => {
         console.error("Family count lookup failed", countError.message);
         return json({ error: "Не удалось определить семейную группу." }, 503);
       }
-      if (familyCount === 1 && legacyKey) {
+      if (familyCount === 1 && legacyKeyIsValid) {
         const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
           p_family_id: familyId,
           p_api_key: legacyKey,
