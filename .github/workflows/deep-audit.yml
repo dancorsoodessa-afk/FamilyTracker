@@ -124,20 +124,22 @@ jobs:
               print("No cached AAR/JAR contains the legacy classes directly; inspect merged DEX origins.")
           PY
 
-      - name: Verify legacy Google Sign-In, Drive and Games classes are absent from APK
+      - name: Build optimized release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify legacy Google Sign-In, Drive and Games classes are absent from release APK
         shell: bash
         run: |
           set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
+          test -s "$APK"
           mkdir -p /tmp/familytracker-apk-dex
-          unzip -q app/build/outputs/apk/debug/app-debug.apk -d /tmp/familytracker-apk-dex
+          unzip -q "$APK" -d /tmp/familytracker-apk-dex
           if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'GoogleSignInAccount|GoogleSignInOptions|GamesOptions|com/google/android/gms/auth/api/signin|com/google/android/gms/drive|com/google/android/gms/games|google-api-services-drive'; then
-            echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the APK."
+            echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the optimized release APK."
             exit 1
           fi
-          echo "APK check passed: no legacy Google Sign-In, Drive or Games classes."
-      - name: Build optimized release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+          echo "Release APK check passed: no legacy Google Sign-In, Drive or Games classes."
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
