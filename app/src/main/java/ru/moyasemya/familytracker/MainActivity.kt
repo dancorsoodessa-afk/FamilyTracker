@@ -713,6 +713,7 @@ private fun FamilyHome(
                             .onSuccess { result ->
                                 error = when (result.optString("push_status")) {
                                     "accepted" -> null
+                                    "queued" -> AppLocalization.text("Сигнал SOS сохранён на телефоне и будет отправлен после восстановления интернета.")
                                     "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
                                     else -> AppLocalization.text("Сигнал SOS сохранён, но уведомление не отправлено. Проверьте подключение уведомлений на телефонах.")
                                 }
@@ -813,6 +814,11 @@ private fun FamilyHome(
                     onSos = {
                                                 scope.launch {
                             runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
+                                .onSuccess { result ->
+                                    if (result.optString("push_status") == "queued") {
+                                        error = AppLocalization.text("Сигнал SOS сохранён на телефоне и будет отправлен после восстановления интернета.")
+                                    }
+                                }
                                 .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
                         }
                     },
