@@ -53,20 +53,20 @@ internal class FamilyMessageRealtime(
             scheduleReconnect()
             return
         }
-        val url = SupabaseConfig.URL.toHttpUrl().newBuilder()
-            .scheme("wss")
+        // HttpUrl.Builder accepts only http/https; convert the completed URL to wss afterwards.
+        val httpUrl = SupabaseConfig.URL.toHttpUrl().newBuilder()
             .addPathSegments("realtime/v1/websocket")
             .addQueryParameter("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             .addQueryParameter("vsn", "1.0.0")
             .build()
+        val webSocketUrl = httpUrl.toString().replaceFirst("https://", "wss://")
 
-        socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        socket = client.newWebSocket(Request.Builder().url(webSocketUrl).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                 if (stopped.get()) {
                     webSocket.close(1000, "map stopped")
                     return
                 }
-                reconnectAttempt = 0
                 val changes = org.json.JSONArray().put(
                     JSONObject()
                         .put("event", "INSERT")
@@ -120,9 +120,12 @@ internal class FamilyMessageRealtime(
                         }
                         "phx_reply" -> {
                             val payload = envelope.optJSONObject("payload") ?: return
-                            if (payload.optString("status") == "error") {
-                                webSocket.close(1011, "realtime join rejected")
-                                scheduleReconnect()
+                            when (payload.optString("status")) {
+                                "ok" -> reconnectAttempt = 0
+                                "error" -> {
+                                    webSocket.close(1011, "realtime join rejected")
+                                    scheduleReconnect()
+                                }
                             }
                         }
                     }
