@@ -89,3 +89,5 @@ revoke all on function public.device_send_sos_idempotent(uuid,text,text,double p
   from public, anon;
 grant execute on function public.device_send_sos_idempotent(uuid,text,text,double precision,double precision,uuid)
   to authenticated;
+
+notify pgrst, 'reload schema';
