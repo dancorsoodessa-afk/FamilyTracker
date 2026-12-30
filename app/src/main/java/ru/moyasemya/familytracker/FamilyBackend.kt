@@ -1,6 +1,7 @@
 package ru.moyasemya.familytracker
 
 import android.content.Context
+import android.content.Intent
 import android.location.Location
 import android.os.BatteryManager
 import org.json.JSONArray
@@ -148,6 +149,12 @@ class FamilyBackend(context: Context) {
     fun saveFamily(id: String) { prefs.edit().putString("family_id", id).apply() }
 
     suspend fun signOut() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        // Revoke local sharing and stop background location before clearing the account session.
+        prefs.edit().putBoolean("sharing_enabled", false).apply()
+        context.stopService(Intent(context, LocationForegroundService::class.java))
+        context.getSharedPreferences("local_geofence_state", Context.MODE_PRIVATE)
+            .edit().clear().apply()
+
         val deviceKey = readSecret("device_profile_key")
         val profileId = prefs.getString("device_profile_id", null)
         val profileName = prefs.getString("device_profile_name", null)
