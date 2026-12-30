@@ -1,7 +1,6 @@
 package ru.moyasemya.familytracker
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -2069,14 +2068,16 @@ private fun FamilyScreen(
                                 .firstOrNull { it.optString("profile_id") == profileId }
                             val locationTimestamp = location?.optString("recorded_at")
                                 ?.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                            val presenceTimestamp = location?.optString("last_seen_at")
-                                ?.takeIf { it.isNotBlank() && it != "null" } ?: locationTimestamp
+                            val presenceTimestamp = member.optString("last_seen_at")
+                                .takeIf { it.isNotBlank() && it != "null" }
+                                ?: location?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: locationTimestamp
                             val locationStatus = when {
                                 location == null -> "Местоположение неизвестно"
                                 locationTimestamp.isBlank() -> "Последнее известное местоположение; время неизвестно"
                                 else -> "Последнее известное местоположение: ${formatChatTimestamp(locationTimestamp)}"
                             }
-                            val memberOnline = location != null && !isLocationStale(presenceTimestamp)
+                            val memberOnline = presenceTimestamp.isNotBlank() && !isLocationStale(presenceTimestamp)
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -3514,7 +3515,6 @@ private fun MapLibreMap(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnMapTap by rememberUpdatedState(onMapTap)
-    val currentLocations by rememberUpdatedState(locations)
     val currentOnMemberTap by rememberUpdatedState(onMemberTap)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
