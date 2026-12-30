@@ -2447,10 +2447,13 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         val id = conversationId ?: return@launch
                         clearing = true
                         try {
-                            backend.clearConversation(id)
+                            val attachmentsRemoved = backend.clearConversation(id)
                             localDao.clearPendingChatMessages(id)
                             pendingChatMessages = emptyList()
                             messages = emptyList()
+                            if (!attachmentsRemoved) {
+                                onError("Переписка удалена, но часть вложений не удалось удалить из хранилища.")
+                            }
                         } catch (e: Exception) {
                             onError(e.message ?: "Не удалось очистить диалог")
                         } finally {
