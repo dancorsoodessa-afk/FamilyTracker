@@ -160,7 +160,7 @@ jobs:
                       raise ValueError("Invalid DEX ULEB128 value")
 
           def defined_classes(dex):
-              if len(dex) < 112 or dex[:4] != b"dex\\n":
+              if len(dex) < 112 or dex[:4] != b"dex\n":
                   raise ValueError("Invalid DEX header")
               endian = struct.unpack_from("<I", dex, 40)[0]
               if endian != 0x12345678:
@@ -177,7 +177,7 @@ jobs:
                       raise ValueError("Invalid DEX descriptor index")
                   string_data_offset = struct.unpack_from("<I", dex, string_offset + descriptor_index * 4)[0]
                   _, position = uleb128(dex, string_data_offset)
-                  end = dex.find(b"\\0", position)
+                  end = dex.find(b"\0", position)
                   if end < 0:
                       raise ValueError("Unterminated DEX descriptor")
                   yield dex[position:end].decode("ascii", "replace")
