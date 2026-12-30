@@ -71,10 +71,10 @@ abstract class NotebookDatabase : RoomDatabase() {
 class NotebookReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val title = inputData.getString("title") ?: AppLocalization.text("Напоминание")
-        val body = inputData.getString("body") ?: "Пора выполнить задачу."
+        val body = inputData.getString("body") ?: AppLocalization.text("Пора выполнить задачу.")
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("notebook_reminders", "Напоминания блокнота", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel("notebook_reminders", inputData.getString("channel_name") ?: "Напоминания блокнота", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val notification = NotificationCompat.Builder(applicationContext, "notebook_reminders")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -92,7 +92,7 @@ private fun scheduleNotebookReminder(context: Context, entry: NotebookEntry) {
     if (delayMs <= 0) return
     val request = OneTimeWorkRequestBuilder<NotebookReminderWorker>()
         .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-        .setInputData(workDataOf("id" to entry.id, "title" to entry.title.ifBlank { AppLocalization.text("Напоминание") }, "body" to entry.body))
+        .setInputData(workDataOf("id" to entry.id, "title" to entry.title.ifBlank { AppLocalization.text("Напоминание") }, "body" to entry.body, "channel_name" to AppLocalization.text("Напоминания блокнота")))
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork("notebook-${entry.id}", ExistingWorkPolicy.REPLACE, request)
 }
@@ -144,7 +144,7 @@ fun NotebookSection(modifier: Modifier = Modifier) {
                                         }
                                     })
                                 } else if (entry.pinned) Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary)
-                                Text(entry.title.ifBlank { "Без названия" }, modifier = Modifier.weight(1f).clickable { editing = entry; showEditor = true },
+                                Text(entry.title.ifBlank { AppLocalization.text("Без названия") }, modifier = Modifier.weight(1f).clickable { editing = entry; showEditor = true },
                                     fontWeight = FontWeight.SemiBold, color = if (entry.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                 IconButton(onClick = { confirmDelete = entry }) { Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
