@@ -161,6 +161,7 @@ jobs:
                                               "entropy": round(entropy(value), 2),
                                               "contains_credential_label": bool(re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\\s*[:=]", value))
                                           }
+                                      safe_context["is_kotlin_metadata_annotation"] = bool(re.match(r"^\\s*@(?:kotlin\\.jvm\\.internal\\.)?Metadata\\b", line))
                                       matches[value] = {
                                           "source_file": str(path.relative_to(root)),
                                           "source_line": line_number,
@@ -252,7 +253,14 @@ jobs:
               locations = []
               benign_count = suspicious_count = 0
               for value, metadata in matches.items():
-                  benign = is_benign(pattern, value)
+                  source_path = str(metadata.get("source_file") or "").replace("\\\\", "/")
+                  safe_context = metadata.get("safe_context", {})
+                  dependency_metadata = (
+                      pattern == "LinkFinder"
+                      and safe_context.get("is_kotlin_metadata_annotation") is True
+                      and source_path.startswith(("sources/androidx/", "sources/kotlin/", "sources/kotlinx/", "sources/okhttp3/"))
+                  )
+                  benign = is_benign(pattern, value) or dependency_metadata
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {
