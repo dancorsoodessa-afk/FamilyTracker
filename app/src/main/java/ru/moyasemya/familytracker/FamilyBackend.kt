@@ -747,12 +747,35 @@ class FamilyBackend(context: Context) {
             request("POST", "/functions/v1/family-push", deviceArgs().put("type", "health"))
         }
 
-    suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val payload = deviceArgs().put("p_message", message)
-        readSecret("last_latitude")?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
-            ?: payload.put("p_latitude", JSONObject.NULL)
-        readSecret("last_longitude")?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
-            ?: payload.put("p_longitude", JSONObject.NULL)
+    suspend fun sendSos(message: String): JSONObject = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(message.isNotBlank() && message.length <= 500) { "Сообщение SOS некорректно" }
+        val clientEventId = UUID.randomUUID().toString()
+        val latitude = readSecret("last_latitude")?.toDoubleOrNull()
+        val longitude = readSecret("last_longitude")?.toDoubleOrNull()
+        val queued = PendingSosAlertEntity(clientEventId, message, latitude, longitude)
+        try {
+            sendSosNow(queued)
+        } catch (failure: Exception) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            if (failure !is java.io.IOException) throw failure
+            LocalFamilyDatabase.get(context).familyDao().enqueueSos(queued)
+            PendingSosDeliveryWorker.enqueue(context)
+            JSONObject()
+                .put("client_event_id", clientEventId)
+                .put("queued_offline", true)
+                .put("push_status", "queued")
+        }
+    }
+
+    suspend fun sendQueuedSos(alert: PendingSosAlertEntity): JSONObject =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sendSosNow(alert) }
+
+    private suspend fun sendSosNow(alert: PendingSosAlertEntity): JSONObject {
+        val payload = deviceArgs()
+            .put("p_message", alert.message)
+            .put("p_client_event_id", alert.clientEventId)
+            .put("p_latitude", alert.latitude ?: JSONObject.NULL)
+            .put("p_longitude", alert.longitude ?: JSONObject.NULL)
         val result = rpc("device_send_sos", payload)
         val alertId = result.optString("value")
         if (alertId.isNotBlank()) {
