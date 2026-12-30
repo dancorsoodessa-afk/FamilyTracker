@@ -3551,7 +3551,7 @@ private fun MapLibreMap(
                     createDoveMarkerBitmap(context, bearing, wingAngle)
                 )
                 if (progress >= 1.0) break
-                delay(80)
+                delay(50)
             }
             delay(350)
         } finally {
