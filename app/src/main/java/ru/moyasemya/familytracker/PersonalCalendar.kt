@@ -1,6 +1,9 @@
 package ru.moyasemya.familytracker
 
 import android.app.NotificationChannel
+import android.app.AlarmManager
+import android.content.Intent
+import android.provider.Settings
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.app.NotificationManager
@@ -471,15 +474,17 @@ private suspend fun seedUkrainianHistoricalDates(
 }
 
 private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent, targetYear: Int? = null) {
+    WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+    if (PersonalCalendarAlarms.schedule(context, event)) return
+
+    // Backup only: WorkManager is not exact. The calendar screen explains how to grant
+    // Android's exact-alarm permission so the AlarmManager path can be used.
     if (event.reminderMinutes <= 0) return
     val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
-    val eventDate = if (event.isAnnual) {
-        if (targetYear != null) runCatching { LocalDate.of(targetYear, original.month, original.dayOfMonth) }
-            .getOrElse { LocalDate.of(targetYear, 2, 28) }
-        else nextAnnualOccurrence(event.eventAt, LocalDate.now())
-    } else original.toLocalDate()
-    val eventTime = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val delay = eventTime - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now()) else original.toLocalDate()
+    val triggerAt = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
+        TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    val delay = triggerAt - System.currentTimeMillis()
     if (delay <= 0) return
     val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
         .setInitialDelay(delay, TimeUnit.MILLISECONDS)
@@ -487,7 +492,7 @@ private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCa
         .addTag("personal-event-${event.id}")
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
-        "personal-event-${event.id}-${eventDate.year}", ExistingWorkPolicy.KEEP, request
+        "personal-event-${event.id}", ExistingWorkPolicy.REPLACE, request
     )
 }
 
@@ -536,6 +541,23 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
             }
             Text(AppLocalization.text("События и праздники хранятся только на этом телефоне."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+            ) {
+                Text(
+                    AppLocalization.text("Для напоминаний точно в выбранную минуту разрешите точные будильники Android."),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = android.net.Uri.parse("package:" + context.packageName)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    }
+                }) { Text(AppLocalization.text("Разрешить точные напоминания")) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Неделя", "Месяц", "Год").forEach { value ->
                     FilterChip(selected = mode == value, onClick = { mode = value }, label = { Text(AppLocalization.text(value)) })
@@ -607,7 +629,6 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                             minutes, annual, "event", initial?.createdAt ?: System.currentTimeMillis()
                         )
                         dao.save(event)
-                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
                         schedulePersonalCalendarReminder(context, event)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
@@ -627,6 +648,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                     scope.launch {
                         dao.delete(event.id)
                         WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+                        PersonalCalendarAlarms.cancel(context, event.id)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                     }
