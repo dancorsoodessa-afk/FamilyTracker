@@ -2076,23 +2076,16 @@ private fun FamilyScreen(
                             val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
                             val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == profileId }
+                            val locationTimestamp = location?.let { latestLocationTimestamp(it) }.orEmpty()
                             val locationStatus = when {
-                                !member.optBoolean("sharing_enabled", false) -> "Передача координат выключена"
-                                location == null -> "Местоположение пока не получено"
-                                location.optString("recorded_at").isBlank() -> "Последнее местоположение, время обновления неизвестно"
-                                isLocationStale(location.optString("recorded_at")) ->
-                                    "Последнее известное место: ${formatChatTimestamp(location.optString("recorded_at"))}"
-                                else -> "Обновлено: ${formatChatTimestamp(location.optString("recorded_at"))}"
+                                location == null -> "Местоположение неизвестно"
+                                locationTimestamp.isBlank() -> "Последнее известное местоположение; время неизвестно"
+                                else -> "Последнее известное местоположение: ${formatChatTimestamp(locationTimestamp)}"
                             }
                             val memberOnline = location != null &&
                                 !isLocationStale(latestLocationTimestamp(location))
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(member.optString("display_name", "Участник"),
@@ -2122,28 +2115,18 @@ private fun FamilyScreen(
                                             Text(AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 style = MaterialTheme.typography.labelSmall)
-                                            val gpsTime = it.optString("recorded_at").ifBlank { it.optString("updated_at") }
-                                            Text(
-                                                AppLocalization.text(
-                                                    if (gpsTime.isBlank()) "Время последней работы GPS неизвестно"
-                                                    else "Последняя работа GPS: QZVAR0QZ"
-                                                ).replace("QZVAR0QZ", if (gpsTime.isBlank()) "" else formatChatTimestamp(gpsTime)),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
+                                            if (locationTimestamp.isNotBlank()) {
+                                                Text(AppLocalization.text("Дата и время последнего местоположения: ${formatChatTimestamp(locationTimestamp)}"),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    style = MaterialTheme.typography.labelSmall)
+                                            }
                                             if (!it.isNull("battery_percent")) {
-                                                Text(AppLocalization.text("Заряд: ${it.optInt("battery_percent")}%"),
+                                                Text(AppLocalization.text("Заряд батареи: ${it.optInt("battery_percent")}%"),
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
-                                    Icon(
-                                        if (member.optBoolean("sharing_enabled", false)) Icons.Default.LocationOn else Icons.Default.LocationOff,
-                                        contentDescription = null,
-                                        tint = if (member.optBoolean("sharing_enabled", false)) FamilyDesign.Success
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
