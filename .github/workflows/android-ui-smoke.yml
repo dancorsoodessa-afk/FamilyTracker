@@ -36,6 +36,29 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
+      - name: Configure Firebase Android app
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is not configured; FCM cannot register this Android build."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          python3 - <<'PY'
+          import json
+          with open("app/google-services.json", encoding="utf-8") as source:
+              config = json.load(source)
+          valid = any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == "ru.moyasemya.familytracker"
+              for client in config.get("client", [])
+          )
+          if not valid:
+              raise SystemExit("Firebase config does not contain ru.moyasemya.familytracker")
+          PY
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
       - name: Enable KVM
