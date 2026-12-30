@@ -265,7 +265,6 @@ private suspend fun seedUkrainianHistoricalDates(
 }
 
 private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent) {
-    WorkManager.getInstance(context).cancelUniqueWork("personal-event-${event.id}")
     if (event.reminderMinutes <= 0) return
     val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
     val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now())
@@ -276,9 +275,10 @@ private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCa
     val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
         .setInitialDelay(delay, TimeUnit.MILLISECONDS)
         .setInputData(workDataOf("event_id" to event.id))
+        .addTag("personal-event-${event.id}")
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
-        "personal-event-${event.id}", ExistingWorkPolicy.REPLACE, request
+        "personal-event-${event.id}-${eventDate.year}", ExistingWorkPolicy.KEEP, request
     )
 }
 
@@ -398,6 +398,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                             minutes, annual, "event", initial?.createdAt ?: System.currentTimeMillis()
                         )
                         dao.save(event)
+                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
                         schedulePersonalCalendarReminder(context, event)
                         refreshToken++
                         showEditor = false
@@ -415,7 +416,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     scope.launch {
                         dao.delete(event.id)
-                        WorkManager.getInstance(context).cancelUniqueWork("personal-event-${event.id}")
+                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
                         refreshToken++
                     }
                     confirmDelete = null
