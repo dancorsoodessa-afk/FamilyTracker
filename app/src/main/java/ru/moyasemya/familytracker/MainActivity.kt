@@ -736,7 +736,7 @@ private fun FamilyHome(
                 onSelectConversation = { activeConversationId = it; tab = 2 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
             2 -> ChatScreen(
-                Modifier.padding(padding), backend, familyId, activeConversationId, appLanguage,
+                Modifier.padding(padding), backend, familyId, activeConversationId,
                 { activeConversationId = it }, error, onError = { error = it },
                 onMessageSent = { conversationId ->
                     scope.launch {
@@ -1076,10 +1076,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
-    val translationPrefs = remember(context) {
-        context.getSharedPreferences("chat_translation_cache", Context.MODE_PRIVATE)
-    }
-    val translationMutex = remember { kotlinx.coroutines.sync.Mutex() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
     var showMapMemberDetails by remember { mutableStateOf(false) }
@@ -2245,7 +2241,7 @@ private fun FamilyScreen(
 
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, languageCode: String, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: (String) -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: (String) -> Unit) {
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
@@ -2540,42 +2536,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(displayMessages, key = { it.clientMessageId ?: it.id }) { message ->
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
-                val translationKey = "$languageCode:${message.id}"
-                var translatedBody by remember(translationKey) {
-                    mutableStateOf(translationPrefs.getString(translationKey, null)?.let { cached -> runCatching { LocalDataCipher.decrypt(cached) }.getOrNull() })
-                }
-                var translating by remember(translationKey) { mutableStateOf(false) }
-                var translationFailed by remember(translationKey) { mutableStateOf(false) }
-                LaunchedEffect(translationKey, message.body, message.isSystem, message.isSending, isMine) {
-                    if (!message.isSystem && !isMine && !message.isSending &&
-                        message.attachmentPath == null && message.body.isNotBlank() && translatedBody == null
-                    ) {
-                        translationMutex.lock()
-                        try {
-                            val cached = translationPrefs.getString(translationKey, null)
-                                ?.let { encrypted -> runCatching { LocalDataCipher.decrypt(encrypted) }.getOrNull() }
-                            if (cached != null) {
-                                translatedBody = cached
-                            } else {
-                                translating = true
-                                val prompt = "Переведи сообщение на язык интерфейса с кодом '$languageCode'. " +
-                                    "Верни только перевод без пояснений. Сохрани имена, числа, ссылки и эмодзи. " +
-                                    "Если сообщение уже на этом языке, верни его без изменений.\n\n" +
-                                    message.body.take(3500)
-                                val result = backend.askGemini(prompt, languageCode).trim()
-                                translationPrefs.edit().putString(translationKey, LocalDataCipher.encrypt(result)).apply()
-                                translatedBody = result
-                            }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            translationFailed = true
-                        } finally {
-                            translating = false
-                            translationMutex.unlock()
-                        }
-                    }
-                }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (message.isSystem) Alignment.CenterHorizontally else if (isMine) Alignment.End else Alignment.Start
@@ -2630,24 +2590,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                         else -> MaterialTheme.colorScheme.onSurface
                                     }
                                 )
-                                if (translatedBody != null && translatedBody!!.isNotBlank() &&
-                                    translatedBody!!.trim() != message.body.trim()
-                                ) {
-                                    Text(AppLocalization.text("Перевод"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(translatedBody!!,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else if (translating) {
-                                    Text(AppLocalization.text("Перевод…"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else if (translationFailed) {
-                                    Text(AppLocalization.text("Перевод недоступен"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error)
-                                }
+
                             }
                         }
                     }
