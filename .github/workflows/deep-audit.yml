@@ -124,6 +124,33 @@ jobs:
               print("No cached AAR/JAR contains the legacy classes directly; inspect merged DEX origins.")
           PY
 
+      - name: Diagnose Play Services consumer keep rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '=== Resolved Play Services and MapLibre dependency graph ==='
+          gradle :app:dependencyInsight --dependency play-services-basement --configuration releaseRuntimeClasspath --no-daemon
+          gradle :app:dependencyInsight --dependency play-services-base --configuration releaseRuntimeClasspath --no-daemon
+          gradle :app:dependencyInsight --dependency org.maplibre --configuration releaseRuntimeClasspath --no-daemon
+          echo '=== Transformed consumer rules containing legacy Sign-In or MapLibre references ==='
+          python3 - <<'PY'
+          import glob
+          from pathlib import Path
+          matches = glob.glob(str(Path.home() / '.gradle/caches/8.9/transforms/**/play-services-basement-18.12.0/proguard.txt'), recursive=True)
+          if not matches:
+              raise SystemExit('Transformed play-services-basement-18.12.0/proguard.txt was not found')
+          for name in matches:
+              path = Path(name)
+              lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+              print(f'=== {path} ({len(lines)} lines) ===')
+              for index, line in enumerate(lines, 1):
+                  if any(token in line for token in ('GoogleSignInAccount', 'LatLngBounds', '-if ', '-keep')):
+                      start, end = max(1, index - 3), min(len(lines), index + 3)
+                      for number in range(start, end + 1):
+                          print(f'{number}: {lines[number - 1]}')
+                      print('---')
+          PY
+
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Verify legacy Google Sign-In, Drive and Games class definitions are absent from release APK
