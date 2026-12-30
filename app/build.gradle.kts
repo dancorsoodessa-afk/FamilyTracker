@@ -174,7 +174,7 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
         // Patch the actual transformed rule file consumed by R8 as well; otherwise its broad
         // @Keep rule can retain legacy Google Sign-In classes despite the Basement patch.
         val annotationRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
-            include("**/rules/lib/META-INF/proguard/androidx-annotations.pro")
+            include("**/androidx-annotations.pro")
         }.files
         if (annotationRuleFiles.isEmpty()) {
             throw GradleException("Transformed AndroidX annotation consumer rules were not found.")
