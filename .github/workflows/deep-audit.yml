@@ -58,7 +58,7 @@ jobs:
           required = ("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
           if any(not os.environ.get(name, "").strip() for name in required):
               raise SystemExit("Firebase configuration contains an empty required value.")
-          if any(any(ch in os.environ[name] for ch in "\\r\\n") for name in required):
+          if any(any(ch in os.environ[name] for ch in "\r\n") for name in required):
               raise SystemExit("Firebase configuration contains an invalid line break.")
           config = {
               "project_info": {
