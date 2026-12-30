@@ -214,6 +214,17 @@ internal object PersonalAgentScheduler {
         scheduleDaily(context)
     }
 
+    fun onDataChanged(context: Context) {
+        if (!GeminiPrivateAgent.hasApiKey(context)) return
+        val request = OneTimeWorkRequestBuilder<PersonalAgentWorker>()
+            .setInitialDelay(15, TimeUnit.SECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "personal-agent-data-change", ExistingWorkPolicy.REPLACE, request
+        )
+    }
+
     fun scheduleDaily(context: Context) {
         if (!GeminiPrivateAgent.hasApiKey(context)) return
         val now = LocalDateTime.now()
@@ -417,6 +428,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                         dao.save(event)
                         WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
                         schedulePersonalCalendarReminder(context, event)
+                        PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                         showEditor = false
                     }
@@ -434,6 +446,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                     scope.launch {
                         dao.delete(event.id)
                         WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+                        PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                     }
                     confirmDelete = null
