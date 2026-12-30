@@ -51,7 +51,14 @@ class PendingSosWorker(
                     longitude = longitude
                 )
                 when (result.optString("push_status")) {
-                    "accepted", "no_recipients" -> dao.deletePendingSos(alert.clientSosId)
+                    "accepted" -> dao.deletePendingSos(alert.clientSosId)
+                    "no_recipients" -> {
+                        dao.recordSosFailure(
+                            alert.clientSosId,
+                            "Ожидает активного push-устройства члена семьи"
+                        )
+                        return@withContext Result.retry()
+                    }
                     else -> {
                         dao.recordSosFailure(
                             alert.clientSosId,
