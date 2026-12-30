@@ -454,41 +454,9 @@ class FamilyBackend(context: Context) {
 
     suspend fun clearConversation(conversationId: String) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val family = familyId() ?: error("Семья не подключена")
-            val prefix = "$family/$conversationId/"
-            var offset = 0
-            while (true) {
-                val listing = request("POST", "/storage/v1/object/list/family-chat-attachments",
-                    JSONObject().put("prefix", prefix).put("limit", 1000).put("offset", offset))
-                    .optJSONArrayOrSelf() ?: JSONArray()
-                val paths = (0 until listing.length()).mapNotNull { index ->
-                    listing.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() }
-                        ?.let { prefix + it }
-                }
-                paths.chunked(1000).forEach { batch ->
-                    refreshSessionIfNeeded()
-                    val token = accessToken() ?: error("Нет входа в аккаунт")
-                    val deleteBody = RequestBody.create(
-                        "application/json".toMediaType(),
-                        JSONObject().put("prefixes", JSONArray(batch)).toString()
-                    )
-                    val deleteRequest = Request.Builder()
-                        .url(SupabaseConfig.URL + "/storage/v1/object/family-chat-attachments")
-                        .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-                        .header("Authorization", "Bearer $token")
-                        .delete(deleteBody)
-                        .build()
-                    OkHttpClient.Builder()
-                        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-                        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-                        .build()
-                        .newCall(deleteRequest).execute().use { response ->
-                            if (!response.isSuccessful) error("Не удалось удалить вложения: HTTP ${response.code}")
-                        }
-                }
-                if (listing.length() == 0) break
-                offset = 0
-            }
+            require(conversationId.isNotBlank()) { "Чат не выбран" }
+            // Clearing is per device profile. Keep shared Storage objects because
+            // other family members may still have access to these messages and files.
             rpc("device_clear_conversation", deviceArgs().put("p_conversation_id", conversationId))
         }
 
