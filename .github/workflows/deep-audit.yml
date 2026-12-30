@@ -235,6 +235,7 @@ jobs:
           path: app/build/outputs/apk/release/app-release-signed.apk
           if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
