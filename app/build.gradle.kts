@@ -4,7 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 android {
     namespace = "ru.moyasemya.familytracker"
     compileSdk = 35
@@ -37,10 +36,6 @@ android {
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
-    implementation("com.google.firebase:firebase-messaging")
-    // Keep the current Play Services base runtime required by Firebase Messaging.
-    implementation("com.google.android.gms:play-services-base:18.11.1")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -56,9 +51,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     // Location and safe-zone monitoring use Android LocationManager locally.
-    // Firebase Messaging remains the only cloud messaging integration.
+    // Cloud push delivery is intentionally disabled until a non-Google provider is selected.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
