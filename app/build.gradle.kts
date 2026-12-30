@@ -39,6 +39,9 @@ android {
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+    // Firebase Messaging requests an older base artifact that still contains legacy Google Sign-In classes.
+    // 18.11.0+ removes those APIs while preserving the Play Services runtime required by FCM.
+    implementation("com.google.android.gms:play-services-base:18.11.1")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)

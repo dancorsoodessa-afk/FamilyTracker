@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
       return json({ configured: true });
     }
 
-    if (action !== "ask" && action !== "status" && action !== "greeting") {
+    if (action !== "ask" && action !== "status" && action !== "greeting" && action !== "sos") {
       return json({ error: "Неизвестное действие Gemini." }, 400);
     }
 
@@ -115,7 +115,7 @@ Deno.serve(async (req: Request) => {
       if (familyCountError) return json({ error: "Не удалось проверить настройки Gemini." }, 503);
       return json({ configured: Boolean(geminiKey || (familyCount === 1 && legacyKeyIsValid)) });
     }
-    if (action !== "greeting" && (!prompt || prompt.length > 4000)) {
+    if (action !== "greeting" && action !== "sos" && (!prompt || prompt.length > 4000)) {
       return json({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400);
     }
     const attachment = body?.attachment && typeof body.attachment === "object" ? body.attachment : null;
@@ -170,6 +170,44 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Не удалось проверить лимит запросов." }, 503);
     }
     if (allowed !== true) return json({ error: "Достигнут лимит запросов. Попробуйте позже." }, 429);
+
+
+    if (action === "sos") {
+      const speechResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text: "Внимание, внимание",
+              annotations: [{
+                type: "speech_metadata",
+                style: "urgent, clear, firm, alert, natural Russian pronunciation, distinct pauses"
+              }]
+            }]
+          }],
+          response_format: { type: "audio" },
+          generation_config: { speech_config: [{ voice: "Kore" }] }
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const speechPayload = await speechResponse.json().catch(() => ({}));
+      if (!speechResponse.ok) {
+        console.error("Gemini SOS TTS error", speechResponse.status);
+        return json({ error: "Gemini не смог создать голосовое предупреждение SOS." }, speechResponse.status === 429 ? 429 : 502);
+      }
+      const audioBase64 = speechPayload?.steps
+        ?.flatMap((step: any) => Array.isArray(step?.content) ? step.content : [])
+        .filter((part: any) => part?.type === "audio" && typeof part?.data === "string")
+        .at(-1)?.data;
+      if (typeof audioBase64 !== "string" || audioBase64.length < 100 || audioBase64.length > 6_000_000) {
+        return json({ error: "Gemini не вернул корректную аудиозапись SOS." }, 502);
+      }
+      return json({ phrase: "Внимание, внимание", audio_base64: audioBase64, mime_type: "audio/wav" });
+    }
 
     if (action === "greeting") {
       const greetingResponse = await fetch(

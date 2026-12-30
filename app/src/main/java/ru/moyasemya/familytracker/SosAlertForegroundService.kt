@@ -8,19 +8,28 @@ import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.IBinder
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.LinkedHashSet
-import java.util.Locale
 
 class SosAlertForegroundService : Service() {
     private val activeAlertIds = LinkedHashSet<String>()
     private val mutedAlertIds = LinkedHashSet<String>()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var preferences: SharedPreferences
-    private var textToSpeech: TextToSpeech? = null
-    private var speechReady = false
-    private var speechStarted = false
+    private var mediaPlayer: MediaPlayer? = null
+    private var speechJob: Job? = null
     private var foregroundStarted = false
     private var foregroundAlertId: String? = null
 
@@ -33,7 +42,6 @@ class SosAlertForegroundService : Service() {
         activeAlertIds.removeAll(mutedAlertIds)
         persistState()
         createNotificationChannel()
-        initializeSpeech()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -60,57 +68,76 @@ class SosAlertForegroundService : Service() {
         return START_STICKY
     }
 
-    private fun initializeSpeech() {
-        textToSpeech = TextToSpeech(applicationContext) { status ->
-            val engine = textToSpeech ?: return@TextToSpeech
-            if (status != TextToSpeech.SUCCESS) {
-                speechReady = false
-                return@TextToSpeech
+    private fun startSpeechIfNeeded() {
+        if (activeAlertIds.isEmpty() || mediaPlayer != null || speechJob?.isActive == true) return
+
+        speechJob = serviceScope.launch {
+            try {
+                val audioFile = withContext(Dispatchers.IO) {
+                    val target = File(cacheDir, SOS_AUDIO_FILE)
+                    if (!target.isFile || target.length() !in MIN_WAV_BYTES..MAX_WAV_BYTES) {
+                        target.delete()
+                        val audio = GeminiSosAudioClient.generate(applicationContext)
+                        val temporary = File(cacheDir, "$SOS_AUDIO_FILE.tmp")
+                        temporary.outputStream().use { output -> output.write(audio) }
+                        if (!temporary.renameTo(target)) {
+                            temporary.copyTo(target, overwrite = true)
+                            temporary.delete()
+                        }
+                    }
+                    target
+                }
+
+                if (activeAlertIds.isEmpty()) return@launch
+
+                val player = MediaPlayer()
+                mediaPlayer = player
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                player.isLooping = true
+                player.setOnPreparedListener { prepared ->
+                    if (activeAlertIds.isNotEmpty()) {
+                        runCatching { prepared.start() }
+                            .onFailure { Log.e(TAG, "Gemini SOS audio playback failed", it) }
+                    } else {
+                        releasePlayer(prepared)
+                    }
+                }
+                player.setOnErrorListener { failedPlayer, what, extra ->
+                    Log.e(TAG, "Gemini SOS audio player error: $what/$extra")
+                    if (mediaPlayer === failedPlayer) mediaPlayer = null
+                    runCatching { failedPlayer.release() }
+                    true
+                }
+                player.setDataSource(audioFile.absolutePath)
+                player.prepareAsync()
+            } catch (failure: Exception) {
+                Log.e(TAG, "Gemini SOS voice generation failed", failure)
+                mediaPlayer?.let(::releasePlayer)
+                mediaPlayer = null
+            } finally {
+                speechJob = null
             }
-            val languageResult = engine.setLanguage(Locale("ru", "RU"))
-            speechReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-            engine.setSpeechRate(0.9f)
-            engine.setPitch(1.0f)
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    speechStarted = true
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    speechStarted = false
-                    if (activeAlertIds.isNotEmpty()) startSpeechIfNeeded()
-                }
-
-                @Deprecated("Deprecated in Android API")
-                override fun onError(utteranceId: String?) {
-                    speechStarted = false
-                }
-
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    speechStarted = false
-                }
-            })
-            startSpeechIfNeeded()
         }
     }
 
-    private fun startSpeechIfNeeded() {
-        val engine = textToSpeech ?: return
-        if (!speechReady || activeAlertIds.isEmpty() || speechStarted) return
-        speechStarted = true
-        val result = engine.speak(
-            SOS_PHRASE,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            UTTERANCE_ID
-        )
-        if (result == TextToSpeech.ERROR) speechStarted = false
+    private fun releasePlayer(player: MediaPlayer) {
+        if (mediaPlayer === player) mediaPlayer = null
+        runCatching { player.setOnPreparedListener(null) }
+        runCatching { player.setOnErrorListener(null) }
+        runCatching { if (player.isPlaying) player.stop() }
+        runCatching { player.release() }
     }
 
     private fun stopSpeech() {
-        speechStarted = false
-        runCatching { textToSpeech?.stop() }
+        speechJob?.cancel()
+        speechJob = null
+        mediaPlayer?.let(::releasePlayer)
+        mediaPlayer = null
     }
 
     private fun stopAlert(alertId: String) {
@@ -191,7 +218,7 @@ class SosAlertForegroundService : Service() {
                 AppLocalization.text("Голосовые предупреждения SOS"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = AppLocalization.text("Повторяющееся голосовое предупреждение о сигнале SOS")
+                description = AppLocalization.text("Повторяющееся голосовое предупреждение Gemini о сигнале SOS")
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 800)
                 setSound(null, null)
@@ -202,8 +229,7 @@ class SosAlertForegroundService : Service() {
 
     override fun onDestroy() {
         stopSpeech()
-        runCatching { textToSpeech?.shutdown() }
-        textToSpeech = null
+        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -213,6 +239,7 @@ class SosAlertForegroundService : Service() {
         1000 + (alertId.hashCode() and 0x000FFFFF)
 
     companion object {
+        private const val TAG = "SosGeminiVoice"
         private const val PREFERENCES = "family_sos_alerts"
         private const val ACTIVE_IDS = "active_alert_ids"
         private const val MUTED_IDS = "muted_alert_ids"
@@ -220,7 +247,9 @@ class SosAlertForegroundService : Service() {
         private const val FOREGROUND_NOTIFICATION_ID = 999
         private const val MAX_MUTED_IDS = 200
         private const val SOS_PHRASE = "Внимание, внимание"
-        private const val UTTERANCE_ID = "family_sos_voice_alert"
+        private const val SOS_AUDIO_FILE = "gemini-sos-attention-ru.wav"
+        private const val MIN_WAV_BYTES = 44L
+        private const val MAX_WAV_BYTES = 4_500_000L
         const val ACTION_START = "ru.moyasemya.familytracker.action.START_SOS_VOICE"
         const val ACTION_STOP = "ru.moyasemya.familytracker.action.STOP_SOS_VOICE"
         const val EXTRA_ALERT_ID = "alert_id"
@@ -234,8 +263,8 @@ class SosAlertForegroundService : Service() {
                 putExtra(EXTRA_LANGUAGE, language)
             }
             runCatching {
-                androidx.core.content.ContextCompat.startForegroundService(context, intent)
-            }
+                ContextCompat.startForegroundService(context, intent)
+            }.onFailure { Log.e(TAG, "Unable to start SOS foreground service", it) }
         }
 
         fun stop(context: android.content.Context, alertId: String) {
@@ -245,6 +274,7 @@ class SosAlertForegroundService : Service() {
                 putExtra(EXTRA_ALERT_ID, alertId)
             }
             runCatching { context.startService(intent) }
+                .onFailure { Log.e(TAG, "Unable to stop SOS alert", it) }
         }
     }
 }
