@@ -1,13 +1,18 @@
 package ru.moyasemya.familytracker
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
+import android.app.PendingIntent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.app.NotificationManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -292,24 +297,160 @@ private suspend fun seedUkrainianHistoricalDates(
 }
 
 private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent, targetYear: Int? = null) {
-    if (event.reminderMinutes <= 0) return
-    val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
-    val eventDate = if (event.isAnnual) {
-        if (targetYear != null) runCatching { LocalDate.of(targetYear, original.month, original.dayOfMonth) }
-            .getOrElse { LocalDate.of(targetYear, 2, 28) }
-        else nextAnnualOccurrence(event.eventAt, LocalDate.now())
-    } else original.toLocalDate()
-    val eventTime = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val delay = eventTime - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
-    if (delay <= 0) return
-    val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
-        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-        .setInputData(workDataOf("event_id" to event.id))
-        .addTag("personal-event-${event.id}")
-        .build()
-    WorkManager.getInstance(context).enqueueUniqueWork(
-        "personal-event-${event.id}-${eventDate.year}", ExistingWorkPolicy.KEEP, request
-    )
+    PersonalCalendarAlarmScheduler.schedule(context, event, targetYear)
+}
+
+/** Exact local alarms are used where Android permits them; WorkManager is the safe fallback. */
+internal object PersonalCalendarAlarmScheduler {
+    private const val ACTION_REMINDER = "ru.moyasemya.familytracker.PERSONAL_CALENDAR_REMINDER"
+    private const val WORK_TAG_PREFIX = "personal-event-"
+
+    fun canScheduleExact(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || runCatching {
+            context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        }.getOrDefault(false)
+
+    fun requestExactAlarmAccess(context: Context) {
+        if (Build.VERSION.SDK_INT < 31 || canScheduleExact(context)) return
+        val request = Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(request) }
+    }
+
+    internal fun reminderAt(event: PersonalCalendarEvent, year: Int): Long {
+        val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
+        val date = if (event.isAnnual) runCatching {
+            LocalDate.of(year, original.month, original.dayOfMonth)
+        }.getOrElse { LocalDate.of(year, 2, 28) } else original.toLocalDate()
+        val eventAt = date.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return eventAt - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    }
+
+    private fun pendingIntent(context: Context, eventId: String): PendingIntent {
+        val intent = Intent(context, PersonalEventAlarmReceiver::class.java).apply {
+            action = ACTION_REMINDER
+            data = Uri.parse("familytracker://personal-calendar-reminder/$eventId")
+            putExtra("event_id", eventId)
+        }
+        return PendingIntent.getBroadcast(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun cancel(context: Context, eventId: String) {
+        val alarm = context.getSystemService(AlarmManager::class.java)
+        val pending = pendingIntent(context, eventId)
+        runCatching { alarm.cancel(pending) }
+        pending.cancel()
+        WorkManager.getInstance(context).cancelAllWorkByTag(WORK_TAG_PREFIX + eventId)
+    }
+
+    fun schedule(context: Context, event: PersonalCalendarEvent, targetYear: Int? = null) {
+        if (event.reminderMinutes <= 0) {
+            cancel(context, event.id)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
+        var year = targetYear ?: if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now()).year else original.year
+        var triggerAt = reminderAt(event, year)
+        if (event.isAnnual && targetYear == null && triggerAt <= now) {
+            year += 1
+            triggerAt = reminderAt(event, year)
+        }
+        if (triggerAt <= now) return
+
+        WorkManager.getInstance(context).cancelAllWorkByTag(WORK_TAG_PREFIX + event.id)
+        val alarm = context.getSystemService(AlarmManager::class.java)
+        val pending = pendingIntent(context, event.id)
+        if (canScheduleExact(context)) {
+            runCatching {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            }.onFailure {
+                enqueueFallback(context, event, triggerAt, year)
+            }
+        } else {
+            enqueueFallback(context, event, triggerAt, year)
+        }
+    }
+
+    private fun enqueueFallback(context: Context, event: PersonalCalendarEvent, triggerAt: Long, year: Int) {
+        val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
+            .setInitialDelay((triggerAt - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("event_id" to event.id, "event_year" to year))
+            .addTag(WORK_TAG_PREFIX + event.id)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "personal-event-${event.id}-${year}", ExistingWorkPolicy.REPLACE, request
+        )
+    }
+
+    suspend fun restore(context: Context) {
+        PersonalCalendarDatabase.get(context).calendarDao().all().forEach { event ->
+            schedule(context, event)
+        }
+    }
+}
+
+private fun postPersonalCalendarNotification(context: Context, event: PersonalCalendarEvent) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= 26) {
+        manager.createNotificationChannel(NotificationChannel(
+            "personal_calendar_sound_v3", "Личный календарь", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 180, 350)
+        })
+    }
+    if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    ) {
+        NotificationManagerCompat.from(context).notify(
+            event.id.hashCode(),
+            NotificationCompat.Builder(context, "personal_calendar_sound_v3")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(event.title)
+                .setContentText(event.details.ifBlank { "Скоро событие" })
+                .setStyle(NotificationCompat.BigTextStyle().bigText(event.details.ifBlank { "Скоро событие" }))
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+}
+
+class PersonalEventAlarmReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val eventId = intent.getStringExtra("event_id") ?: return
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                val event = PersonalCalendarDatabase.get(context).calendarDao().get(eventId) ?: return@launch
+                val year = intent.getIntExtra(
+                    "event_year",
+                    java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).year
+                )
+                val expectedAt = PersonalCalendarAlarmScheduler.reminderAt(event, year)
+                if (expectedAt > System.currentTimeMillis() + 1_000L) {
+                    PersonalCalendarAlarmScheduler.schedule(context, event, year)
+                    return@launch
+                }
+                postPersonalCalendarNotification(context, event)
+                if (event.isAnnual) PersonalCalendarAlarmScheduler.schedule(context, event, year + 1)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
 }
 
 @Composable
@@ -428,8 +569,9 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                             minutes, annual, "event", initial?.createdAt ?: System.currentTimeMillis()
                         )
                         dao.save(event)
-                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+                        PersonalCalendarAlarmScheduler.cancel(context, event.id)
                         schedulePersonalCalendarReminder(context, event)
+                        PersonalCalendarAlarmScheduler.requestExactAlarmAccess(context)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                         showEditor = false
@@ -447,7 +589,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     scope.launch {
                         dao.delete(event.id)
-                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+                        PersonalCalendarAlarmScheduler.cancel(context, event.id)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                     }
@@ -517,36 +659,23 @@ fun PersonalAgentSummarySection(modifier: Modifier = Modifier) {
 }
 
 class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = runCatching {
         val eventId = inputData.getString("event_id") ?: return Result.failure()
         val event = PersonalCalendarDatabase.get(applicationContext).calendarDao().get(eventId)
             ?: return Result.success()
-        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("personal_calendar_sound_v2", "Личный календарь", NotificationManager.IMPORTANCE_HIGH).apply {
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                )
-                enableVibration(true)
-            })
+        // A permission granted after scheduling causes exact alarms to be restored on app resume.
+        if (PersonalCalendarAlarmScheduler.canScheduleExact(applicationContext)) return Result.success()
+        val year = inputData.getInt(
+            "event_year",
+            java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).year
+        )
+        val expectedAt = PersonalCalendarAlarmScheduler.reminderAt(event, year)
+        if (expectedAt > System.currentTimeMillis() + 1_000L) {
+            PersonalCalendarAlarmScheduler.schedule(applicationContext, event, year)
+            return Result.success()
         }
-        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            runCatching {
-                NotificationManagerCompat.from(applicationContext).notify(
-                event.id.hashCode(),
-                NotificationCompat.Builder(applicationContext, "personal_calendar_sound_v2")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(event.title)
-                    .setContentText(event.details.ifBlank { "Скоро событие" })
-                    .setAutoCancel(true).build()
-                )
-            }
-        }
-        if (event.isAnnual) {
-            val thisOccurrence = nextAnnualOccurrence(event.eventAt, LocalDate.now())
-            schedulePersonalCalendarReminder(applicationContext, event, thisOccurrence.year + 1)
-        }
-        return Result.success()
-    }
+        postPersonalCalendarNotification(applicationContext, event)
+        if (event.isAnnual) PersonalCalendarAlarmScheduler.schedule(applicationContext, event, year + 1)
+        Result.success()
+    }.getOrElse { Result.retry() }
 }
