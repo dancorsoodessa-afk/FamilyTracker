@@ -91,6 +91,37 @@ private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null, val lastSeenAt: String? = null)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false, val isFailed: Boolean = false)
+
+private fun ChatLine.toStoredMessage(conversationId: String) = ChatMessageEntity(
+    messageId = id,
+    conversationId = conversationId,
+    senderProfileId = senderProfileId,
+    senderName = senderName,
+    body = body,
+    attachmentPath = attachmentPath,
+    attachmentName = attachmentName,
+    attachmentMime = attachmentMime,
+    createdAt = createdAt,
+    deliveredAt = deliveredAt,
+    readAt = readAt,
+    clientMessageId = clientMessageId,
+    isSystem = isSystem
+)
+
+private fun ChatMessageEntity.toChatLine() = ChatLine(
+    id = messageId,
+    senderName = senderName,
+    body = body,
+    attachmentPath = attachmentPath,
+    attachmentName = attachmentName,
+    attachmentMime = attachmentMime,
+    createdAt = createdAt,
+    deliveredAt = deliveredAt,
+    readAt = readAt,
+    senderProfileId = senderProfileId,
+    clientMessageId = clientMessageId,
+    isSystem = isSystem
+)
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
 private data class GeminiAttachment(val name: String, val mimeType: String, val base64: String)
@@ -2316,8 +2347,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
                         .map { it.clientMessageId ?: it.id }
+                    localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
                     initialMessagesLoaded = true
-                    messages = loadedMessages
+                    messages = localDao.chatMessages(id).map { it.toChatLine() }
                 }.onFailure { onError(it.message ?: "Не удалось отправить файл") }
                 uploading = false
             }
@@ -2379,6 +2411,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
         val id = conversationId ?: return@LaunchedEffect
         initialMessagesLoaded = false
         observedOutgoingMessageIds = emptySet()
+        messages = localDao.chatMessages(id).map { it.toChatLine() }
         pendingChatMessages = localDao.pendingChatMessages(id)
         if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
     }
@@ -2495,6 +2528,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                         try {
                             val attachmentsRemoved = backend.clearConversation(id)
                             localDao.clearPendingChatMessages(id)
+                            localDao.clearChatMessages(id)
                             pendingChatMessages = emptyList()
                             messages = emptyList()
                             if (!attachmentsRemoved) {
@@ -2766,7 +2800,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                         observedOutgoingMessageIds = observedOutgoingMessageIds + pendingId
                         onMessageSent(id)
                         val rows = backend.getMessages(id)
-                        messages = (0 until rows.length()).mapNotNull { index ->
+                        val loadedMessages = (0 until rows.length()).mapNotNull { index ->
                             rows.optJSONObject(index)?.let { row ->
                                 ChatLine(
                                     row.optString("id"),
@@ -2784,6 +2818,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                 )
                             }
                         }
+                        localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
+                        messages = localDao.chatMessages(id).map { it.toChatLine() }
                     }.onFailure { sendError ->
                         if (!hasValidatedInternetConnection(context) || sendError is java.io.IOException) {
                             localDao.enqueueChatMessage(
