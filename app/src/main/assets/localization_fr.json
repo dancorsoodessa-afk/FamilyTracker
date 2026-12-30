@@ -303,5 +303,13 @@
   "Новое событие": "Nouvel événement",
   "Изменить событие": "Modifier l’événement",
   "Подсказки личного помощника": "Suggestions de l’assistant personnel",
-  "Повторять каждый год": "Répéter chaque année"
+  "Повторять каждый год": "Répéter chaque année",
+  "Описание": "Description",
+  "Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ": "Date et heure : JJ.MM.AAAA HH:MM",
+  "Напомнить за минут (0 — без напоминания)": "Rappel en minutes avant (0 — aucun rappel)",
+  "Проверь название, дату и напоминание.": "Vérifiez le titre, la date et le rappel.",
+  "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analyse les entrées personnelles. Le contenu est envoyé directement à Google, pas à Supabase.",
+  "ежегодно": "chaque année",
+  "Удалить событие?": "Supprimer l’événement ?",
+  "Подключить личного агента": "Connecter l’assistant personnel"
 }
