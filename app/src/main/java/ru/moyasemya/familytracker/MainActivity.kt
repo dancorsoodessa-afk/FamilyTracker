@@ -740,7 +740,7 @@ private fun FamilyHome(
                 onSelectConversation = { activeConversationId = it; tab = 2 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
             2 -> ChatScreen(
-                Modifier.padding(padding), backend, appLanguage, familyId, activeConversationId,
+                Modifier.padding(padding), backend, languageCode, familyId, activeConversationId,
                 { activeConversationId = it }, error, onError = { error = it },
                 onMessageSent = { conversationId ->
                     scope.launch {
