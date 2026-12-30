@@ -29,6 +29,19 @@ internal enum class DoveMessageState {
     Failed
 }
 
+internal fun resolveDoveMessageState(
+    isDelivered: Boolean,
+    isRead: Boolean,
+    shouldFly: Boolean,
+    isFailed: Boolean
+): DoveMessageState = when {
+    shouldFly -> DoveMessageState.Sending
+    isFailed -> DoveMessageState.Failed
+    isRead -> DoveMessageState.Read
+    isDelivered -> DoveMessageState.Delivered
+    else -> DoveMessageState.WaitingForDelivery
+}
+
 /**
  * The same bird silhouette is used for all receipt states:
  * white + green branch while sending, blue on delivery, green on read,
