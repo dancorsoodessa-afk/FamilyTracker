@@ -371,6 +371,7 @@ private fun FamilyApp(
     LaunchedEffect(signedIn, hasProfile) {
         if (signedIn && hasProfile) {
             PersonalAgentScheduler.onAppOpened(context)
+            schedulePendingSosDelivery(context)
             val firebaseReady = FirebaseApp.getApps(context).isNotEmpty()
             val tokenResult = if (firebaseReady) {
                 runCatching { FirebasePushRegistrar.sync(context, backend) }
@@ -612,10 +613,6 @@ private fun FamilyHome(
         } finally {
             familyLoaded = true
         }
-    }
-
-    LaunchedEffect(signedIn, hasProfile) {
-        if (signedIn && hasProfile) schedulePendingSosDelivery(context)
     }
 
     LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
