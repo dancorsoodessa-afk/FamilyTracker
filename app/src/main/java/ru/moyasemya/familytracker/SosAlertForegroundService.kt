@@ -80,6 +80,7 @@ class SosAlertForegroundService : Service() {
         val first = activeAlertIds.first()
         if (!foregroundStarted || foregroundAlertId != first) {
             if (foregroundStarted) manager.cancel(FOREGROUND_NOTIFICATION_ID)
+            manager.cancel(notificationIdFor(first))
             startForeground(
                 FOREGROUND_NOTIFICATION_ID,
                 buildNotification(first),
