@@ -2542,7 +2542,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 val isMine = message.senderProfileId != null && message.senderProfileId == ownProfileId
                 val translationKey = "$languageCode:${message.id}"
                 var translatedBody by remember(translationKey) {
-                    mutableStateOf(translationPrefs.getString(translationKey, null))
+                    mutableStateOf(translationPrefs.getString(translationKey, null)?.let { cached -> runCatching { LocalDataCipher.decrypt(cached) }.getOrNull() })
                 }
                 var translating by remember(translationKey) { mutableStateOf(false) }
                 var translationFailed by remember(translationKey) { mutableStateOf(false) }
@@ -2553,6 +2553,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                         translationMutex.lock()
                         try {
                             val cached = translationPrefs.getString(translationKey, null)
+                                ?.let { encrypted -> runCatching { LocalDataCipher.decrypt(encrypted) }.getOrNull() }
                             if (cached != null) {
                                 translatedBody = cached
                             } else {
@@ -2562,7 +2563,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     "Если сообщение уже на этом языке, верни его без изменений.\n\n" +
                                     message.body.take(3500)
                                 val result = backend.askGemini(prompt, languageCode).trim()
-                                translationPrefs.edit().putString(translationKey, result).apply()
+                                translationPrefs.edit().putString(translationKey, LocalDataCipher.encrypt(result)).apply()
                                 translatedBody = result
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
