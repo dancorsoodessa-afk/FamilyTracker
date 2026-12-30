@@ -18,6 +18,8 @@ class BootRestoreReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // AlarmManager alarms are cleared by Android on reboot; restore personal reminders first.
+                runCatching { PersonalCalendarAlarmScheduler.restore(context) }
                 val backend = FamilyBackend(context)
                 val familyId = backend.familyId() ?: return@launch
                 if (backend.deviceProfileId().isNullOrBlank()) return@launch
