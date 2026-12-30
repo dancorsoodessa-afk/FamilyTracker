@@ -751,11 +751,6 @@ class FamilyBackend(context: Context) {
                 .put("p_occurred_at", java.time.Instant.ofEpochMilli(event.occurredAt).toString()))
         }
 
-    suspend fun checkPushHealth(): JSONObject =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            request("POST", "/functions/v1/family-push", deviceArgs().put("type", "health"))
-        }
-
     suspend fun queueSos(message: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(InputValidation.isMessageValid(message)) { "Некорректный текст сигнала SOS" }
