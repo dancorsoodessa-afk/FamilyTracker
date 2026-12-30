@@ -362,6 +362,7 @@ private fun FamilyApp(
     stopTracking: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val backend = remember { FamilyBackend(context) }
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
@@ -369,6 +370,7 @@ private fun FamilyApp(
     var pushWarning by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(signedIn, hasProfile) {
         if (signedIn && hasProfile) {
+            PersonalAgentScheduler.onAppOpened(context)
             val firebaseReady = FirebaseApp.getApps(context).isNotEmpty()
             val tokenResult = if (firebaseReady) {
                 runCatching { FirebasePushRegistrar.sync(context, backend) }
@@ -388,6 +390,15 @@ private fun FamilyApp(
             pushWarning = null
         }
     }
+    DisposableEffect(lifecycleOwner, signedIn, hasProfile) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && signedIn && hasProfile) {
+                PersonalAgentScheduler.onAppOpened(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     Box(Modifier.fillMaxSize()) {
         if (!signedIn) {
             AuthScreen(backend, onSuccess = { signedIn = true; hasProfile = backend.hasDeviceProfile() })
@@ -402,6 +413,11 @@ private fun FamilyApp(
                     signedIn = false
                 }
             }
+        }
+        if (signedIn && hasProfile) {
+            PersonalAgentHomeBanner(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = 88.dp)
+            )
         }
     }
 }
@@ -621,7 +637,7 @@ private fun FamilyHome(
                         if (alertId.isBlank() || senderProfileId == ownProfileId) null
                         else alertId
                     }
-                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, "ru") }
+                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, languageCode) }
                 }
                 delay(15000)
             }
@@ -2134,6 +2150,12 @@ private fun FamilyScreen(
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        NotebookSection(Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        PersonalCalendarSection(Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        PersonalAgentSummarySection(Modifier.fillMaxWidth())
         if (error != null) Text(AppLocalization.text(error), color = MaterialTheme.colorScheme.error)
     }
     selectedMemberId?.let { selectedId ->
