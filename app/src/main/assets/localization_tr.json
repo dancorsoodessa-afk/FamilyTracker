@@ -295,5 +295,13 @@
   "Эту запись нельзя будет восстановить.": "Bu kayıt geri yüklenemez.",
   "Без названия": "Başlıksız",
   "Пора выполнить задачу.": "Görevi tamamlama zamanı.",
-  "Напоминания блокнота": "Not defteri hatırlatıcıları"
+  "Напоминания блокнота": "Not defteri hatırlatıcıları",
+  "Личный календарь": "Kişisel takvim",
+  "События и праздники хранятся только на этом телефоне.": "Etkinlikler ve tatiller yalnızca bu telefonda saklanır.",
+  "На этот период событий нет.": "Bu dönem için etkinlik yok.",
+  "Добавить событие": "Etkinlik ekle",
+  "Новое событие": "Yeni etkinlik",
+  "Изменить событие": "Etkinliği düzenle",
+  "Подсказки личного помощника": "Kişisel asistan önerileri",
+  "Повторять каждый год": "Her yıl tekrarla"
 }
