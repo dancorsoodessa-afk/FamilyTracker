@@ -45,7 +45,7 @@ jobs:
             grep -Ein 'play-services-auth|play-services-games|play-services-drive|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts || true
             exit 1
           fi
-          if ! grep -Eq 'com\\.google\\.android\\.gms:play-services-base:18\\.11\\.[0-9]+' /tmp/familytracker-runtime-dependencies.txt; then
+          if ! grep -Eq 'com\.google\.android\.gms:play-services-base:18\.11\.[0-9]+' /tmp/familytracker-runtime-dependencies.txt; then
             echo "::error::Play Services Base must be 18.11.x or newer to exclude legacy Google Sign-In classes."
             grep -E 'play-services-base:' /tmp/familytracker-runtime-dependencies.txt || true
             exit 1
