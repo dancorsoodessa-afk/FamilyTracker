@@ -8,7 +8,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -76,20 +75,14 @@ internal class FamilyChatRealtime(
                         webSocket.close(1000, "chat stopped")
                         return
                     }
-                    val changes = JSONArray().put(
-                        JSONObject()
-                            .put("event", "*")
-                            .put("schema", "public")
-                            .put("table", "device_messages")
-                            .put("filter", "conversation_id=eq.$conversationId")
-                    )
+                    val topic = backend.realtimeChatTopic(conversationId)
                     val config = JSONObject()
+                        .put("private", true)
                         .put("broadcast", JSONObject().put("ack", false).put("self", false))
                         .put("presence", JSONObject().put("key", ""))
-                        .put("postgres_changes", changes)
                     webSocket.send(
                         JSONObject()
-                            .put("topic", "realtime:family-chat-$conversationId")
+                            .put("topic", topic)
                             .put("event", "phx_join")
                             .put(
                                 "payload",
@@ -118,8 +111,13 @@ internal class FamilyChatRealtime(
                     runCatching {
                         val envelope = JSONObject(text)
                         when (envelope.optString("event")) {
-                            "postgres_changes" -> mainHandler.post {
-                                if (!stopped.get()) onMessageChange()
+                            "broadcast" -> {
+                                val payload = envelope.optJSONObject("payload")
+                                if (payload?.optString("event") == "message_changed") {
+                                    mainHandler.post {
+                                        if (!stopped.get()) onMessageChange()
+                                    }
+                                }
                             }
                             "phx_error", "phx_close" -> {
                                 heartbeat?.cancel(false)
