@@ -14,7 +14,7 @@ on:
         default: false
 
 concurrency:
-  group: deep-audit-${{ github.event.pull_request.number || github.ref }}
+  group: deep-audit-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
