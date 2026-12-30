@@ -33,7 +33,7 @@ class FamilyKeyboardService : InputMethodService() {
     }
 
     private fun updateLanguageFromSubtype() {
-        val locale = runCatching { currentInputMethodSubtype.locale }.getOrDefault("ru_RU")
+        val locale = runCatching { getCurrentInputMethodSubtype().locale }.getOrDefault("ru_RU")
         language = when {
             locale.startsWith("uk", ignoreCase = true) -> "uk"
             locale.startsWith("en", ignoreCase = true) -> "en"
