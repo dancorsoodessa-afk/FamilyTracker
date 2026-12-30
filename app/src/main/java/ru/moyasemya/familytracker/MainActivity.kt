@@ -101,7 +101,6 @@ private data class SosAlert(val id: String, val displayName: String, val message
 private data class FamilyRoutePin(val displayName: String, val originLabel: String, val destinationLabel: String, val points: List<LatLng>)
 
 class MainActivity : ComponentActivity() {
-    private var launchGreetingText by mutableStateOf<String?>(null)
     private var pendingPushConversationId by mutableStateOf<String?>(null)
     private var greetingPlayer: FamilyGreeting? = null
     private var trackingGranted by mutableStateOf(false)
@@ -224,9 +223,9 @@ class MainActivity : ComponentActivity() {
         AppLocalization.initialize(this, appLanguage)
         applyAppLocale(appLanguage)
         if (familyPreferences.getBoolean("greeting_enabled", true)) {
-            launchGreetingText = AppLocalization.text(FamilyGreeting.textForCurrentTime())
+            val greetingText = AppLocalization.text(FamilyGreeting.textForCurrentTime())
             greetingPlayer = FamilyGreeting(this).also {
-                it.speak(launchGreetingText.orEmpty(), familyPreferences.getFloat("greeting_volume", 0.8f))
+                it.speak(greetingText, familyPreferences.getFloat("greeting_volume", 0.8f))
             }
         }
         val foregroundGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -299,7 +298,6 @@ class MainActivity : ComponentActivity() {
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
                 ) {
                     FamilyApp(
-                    launchGreetingText = launchGreetingText,
                     pushConversationId = pendingPushConversationId,
                     onPushConversationHandled = { pendingPushConversationId = null },
                     languageCode = appLanguage,
@@ -354,7 +352,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 @Suppress("LongParameterList")
 private fun FamilyApp(
-    launchGreetingText: String?,
     pushConversationId: String?,
     onPushConversationHandled: () -> Unit,
     languageCode: String,
@@ -413,7 +410,6 @@ private fun FamilyApp(
                 }
             }
         }
-        GreetingBanner(launchGreetingText)
     }
 }
  
@@ -459,34 +455,6 @@ private fun DoveFlightReceipt(
 }
 
 
-@Composable
-private fun GreetingBanner(text: String?) {
-    var visible by remember(text) { mutableStateOf(!text.isNullOrBlank()) }
-    LaunchedEffect(text) {
-        if (!text.isNullOrBlank()) {
-            visible = true
-            delay(9000)
-            visible = false
-        }
-    }
-    if (visible && !text.isNullOrBlank()) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(AppLocalization.text(text), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { visible = false }) {
-                    Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Закрыть приветствие"))
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun DeviceProfileScreen(backend: FamilyBackend, onSuccess: () -> Unit) {
@@ -1121,7 +1089,20 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val mapAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            mapAttachmentUri = uri
+            mapAttachmentName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "Файл"
+        }
+    }
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
+    var mapRecipientMembers by remember { mutableStateOf(JSONArray()) }
+    var showMapRecipientPicker by remember { mutableStateOf(false) }
+    var mapRecipientLoading by remember { mutableStateOf(false) }
+    var mapAttachmentUri by remember { mutableStateOf<Uri?>(null) }
+    var mapAttachmentName by remember { mutableStateOf<String?>(null) }
     var locateMeRequest by remember { mutableIntStateOf(0) }
     var mapMessageDraft by remember { mutableStateOf("") }
     var mapMessageSending by remember { mutableStateOf(false) }
@@ -1495,7 +1476,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = (maxHeight * 0.54f).coerceAtLeast(220.dp)
+        val mapHeight = (maxHeight * 0.64f).coerceAtLeast(240.dp)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -1585,24 +1566,56 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     )
                 }
+                if (mapAttachmentUri != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null)
+                        Text(mapAttachmentName ?: AppLocalization.text("Файл"), modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        IconButton(onClick = { mapAttachmentUri = null; mapAttachmentName = null }) {
+                            Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Убрать вложение"))
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(selectedMapMember?.displayName ?: AppLocalization.text("Выберите человека на карте"),
-                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !mapRecipientLoading && !mapMessageSending,
+                        onClick = {
+                            scope.launch {
+                                mapRecipientLoading = true
+                                runCatching { backend.loadFamilyMembers() }
+                                    .onSuccess { mapRecipientMembers = it; showMapRecipientPicker = true }
+                                    .onFailure { mapStatus = it.message ?: "Не удалось загрузить участников семьи" }
+                                mapRecipientLoading = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(selectedMapMember?.displayName ?: AppLocalization.text(if (mapRecipientLoading) "Загрузка…" else "Выберите"),
+                            maxLines = 1)
+                    }
+                    IconButton(
+                        enabled = selectedMapMember?.profileId != null && !mapMessageSending,
+                        onClick = { mapAttachmentPicker.launch(arrayOf("*/*")) }
+                    ) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл")) }
                     OutlinedTextField(value = mapMessageDraft, onValueChange = { mapMessageDraft = it.take(1000) },
                         modifier = Modifier.weight(2f), placeholder = { Text(AppLocalization.text("Сообщение")) },
                         enabled = selectedMapMember != null && !mapMessageSending, singleLine = true)
                     IconButton(
-                        enabled = selectedMapMember?.profileId != null && mapMessageDraft.isNotBlank() && !mapMessageSending,
+                        enabled = selectedMapMember?.profileId != null &&
+                            (mapMessageDraft.isNotBlank() || mapAttachmentUri != null) && !mapMessageSending,
                         onClick = {
                             val recipient = selectedMapMember ?: return@IconButton
                             val recipientId = recipient.profileId ?: return@IconButton
                             val body = mapMessageDraft.trim()
+                            val attachment = mapAttachmentUri
+                            val recipientHasLocation = familyLocations.any { it.profileId == recipientId }
                             mapMessageSending = true
                             scope.launch {
                                 runCatching {
                                     val conversation = backend.createDirectConversation(recipientId)
-                                    backend.sendMessage(conversation, body)
+                                    if (body.isNotBlank()) backend.sendMessage(conversation, body)
+                                    if (attachment != null) backend.uploadChatAttachment(conversation, attachment)
                                     val origin = ownLocation ?: runCatching {
                                         val ownId = backend.deviceProfileId()
                                         val rows = backend.loadFamilyLocations()
@@ -1615,7 +1628,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                                 row.optString("recorded_at"), ownId
                                             ) }
                                     }.getOrNull()
-                                    if (origin != null) {
+                                    if (origin != null && recipientHasLocation) {
                                         val sentAt = System.currentTimeMillis()
                                         val flightId = runCatching {
                                             backend.addDoveFlight(
@@ -1636,6 +1649,8 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         ))
                                     }
                                     mapMessageDraft = ""
+                                    mapAttachmentUri = null
+                                    mapAttachmentName = null
                                 }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
                                 mapMessageSending = false
                             }
@@ -1733,6 +1748,45 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    if (showMapRecipientPicker) {
+        val recipientOptions = (0 until mapRecipientMembers.length()).mapNotNull { index ->
+            mapRecipientMembers.optJSONObject(index)?.let { member ->
+                val id = member.optString("profile_id").ifBlank { member.optString("user_id") }
+                if (id.isBlank() || id == backend.deviceProfileId()) null
+                else id to (member.optString("display_name").ifBlank { "Участник" })
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showMapRecipientPicker = false },
+            title = { Text(AppLocalization.text("Выберите участника")) },
+            text = {
+                if (recipientOptions.isEmpty()) {
+                    Text(AppLocalization.text("В семье пока нет других участников."))
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        recipientOptions.forEach { (profileId, displayName) ->
+                            val location = familyLocations.firstOrNull { it.profileId == profileId }
+                            TextButton(
+                                onClick = {
+                                    selectedMapMember = location ?: LocationPin(displayName, 0.0, 0.0, null, null, profileId)
+                                    showMapRecipientPicker = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(displayName, modifier = Modifier.weight(1f))
+                                if (location == null) Text(AppLocalization.text("Без геопозиции"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMapRecipientPicker = false }) { Text(AppLocalization.text("Закрыть")) }
+            }
+        )
     }
     selectedMapMember?.let { member ->
         AlertDialog(
