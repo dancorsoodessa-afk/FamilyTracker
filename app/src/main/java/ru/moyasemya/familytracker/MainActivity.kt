@@ -1135,9 +1135,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val currentFamilyLocations by rememberUpdatedState(familyLocations)
 
     fun startDoveFlight(flight: DoveFlight) {
-        val updated = (playedDoveFlightIds + flight.id).toList().takeLast(100).toSet()
-        playedDoveFlightIds = updated
-        dovePrefs.edit().putStringSet("played_dove_flight_ids", updated).apply()
         activeDoveFlight = flight.copy(sentAt = System.currentTimeMillis())
     }
 
@@ -1162,6 +1159,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         val current = activeDoveFlight ?: return@LaunchedEffect
         delay((current.sentAt + 6500L - System.currentTimeMillis()).coerceAtLeast(0L))
         if (activeDoveFlight?.id == current.id) {
+            val updated = (playedDoveFlightIds + current.id).toList().takeLast(100).toSet()
+            playedDoveFlightIds = updated
+            dovePrefs.edit().putStringSet("played_dove_flight_ids", updated).apply()
             val next = queuedDoveFlights.firstOrNull()
             queuedDoveFlights = queuedDoveFlights.drop(1)
             if (next == null) activeDoveFlight = null else startDoveFlight(next)
