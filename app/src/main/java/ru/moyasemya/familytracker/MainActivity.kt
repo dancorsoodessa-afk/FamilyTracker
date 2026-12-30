@@ -177,6 +177,9 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { PersonalCalendarAlarms.restoreAll(this@MainActivity) }
+        }
         if (pendingLocationServiceEnable) {
             pendingLocationServiceEnable = false
             if (getSystemService(LocationManager::class.java).isLocationEnabled && !trackingGranted) {
@@ -2871,6 +2874,24 @@ private fun MoreScreen(
         Text(AppLocalization.text("Настройки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(AppLocalization.text("Геопозиция передаётся только после явного согласия."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
+        Text(AppLocalization.text("Крупная клавиатура"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            AppLocalization.text("Включите клавиатуру «Моя семья» в настройках Android. Символы крупные и жирные."),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton(
+            onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(AppLocalization.text("Подключить клавиатуру")) }
+        OutlinedButton(
+            onClick = {
+                context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(AppLocalization.text("Выбрать клавиатуру")) }
         Text(AppLocalization.text("Обновление приложения"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             AppLocalization.text("Проверяйте новые версии и устанавливайте их прямо из приложения. Данные семьи сохраняются."),
