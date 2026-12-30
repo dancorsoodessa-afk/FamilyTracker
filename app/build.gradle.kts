@@ -74,21 +74,48 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-// Firebase's Play Services basement AAR has an overbroad @Keep consumer rule.
-// It keeps unused legacy Google Sign-In classes whenever MapLibre is present.
-// Narrow that rule to all other packages; R8 -checkdiscard below still verifies
-// that the legacy Sign-In classes are actually absent from the release DEX.
+// Firebase's Play Services Basement AAR contains broad @Keep consumer rules.
+// They retain the unused legacy Google Sign-In package through Play Services Base.
+// Exclude only that package from the three verified AndroidX @Keep rules.
+// R8 -checkdiscard remains enabled and independently verifies class removal.
 val patchLegacyGoogleSignInConsumerRule by tasks.registering {
     doLast {
-        val originalRule = "-keepclasseswithmembers class * { @androidx.annotation.Keep <fields>; }"
-        val patchedRule = "-keepclasseswithmembers class !com.google.android.gms.auth.api.signin.** { @androidx.annotation.Keep <fields>; }"
+        val excludedPackage = "com.google.android.gms.auth.api.signin.**"
 
-        fun patchRuleText(content: String): String {
-            if (patchedRule in content) return content
-            if (originalRule !in content) {
-                throw GradleException("Expected Play Services @Keep consumer rule was not found; refusing to bypass R8 checks.")
+        fun replaceExactlyOnce(source: String, pattern: Regex, replacement: String, label: String): String {
+            val count = pattern.findAll(source).count()
+            if (count != 1) {
+                throw GradleException("Expected exactly one $label rule in Play Services consumer rules; found $count.")
             }
-            return content.replace(originalRule, patchedRule)
+            return pattern.replace(source, replacement)
+        }
+
+        fun patchRuleText(raw: String): String {
+            var content = raw.replace("\r\n", "\n")
+            content = replaceExactlyOnce(
+                content,
+                Regex("(?m)^-keep @androidx\\.annotation\\.Keep class \\*$"),
+                "-keep @androidx.annotation.Keep class !$excludedPackage",
+                "AndroidX @Keep class"
+            )
+            content = replaceExactlyOnce(
+                content,
+                Regex("(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <fields>;\\n)\\}"),
+                "-keepclasseswithmembers class !$excludedPackage {\n\$1}",
+                "AndroidX @Keep fields"
+            )
+            content = replaceExactlyOnce(
+                content,
+                Regex("(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <methods>;\\n)\\}"),
+                "-keepclasseswithmembers class !$excludedPackage {\n\$1}",
+                "AndroidX @Keep methods"
+            )
+            if (Regex("(?m)^-keep @androidx\\.annotation\\.Keep class \\*$").containsMatchIn(content) ||
+                Regex("(?m)^-keepclasseswithmembers class \\* \\{").containsMatchIn(content)
+            ) {
+                throw GradleException("A broad AndroidX @Keep rule remains; refusing to bypass R8 checks.")
+            }
+            return content
         }
 
         val basementArtifact = configurations.getByName("releaseRuntimeClasspath")
@@ -101,7 +128,7 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
 
         val aar = basementArtifact.file
         if (!aar.isFile || aar.extension != "aar") {
-            throw GradleException("Resolved play-services-basement artifact is not an AAR: $aar")
+            throw GradleException("Resolved play-services-basement artifact is not an AAR.")
         }
 
         val temporaryAar = File(aar.parentFile, aar.name + ".patched")
@@ -117,8 +144,7 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
                     }
                     output.putNextEntry(outputEntry)
                     if (entry.name == "proguard.txt") {
-                        val original = String(bytes, Charsets.UTF_8)
-                        val patched = patchRuleText(original)
+                        val patched = patchRuleText(String(bytes, Charsets.UTF_8))
                         foundConsumerRules = true
                         output.write(patched.toByteArray(Charsets.UTF_8))
                     } else {
@@ -132,22 +158,21 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
             temporaryAar.delete()
             throw GradleException("play-services-basement AAR has no proguard.txt consumer rules.")
         }
-        Files.move(
-            temporaryAar.toPath(),
-            aar.toPath(),
-            StandardCopyOption.REPLACE_EXISTING
-        )
+        Files.move(temporaryAar.toPath(), aar.toPath(), StandardCopyOption.REPLACE_EXISTING)
 
         val transformedRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
-            include("**/play-services-basement-18.12.0/proguard.txt")
+            include("**/transformed/play-services-basement-18.12.0/proguard.txt")
         }.files
+        if (transformedRuleFiles.isEmpty()) {
+            throw GradleException("Gradle's transformed Play Services Basement consumer rules were not found.")
+        }
         transformedRuleFiles.forEach { ruleFile ->
             ruleFile.writeText(patchRuleText(ruleFile.readText(Charsets.UTF_8)), Charsets.UTF_8)
         }
 
         logger.lifecycle(
-            "Narrowed the Play Services @Keep rule to exclude unused Google Sign-In classes; " +
-                "R8 -checkdiscard remains enabled."
+            "Excluded only com.google.android.gms.auth.api.signin from broad AndroidX @Keep rules. " +
+                "All other @Keep rules remain; R8 -checkdiscard remains enabled."
         )
     }
 }
