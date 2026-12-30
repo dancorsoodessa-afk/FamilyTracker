@@ -105,10 +105,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Не удалось получить ключ этой семьи." }, 503);
     }
     let geminiKey = typeof storedKey === "string" ? storedKey : "";
-    const legacyKeyForStatus = Deno.env.get("GEMINI_API_KEY");
-    const legacyKeyIsValid = Boolean(
-      legacyKeyForStatus && legacyKeyForStatus.trim().length >= 20 && legacyKeyForStatus.trim().length <= 512
-    );
+    const legacyKeyForStatus = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+    // Google API keys are ASCII tokens. Match the database's character-count validation exactly.
+    const legacyKeyIsValid = /^[A-Za-z0-9_-]{20,512}$/.test(legacyKeyForStatus);
     if (action === "status") {
       const { count: familyCount, error: familyCountError } = await admin
         .from("families")
@@ -143,7 +142,7 @@ Deno.serve(async (req: Request) => {
       }
       // One-time compatibility migration for the existing single development family.
       // Once a second family exists, the project-level key is never shared with it.
-      if (familyCount === 1 && legacyKey && legacyKey.trim().length >= 20 && legacyKey.trim().length <= 512) {
+      if (familyCount === 1 && legacyKeyIsValid) {
         const { error: seedError } = await admin.rpc("upsert_family_gemini_key", {
           p_family_id: familyId,
           p_api_key: legacyKey,
