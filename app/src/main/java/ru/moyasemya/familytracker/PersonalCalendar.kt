@@ -110,7 +110,10 @@ internal object GeminiPrivateAgent {
     suspend fun analyze(context: Context): String = withContext(Dispatchers.IO) {
         val key = apiKey(context) ?: error("Добавьте ключ Gemini в настройках помощника, чтобы включить личного агента.")
         val notes = NotebookDatabase.get(context).notebookDao().all()
-        val events = PersonalCalendarDatabase.get(context).calendarDao().all()
+        val calendarDao = PersonalCalendarDatabase.get(context).calendarDao()
+        val initialEvents = calendarDao.all()
+        seedUkrainianHistoricalDates(context, calendarDao, initialEvents)
+        val events = calendarDao.all()
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.now(zone)
         val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
