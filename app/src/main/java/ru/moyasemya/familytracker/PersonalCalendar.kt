@@ -165,7 +165,7 @@ internal object LocalPersonalAgent {
         PersonalAgentScheduler.onDataChanged(context)
     }
 
-    private fun looksLikeTask(entry: NotebookEntry): Boolean {
+    internal fun looksLikeTask(entry: NotebookEntry): Boolean {
         if (entry.isTask) return true
         val text = (entry.title + " " + entry.body).lowercase(java.util.Locale.getDefault())
         return Regex("""\b(позвонить|позвони|набрать|звонок|созвон|написать|отправить|купить|оплатить|заплатить|забрать|заехать|встретиться|встреча|записаться|посетить|проверить|подготовить|сделать|принести|передать|забронировать|заказать|поговорить|обсудить|подзвонити|купити|оплатити|забрати|зустрітися|зустріч|перевірити|підготувати|зробити|принести|передати|замовити)\b""").containsMatchIn(text)

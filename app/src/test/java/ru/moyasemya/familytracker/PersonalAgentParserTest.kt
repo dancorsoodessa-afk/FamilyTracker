@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -29,6 +31,28 @@ class PersonalAgentParserTest {
         LocalPersonalAgent.parseDateTime(value, now)?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime()
         }
+
+    @Test
+    fun recognizesCallTaskWithoutManualTaskCheckbox() {
+        val entry = NotebookEntry(
+            id = "call-task",
+            title = "Позвонить Васе Пете в 12 часов дня",
+            body = "",
+            isTask = false
+        )
+        assertTrue(LocalPersonalAgent.looksLikeTask(entry))
+    }
+
+    @Test
+    fun ignoresOrdinaryNotebookNoteAsTask() {
+        val entry = NotebookEntry(
+            id = "ordinary-note",
+            title = "Любимая музыка",
+            body = "Список песен",
+            isTask = false
+        )
+        assertFalse(LocalPersonalAgent.looksLikeTask(entry))
+    }
 
     @Test
     fun parsesRussianCallAtTwelveToday() {

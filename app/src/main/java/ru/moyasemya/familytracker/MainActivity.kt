@@ -2578,7 +2578,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     Text(message.senderName,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         color = Color.White,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
                                 }
                                 Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold))
@@ -2601,7 +2601,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             } else {
                                 Text(
                                     message.body,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp),
                                     color = when {
                                         message.isSystem -> MaterialTheme.colorScheme.onTertiaryContainer
                                         isMine -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -2665,22 +2665,25 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp),
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение"), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение"), fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                 enabled = conversationId != null && !uploading && !clearing,
                 minLines = 2,
                 maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = FamilyDesign.Ral5003,
-                    unfocusedContainerColor = FamilyDesign.Ral5003,
-                    disabledContainerColor = FamilyDesign.Ral5003.copy(alpha = 0.65f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = FamilyDesign.Ral5003,
-                    unfocusedBorderColor = FamilyDesign.Ral5003,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
                     focusedPlaceholderColor = Color.White.copy(alpha = 0.72f),
-                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.72f)
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
@@ -3697,7 +3700,10 @@ private fun MapLibreMap(
             onClick = onToggle3D,
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = FamilyDesign.Ral5003, contentColor = Color.White)
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (is3D) FamilyDesign.Ral5003 else MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = if (is3D) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
+            )
         ) {
             Text(if (is3D) "2D" else "3D")
         }
