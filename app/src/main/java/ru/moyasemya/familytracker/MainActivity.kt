@@ -3306,7 +3306,7 @@ private fun GeminiScreen(
             }) { Icon(Icons.Default.Send, contentDescription = AppLocalization.text("Отправить")) }
         }
         Text(
-            AppLocalization.text("Не отправляйте помощнику пароли и коды входа. Геопозиция и переписка не передаются автоматически."),
+            AppLocalization.text("Личный блокнот и календарь агент отправляет напрямую Google Gemini для анализа, не в Supabase. Не отправляйте пароли и коды входа."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -3318,7 +3318,7 @@ private fun GeminiScreen(
             title = { Text(AppLocalization.text("Ключ Gemini")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(AppLocalization.text("Ключ сохранится в защищённом хранилище семьи и не останется на телефоне."))
+                    Text(AppLocalization.text("Ключ будет сохранён на этом телефоне в зашифрованном виде; для семейного чата он также сохраняется в защищённом хранилище семьи."))
                     OutlinedTextField(
                         value = keyDraft,
                         onValueChange = { keyDraft = it.take(512) },
