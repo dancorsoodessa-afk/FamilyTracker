@@ -2528,12 +2528,6 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                 fontWeight = FontWeight.Bold
             )
             TextButton(
-                onClick = {
-                    autoTranslate = !autoTranslate
-                    familyPreferences.edit().putBoolean("auto_translate_chat", autoTranslate).apply()
-                }
-            ) { Text(AppLocalization.text(if (autoTranslate) "Перевод: вкл" else "Перевод: выкл")) }
-            TextButton(
                 enabled = familyConversationId != null && !uploading && !clearing,
                 onClick = {
                     familyConversationId?.let {
@@ -2555,6 +2549,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { showClearDialog = true }) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = AppLocalization.text("Очистить диалог"))
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(
+                onClick = {
+                    autoTranslate = !autoTranslate
+                    familyPreferences.edit().putBoolean("auto_translate_chat", autoTranslate).apply()
+                }
+            ) { Text(AppLocalization.text(if (autoTranslate) "Автоперевод: включён" else "Автоперевод: выключен")) }
         }
         if (familyId == null) Text(AppLocalization.text("Сначала создайте семью или вступите по коду."), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (familyConversationId != null && conversationId != familyConversationId) {
