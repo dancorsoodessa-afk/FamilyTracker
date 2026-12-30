@@ -27,10 +27,6 @@ object SosVoiceAlert {
             player.setVolume(1.0f, 1.0f)
             player.isLooping = false
             player.setOnCompletionListener { it.release() }
-            player.setOnErrorListener { mediaPlayer, _, _ ->
-                mediaPlayer.release()
-                true
-            }
             player.start()
         }.onFailure {
             runCatching { player.release() }
