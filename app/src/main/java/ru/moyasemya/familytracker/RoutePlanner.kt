@@ -47,9 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -59,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 import org.json.JSONArray
 import org.maplibre.android.MapLibre
@@ -208,7 +204,6 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
     LaunchedEffect(navigationActive, result) {
         val route = result ?: return@LaunchedEffect
         if (!navigationActive) return@LaunchedEffect
-        val fused = LocationServices.getFusedLocationProviderClient(context)
         val cumulativeDistances = DoubleArray(route.points.size)
         for (index in 1 until route.points.size) {
             cumulativeDistances[index] = cumulativeDistances[index - 1] +
@@ -224,10 +219,12 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
         navigationStatus = "Навигация активна"
         while (navigationActive) {
             val location = runCatching {
-                fused.getCurrentLocation(
-                    Priority.PRIORITY_HIGH_ACCURACY,
-                    CancellationTokenSource().token
-                ).await()
+                requestCurrentPlatformLocation(
+                    context,
+                    timeoutMillis = 5_000L,
+                    maxCacheAgeMillis = 0L,
+                    allowStaleFallback = false
+                )
             }.getOrNull()
             if (location != null) {
                 val point = LatLng(location.latitude, location.longitude)
@@ -306,21 +303,23 @@ fun RoutePlannerScreen(modifier: Modifier, locationGranted: Boolean, backend: Fa
                     error = "Разрешите доступ к геопозиции, чтобы начать маршрут от текущего места."
                     locationLoading = false
                 } else {
-                    LocationServices.getFusedLocationProviderClient(context)
-                        .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
-                        .addOnSuccessListener { location ->
+                    scope.launch {
+                        try {
+                            val location = requestCurrentPlatformLocation(context)
                             if (location != null) {
                                 origin = "${location.latitude}, ${location.longitude}"
                                 error = null
                             } else {
                                 error = "Не удалось получить текущую геопозицию. Проверьте GPS."
                             }
+                        } catch (_: SecurityException) {
+                            error = "Нет разрешения на определение местоположения."
+                        } catch (_: Exception) {
+                            error = "Не удалось получить геопозицию. Проверьте GPS."
+                        } finally {
                             locationLoading = false
                         }
-                        .addOnFailureListener {
-                            error = it.message ?: "Не удалось получить геопозицию."
-                            locationLoading = false
-                        }
+                    }
                 }
             }
         ) { Text(if (locationLoading) "Определяем местоположение…" else "Начать от моего местоположения") }
