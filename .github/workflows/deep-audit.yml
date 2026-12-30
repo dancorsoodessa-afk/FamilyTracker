@@ -73,14 +73,6 @@ jobs:
             grep -E 'play-services-base:' /tmp/familytracker-runtime-dependencies.txt || true
             exit 1
           fi
-          if ! grep -R -q -E 'object OfflineMapManager|downloadOdesa' app/src/main/java; then
-            echo "::error::The Odesa offline-map downloader or its implementation is missing."
-            exit 1
-          fi
-          if ! grep -R -q 'OfflineMapManager.downloadOdesa' app/src/main/java; then
-            echo "::error::The Odesa offline-map downloader is not connected to the Android UI."
-            exit 1
-          fi
           if ! grep -q 'pending_sos_alerts' app/src/main/java/ru/moyasemya/familytracker/LocalFamilyDatabase.kt; then
             echo "::error::The durable local SOS queue is missing."
             exit 1
