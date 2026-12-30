@@ -481,9 +481,14 @@ internal fun schedulePersonalCalendarReminder(context: Context, event: PersonalC
     // Android's exact-alarm permission so the AlarmManager path can be used.
     if (event.reminderMinutes <= 0) return
     val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
-    val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now()) else original.toLocalDate()
-    val triggerAt = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
+    var eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now()) else original.toLocalDate()
+    var triggerAt = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
         TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    if (event.isAnnual && triggerAt <= System.currentTimeMillis()) {
+        eventDate = eventDate.plusYears(1)
+        triggerAt = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() -
+            TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    }
     val delay = triggerAt - System.currentTimeMillis()
     if (delay <= 0) return
     val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
