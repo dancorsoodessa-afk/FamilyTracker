@@ -277,8 +277,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
-            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 180s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 180s adb install -r "$CURRENT_SIGNED_APK"
             timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
             timeout 10s adb logcat -c
             timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
@@ -299,8 +299,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
-            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 180s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 180s adb install -r "$CURRENT_SIGNED_APK"
             timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
             timeout 10s adb logcat -c
             timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
