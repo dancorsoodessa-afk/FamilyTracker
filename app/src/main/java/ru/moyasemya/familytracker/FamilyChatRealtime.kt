@@ -58,6 +58,10 @@ internal class FamilyChatRealtime(
             scheduleReconnect()
             return
         }
+        val topic = runCatching { backend.realtimeChatTopic(conversationId) }.getOrElse {
+            scheduleReconnect()
+            return
+        }
 
         val httpUrl = SupabaseConfig.URL.toHttpUrl().newBuilder()
             .addPathSegments("realtime/v1/websocket")
@@ -74,12 +78,11 @@ internal class FamilyChatRealtime(
                         webSocket.close(1000, "chat stopped")
                         return
                     }
-                    val topic = backend.realtimeChatTopic(conversationId)
                     val config = JSONObject()
                         .put("private", true)
                         .put("broadcast", JSONObject().put("ack", false).put("self", false))
                         .put("presence", JSONObject().put("key", ""))
-                    webSocket.send(
+                    val joined = webSocket.send(
                         JSONObject()
                             .put("topic", topic)
                             .put("event", "phx_join")
@@ -90,6 +93,11 @@ internal class FamilyChatRealtime(
                             .put("ref", refs.getAndIncrement().toString())
                             .toString()
                     )
+                    if (!joined) {
+                        webSocket.close(1011, "chat join could not be sent")
+                        scheduleReconnect()
+                        return
+                    }
                     heartbeat?.cancel(false)
                     heartbeat = scheduler.scheduleAtFixedRate({
                         if (!stopped.get()) {
