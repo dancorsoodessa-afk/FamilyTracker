@@ -5,8 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.ImageDecoder
-import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -21,7 +19,6 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.MotionEvent
-import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,6 +78,7 @@ import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.layers.FillExtrusionLayer
@@ -1124,6 +1122,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
+    var locateMeRequest by remember { mutableIntStateOf(0) }
     var mapMessageDraft by remember { mutableStateOf("") }
     var mapMessageSending by remember { mutableStateOf(false) }
     var activeDoveFlight by remember { mutableStateOf<DoveFlight?>(null) }
@@ -1552,6 +1551,31 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 .edit().putBoolean("map_3d", is3D).apply()
                         },
                         onMemberTap = { selectedMapMember = it },
+                        locateMeRequest = locateMeRequest,
+                        onLocateMe = {
+                            if (!granted) {
+                                mapStatus = "Разрешите доступ к местоположению, чтобы найти этот телефон."
+                            } else {
+                                val fused = LocationServices.getFusedLocationProviderClient(context)
+                                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
+                                    .addOnSuccessListener { location ->
+                                        if (location != null) {
+                                            ownLocation = LocationPin(
+                                                backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон",
+                                                location.latitude, location.longitude,
+                                                (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+                                                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 },
+                                                java.time.Instant.ofEpochMilli(location.time).toString()
+                                            )
+                                            locateMeRequest++
+                                            mapStatus = null
+                                        } else {
+                                            mapStatus = "Не удалось определить местоположение. Проверьте GPS."
+                                        }
+                                    }
+                                    .addOnFailureListener { mapStatus = "Не удалось определить местоположение: ${it.message ?: "ошибка GPS"}" }
+                            }
+                        },
                         onMapTap = { point ->
                             if (selectingZonePoint) {
                                 selectedZonePoint = point
@@ -1709,6 +1733,22 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    selectedMapMember?.let { member ->
+        AlertDialog(
+            onDismissRequest = { selectedMapMember = null },
+            title = { Text(AppLocalization.text(member.displayName)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(AppLocalization.text(member.battery?.let { "Заряд батареи: $it%" } ?: "Заряд батареи: нет данных"))
+                    val seenAt = member.lastSeenAt ?: member.recordedAt
+                    Text(AppLocalization.text(seenAt?.let { "Последний заход: ${formatChatTimestamp(it)}" } ?: "Время последнего захода: нет данных"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedMapMember = null }) { Text(AppLocalization.text("Закрыть")) }
+            }
+        )
     }
 }
 
@@ -1893,7 +1933,9 @@ private fun FamilyScreen(
                         .onFailure { onError(it.message ?: "Не удалось создать код участника") }
                     busy = false
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text(AppLocalization.text(if (busy) "Создаём код…" else "Создать код нового участника")) }
+            }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = FamilyDesign.Ral5003, contentColor = Color.White)
+            ) { Text(AppLocalization.text(if (busy) "Создаём код…" else "Создать код нового участника")) }
             OutlinedTextField(
                 value = directProfileCode,
                 onValueChange = { directProfileCode = it.trim().take(80) },
@@ -2397,7 +2439,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     Column(modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (conversationId != null && conversationId == familyConversationId) "Семейный чат" else "Личная переписка",
+                if (conversationId != null && conversationId == familyConversationId) "Чат" else "Личная переписка",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
@@ -2486,9 +2528,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (!message.isSystem) {
-                                Text(message.senderName,
-                                    color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                Surface(color = FamilyDesign.Ral5003, shape = RoundedCornerShape(6.dp)) {
+                                    Text(message.senderName,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                }
                                 Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall)
                             }
@@ -2576,7 +2621,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение")) },
                 enabled = conversationId != null && !uploading && !clearing,
                 minLines = 2,
-                maxLines = 4
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = FamilyDesign.Ral5003,
+                    unfocusedContainerColor = FamilyDesign.Ral5003,
+                    disabledContainerColor = FamilyDesign.Ral5003.copy(alpha = 0.65f),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = FamilyDesign.Ral5003,
+                    unfocusedBorderColor = FamilyDesign.Ral5003,
+                    focusedPlaceholderColor = Color.White.copy(alpha = 0.72f),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.72f)
+                )
             )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
@@ -2767,7 +2823,8 @@ private fun MoreScreen(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = FamilyDesign.Ral5003, contentColor = Color.White)
         ) {
             if (appUpdateBusy) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -3287,8 +3344,10 @@ private fun MapLibreMap(
     routes: List<FamilyRoutePin> = emptyList(),
     activeFlight: DoveFlight? = null,
     is3D: Boolean = false,
+    locateMeRequest: Int = 0,
     onToggle3D: () -> Unit = {},
     onMemberTap: (LocationPin) -> Unit = {},
+    onLocateMe: () -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -3302,13 +3361,14 @@ private fun MapLibreMap(
     val baseMarkers = remember { mutableListOf<org.maplibre.android.annotations.Marker>() }
     val basePolylines = remember { mutableListOf<org.maplibre.android.annotations.Polyline>() }
     val basePolygons = remember { mutableListOf<org.maplibre.android.annotations.Polygon>() }
-    LaunchedEffect(activeFlight?.id, nativeMap.value, is3D) {
+    val markerPins = remember { mutableMapOf<org.maplibre.android.annotations.Marker, LocationPin>() }
+    LaunchedEffect(activeFlight?.id, nativeMap.value) {
         val flight = activeFlight ?: return@LaunchedEffect
         val map = nativeMap.value ?: return@LaunchedEffect
         val marker = map.addMarker(
             MarkerOptions()
                 .position(LatLng(flight.fromLatitude, flight.fromLongitude))
-                .icon(IconFactory.getInstance(context).fromBitmap(createDoveMarkerBitmap(context)))
+                .icon(IconFactory.getInstance(context).fromBitmap(createDoveMarkerBitmap(context, 90f, 0f)))
                 .title("Голубь доставляет сообщение")
         )
         try {
@@ -3322,26 +3382,16 @@ private fun MapLibreMap(
                 val longitude = flight.fromLongitude + (flight.toLongitude - flight.fromLongitude) * eased
                 val arc = kotlin.math.sin(Math.PI * progress) * 0.0018
                 val target = LatLng(latitude + arc, longitude)
+                val bearing = calculateDoveBearingDegrees(latitude + arc, longitude, flight.toLatitude, flight.toLongitude)
+                val wingAngle = (kotlin.math.sin(progress * Math.PI * 8.0) * 14.0).toFloat()
                 marker.position = target
-                map.cameraPosition = CameraPosition.Builder()
-                    .target(target)
-                    .zoom(15.5)
-                    .tilt(if (is3D) 55.0 else 0.0)
-                    .build()
+                marker.icon = IconFactory.getInstance(context).fromBitmap(
+                    createDoveMarkerBitmap(context, bearing, wingAngle)
+                )
                 if (progress >= 1.0) break
-                delay(60)
+                delay(80)
             }
-            map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(flight.toLatitude, flight.toLongitude))
-                .zoom(16.0)
-                .tilt(if (is3D) 55.0 else 0.0)
-                .build()
-            delay(900)
-            map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(flight.toLatitude, flight.toLongitude))
-                .zoom(if (is3D) 16.5 else 12.0)
-                .tilt(if (is3D) 60.0 else 0.0)
-                .build()
+            delay(350)
         } finally {
             map.removeMarker(marker)
         }
@@ -3350,6 +3400,7 @@ private fun MapLibreMap(
         val map = nativeMap.value ?: return@LaunchedEffect
         baseMarkers.forEach(map::removeMarker)
         baseMarkers.clear()
+        markerPins.clear()
         basePolylines.forEach(map::removePolyline)
         basePolylines.clear()
         basePolygons.forEach(map::removePolygon)
@@ -3369,17 +3420,21 @@ private fun MapLibreMap(
             )
         }
         locations.forEach { pin ->
-            baseMarkers += map.addMarker(
+            val marker = map.addMarker(
                 MarkerOptions()
                     .position(LatLng(pin.latitude, pin.longitude))
-                    // MapLibre's default title is only shown after tapping the marker.
-                    // A bitmap icon keeps the member name permanently visible above the location dot.
+                    // Keep a stable marker-to-profile association; names are not unique identifiers.
                     .icon(IconFactory.getInstance(context).fromBitmap(createLocationMarkerBitmap(context, pin.displayName)))
                     .title(pin.displayName)
-                    .snippet(
-                        pin.battery?.let { "Заряд: $it%" }.orEmpty()
-                    )
+                    .snippet(buildString {
+                        append(pin.battery?.let { "Заряд: $it%" } ?: "Заряд: нет данных")
+                        val seenAt = pin.lastSeenAt ?: pin.recordedAt
+                        append(" · ")
+                        append(seenAt?.let { "Последний заход: ${formatChatTimestamp(it)}" } ?: "Время последнего захода: нет данных")
+                    })
             )
+            baseMarkers += marker
+            if (pin.profileId != null) markerPins[marker] = pin
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
@@ -3391,6 +3446,13 @@ private fun MapLibreMap(
                     .strokeColor(android.graphics.Color.rgb(18, 112, 82))
             )
         }
+    }
+    LaunchedEffect(locateMeRequest, nativeMap.value, locations) {
+        if (locateMeRequest <= 0) return@LaunchedEffect
+        val own = locations.firstOrNull { it.profileId == null } ?: return@LaunchedEffect
+        nativeMap.value?.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(LatLng(own.latitude, own.longitude), 15.5)
+        )
     }
     LaunchedEffect(is3D, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
@@ -3425,6 +3487,7 @@ private fun MapLibreMap(
                         style.addLayer(buildings)
                     }
                     nativeMap.value = map
+                    map.uiSettings.isCompassEnabled = false
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233))
                         .zoom(if (is3D) 16.5 else 12.0).bearing(0.0).tilt(if (is3D) 60.0 else 0.0).build()
                     map.addOnMapClickListener { point ->
@@ -3432,7 +3495,7 @@ private fun MapLibreMap(
                         true
                     }
                     map.setOnMarkerClickListener { marker ->
-                        val pin = currentLocations.firstOrNull { it.displayName == marker.title && it.profileId != null }
+                        val pin = markerPins[marker]
                         if (pin != null) {
                             currentOnMemberTap(pin)
                             true
@@ -3441,30 +3504,20 @@ private fun MapLibreMap(
                 }
             }
         } })
-        if (activeFlight != null) {
-            AndroidView(
-                modifier = Modifier.align(Alignment.Center).size(118.dp),
-                factory = { viewContext ->
-                    val drawable = ImageDecoder.decodeDrawable(
-                        ImageDecoder.createSource(viewContext.resources, R.drawable.dove_flight)
-                    )
-                    (drawable as? AnimatedImageDrawable)?.start()
-                    ImageView(viewContext).apply {
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        setImageDrawable(drawable)
-                    }
-                },
-                update = { imageView ->
-                    (imageView.drawable as? AnimatedImageDrawable)?.start()
-                }
-            )
-        }
         Button(
             onClick = onToggle3D,
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = FamilyDesign.Ral5003, contentColor = Color.White)
         ) {
             Text(if (is3D) "2D" else "3D")
+        }
+        FilledIconButton(
+            onClick = onLocateMe,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface)
+        ) {
+            Icon(Icons.Default.MyLocation, contentDescription = AppLocalization.text("Моё местоположение"))
         }
     }
     DisposableEffect(lifecycleOwner) {
