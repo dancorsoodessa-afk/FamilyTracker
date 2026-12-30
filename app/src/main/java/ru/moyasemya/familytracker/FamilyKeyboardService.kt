@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.view.KeyEvent
 import android.widget.Button
 import android.widget.LinearLayout
@@ -33,7 +34,7 @@ class FamilyKeyboardService : InputMethodService() {
     }
 
     private fun updateLanguageFromSubtype() {
-        val locale = runCatching { getCurrentInputMethodSubtype().locale }.getOrDefault("ru_RU")
+        val locale = runCatching { getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.locale }.getOrNull() ?: "ru_RU"
         language = when {
             locale.startsWith("uk", ignoreCase = true) -> "uk"
             locale.startsWith("en", ignoreCase = true) -> "en"
