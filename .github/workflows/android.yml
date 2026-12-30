@@ -67,6 +67,19 @@ jobs:
         run: python3 scripts/verify_localization.py
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
+      - name: Verify Firebase identifiers inside APK
+        if: env.FCM_CONFIG_PRESENT == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          RESOURCES="$("$AAPT" dump resources "$APK")"
+          grep -Fq 'string/google_app_id' <<< "$RESOURCES" || { echo "::error::google_app_id is missing from APK resources"; exit 1; }
+          grep -Fq 'string/gcm_defaultSenderId' <<< "$RESOURCES" || { echo "::error::gcm_defaultSenderId is missing from APK resources"; exit 1; }
+          echo "Verified: google_app_id and gcm_defaultSenderId are embedded in the debug APK."
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
