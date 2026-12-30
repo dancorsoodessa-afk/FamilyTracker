@@ -40,14 +40,14 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\\.google\\.android\\.gms|com\\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
+          if grep -Eiq 'com\.google\\.android\\.gms|com\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
             echo "::error::Firebase or Google Play Services dependency/reference remains in the Android app."
-            grep -Ein 'com\\.google\\.android\\.gms|com\\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
+            grep -Ein 'com\.google\\.android\\.gms|com\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
             exit 1
           fi
-          if git ls-files | grep -Eiq '(^|/)google-services\\.json$'; then
+          if git ls-files | grep -Eiq '(^|/)google-services\.json$'; then
             echo "::error::Tracked google-services.json remains in the repository."
-            git ls-files | grep -Ei '(^|/)google-services\\.json$' || true
+            git ls-files | grep -Ei '(^|/)google-services\.json$' || true
             exit 1
           fi
           if find . -type f -name google-services.json -not -path './.git/*' -print -quit | grep -q .; then
@@ -114,6 +114,8 @@ jobs:
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Build optimized release APK for DEX audit
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Verify Firebase and Google SDK classes are absent from release APK
         shell: bash
         run: |
