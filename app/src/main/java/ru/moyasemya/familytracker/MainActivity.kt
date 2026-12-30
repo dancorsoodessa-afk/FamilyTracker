@@ -2766,13 +2766,10 @@ private fun FamilyLargeChatKeyboard(
     onNewLine: () -> Unit,
     onDone: () -> Unit
 ) {
-    var english by remember { mutableStateOf(false) }
     var symbols by remember { mutableStateOf(false) }
     var upper by remember { mutableStateOf(false) }
     val rows = when {
         symbols -> listOf("1234567890", "@#$%&-+()", "*\"'!?.,:;")
-        english && upper -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
-        english -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         upper -> listOf("ЙЦУКЕНГШЩЗХЪ", "ФЫВАПРОЛДЖЭ", "ЯЧСМИТЬБЮ")
         else -> listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
     }
@@ -2792,8 +2789,8 @@ private fun FamilyLargeChatKeyboard(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            LargeKeyboardKey(if (english) "EN" else "РУС", weight = 1.15f) { english = !english; symbols = false }
             LargeKeyboardKey("↑", weight = 0.8f) { upper = !upper }
+            LargeKeyboardKey("Ё", weight = 0.8f) { onCharacter(if (upper) "Ё" else "ё") }
             LargeKeyboardKey("ПРОБЕЛ", weight = 2.7f) { onSpace() }
             LargeKeyboardKey("⌫", weight = 0.9f) { onBackspace() }
         }
