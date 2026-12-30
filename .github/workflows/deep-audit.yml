@@ -163,7 +163,7 @@ jobs:
 
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
-      - name: Verify legacy Google Sign-In, Drive and Games class definitions are absent from release APK
+      - name: Verify Google Sign-In, Drive and Games class definitions are absent from release APK
         shell: bash
         run: |
           set -euo pipefail
@@ -177,6 +177,7 @@ jobs:
 
           apk_path = sys.argv[1]
           forbidden = (
+              "Lcom/google/android/gms/auth/api/signin/",
               "Lcom/google/android/gms/drive/",
               "Lcom/google/android/gms/games/",
               "Lcom/google/api/services/drive/",
@@ -231,8 +232,8 @@ jobs:
           if matches:
               for dex_name, descriptor in matches:
                   print(f"{dex_name}: {descriptor}")
-              raise SystemExit("::error::Forbidden Google Sign-In, Drive or Games class definitions remain in release APK.")
-          print("Release APK class-definition check passed: no Google Drive or Games classes are defined. Google Sign-In APIs are not dependencies; Play Services Base may bundle unused Parcelable compatibility classes.")
+              raise SystemExit("::error::Google Sign-In, Drive or Games class definitions remain in release APK.")
+          print("Release APK class-definition check passed: no Google Sign-In, Drive or Games SDK classes are defined.")
           PY
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
