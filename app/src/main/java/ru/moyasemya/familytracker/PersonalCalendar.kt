@@ -111,11 +111,11 @@ internal object GeminiPrivateAgent {
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.now(zone)
         val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
-        val noteText = notes.filterNot { it.completed }.take(100).joinToString("\n") { entry ->
+        val noteText = notes.joinToString("\n") { entry ->
             val due = entry.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).format(dateFormat) } ?: "без срока"
-            "- ${entry.title}: ${entry.body}; задача=${entry.isTask}; срок=$due"
-        }.ifBlank { "Активных заметок и задач нет." }
-        val eventText = events.take(150).joinToString("\n") { event ->
+            "- ${entry.title}: ${entry.body}; задача=${entry.isTask}; выполнено=${entry.completed}; срок=$due"
+        }.ifBlank { "Заметок и задач нет." }
+        val eventText = events.joinToString("\n") { event ->
             val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now.toLocalDate()) else
                 java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalDate()
             val at = eventDate.atTime(java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalTime()).format(dateFormat)
