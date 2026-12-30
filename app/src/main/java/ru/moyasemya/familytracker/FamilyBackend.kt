@@ -754,7 +754,12 @@ class FamilyBackend(context: Context) {
         val longitude = readSecret("last_longitude")?.toDoubleOrNull()
         val queued = PendingSosAlertEntity(clientEventId, message, latitude, longitude)
         try {
-            sendSosNow(queued)
+            val result = sendSosNow(queued)
+            if (result.optString("push_status") in setOf("no_tokens", "not_configured", "failed", "partial")) {
+                LocalFamilyDatabase.get(context).familyDao().enqueueSos(queued)
+                PendingSosDeliveryWorker.enqueue(context)
+            }
+            result
         } catch (failure: Exception) {
             if (failure is kotlinx.coroutines.CancellationException) throw failure
             if (failure !is java.io.IOException) throw failure
@@ -787,6 +792,8 @@ class FamilyBackend(context: Context) {
                 result.put("push_accepted", accepted)
                 result.put("push_failed", failed)
                 result.put("push_status", when {
+                    push.optBoolean("no_recipients") -> "no_recipients"
+                    push.optBoolean("no_tokens") -> "no_tokens"
                     accepted > 0 && failed > 0 -> "partial"
                     accepted > 0 -> "accepted"
                     failed > 0 -> "failed"
