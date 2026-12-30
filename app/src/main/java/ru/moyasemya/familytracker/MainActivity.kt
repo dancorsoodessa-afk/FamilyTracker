@@ -2133,6 +2133,8 @@ private fun FamilyScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            NotebookSection(Modifier.fillMaxWidth())
         }
         if (error != null) Text(AppLocalization.text(error), color = MaterialTheme.colorScheme.error)
     }
