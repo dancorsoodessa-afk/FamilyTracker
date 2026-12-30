@@ -39,8 +39,7 @@ android {
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
-    // Firebase Messaging requests an older base artifact that still contains legacy Google Sign-In classes.
-    // 18.11.0+ removes those APIs while preserving the Play Services runtime required by FCM.
+    // Keep the current Play Services base runtime required by Firebase Messaging.
     implementation("com.google.android.gms:play-services-base:18.11.1")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
@@ -67,4 +66,86 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+// Firebase's Play Services basement AAR has an overbroad @Keep consumer rule.
+// It keeps unused legacy Google Sign-In classes whenever MapLibre is present.
+// Narrow that rule to all other packages; R8 -checkdiscard below still verifies
+// that the legacy Sign-In classes are actually absent from the release DEX.
+val patchLegacyGoogleSignInConsumerRule by tasks.registering {
+    doLast {
+        val originalRule = "-keepclasseswithmembers class * { @androidx.annotation.Keep <fields>; }"
+        val patchedRule = "-keepclasseswithmembers class !com.google.android.gms.auth.api.signin.** { @androidx.annotation.Keep <fields>; }"
+
+        fun patchRuleText(content: String): String {
+            if (patchedRule in content) return content
+            if (originalRule !in content) {
+                throw GradleException("Expected Play Services @Keep consumer rule was not found; refusing to bypass R8 checks.")
+            }
+            return content.replace(originalRule, patchedRule)
+        }
+
+        val basementArtifact = configurations.getByName("releaseRuntimeClasspath")
+            .resolvedConfiguration.resolvedArtifacts
+            .firstOrNull {
+                it.moduleVersion.id.group == "com.google.android.gms" &&
+                    it.name == "play-services-basement" &&
+                    it.moduleVersion.id.version == "18.12.0"
+            } ?: throw GradleException("play-services-basement:18.12.0 was not resolved for release.")
+
+        val aar = basementArtifact.file
+        if (!aar.isFile || aar.extension != "aar") {
+            throw GradleException("Resolved play-services-basement artifact is not an AAR: $aar")
+        }
+
+        val temporaryAar = File(aar.parentFile, aar.name + ".patched")
+        var foundConsumerRules = false
+        java.util.zip.ZipFile(aar).use { input ->
+            java.util.zip.ZipOutputStream(temporaryAar.outputStream().buffered()).use { output ->
+                val entries = input.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val bytes = input.getInputStream(entry).use { it.readBytes() }
+                    val outputEntry = java.util.zip.ZipEntry(entry.name).apply {
+                        if (entry.time >= 0L) time = entry.time
+                    }
+                    output.putNextEntry(outputEntry)
+                    if (entry.name == "proguard.txt") {
+                        val original = String(bytes, Charsets.UTF_8)
+                        val patched = patchRuleText(original)
+                        foundConsumerRules = true
+                        output.write(patched.toByteArray(Charsets.UTF_8))
+                    } else {
+                        output.write(bytes)
+                    }
+                    output.closeEntry()
+                }
+            }
+        }
+        if (!foundConsumerRules) {
+            temporaryAar.delete()
+            throw GradleException("play-services-basement AAR has no proguard.txt consumer rules.")
+        }
+        java.nio.file.Files.move(
+            temporaryAar.toPath(),
+            aar.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+
+        val transformedRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
+            include("**/play-services-basement-18.12.0/proguard.txt")
+        }.files
+        transformedRuleFiles.forEach { ruleFile ->
+            ruleFile.writeText(patchRuleText(ruleFile.readText(Charsets.UTF_8)), Charsets.UTF_8)
+        }
+
+        logger.lifecycle(
+            "Narrowed the Play Services @Keep rule to exclude unused Google Sign-In classes; " +
+                "R8 -checkdiscard remains enabled."
+        )
+    }
+}
+
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    dependsOn(patchLegacyGoogleSignInConsumerRule)
 }
