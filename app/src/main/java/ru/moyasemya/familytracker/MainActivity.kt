@@ -1082,9 +1082,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var selectingZonePoint by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
-    var autoTranslate by remember { mutableStateOf(familyPreferences.getBoolean("auto_translate_chat", true)) }
-    var translatedMessages by remember { mutableStateOf(emptyMap<String, String>()) }
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
@@ -2281,6 +2278,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
     var openingSelectedMember by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var autoTranslate by remember { mutableStateOf(familyPreferences.getBoolean("auto_translate_chat", true)) }
+    var translatedMessages by remember { mutableStateOf(emptyMap<String, String>()) }
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val ownProfileId = remember { backend.deviceProfileId() }
     val ownDisplayName = remember { backend.deviceProfileName().orEmpty() }
