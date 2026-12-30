@@ -479,10 +479,41 @@ jobs:
               git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\0" + font_bytes).hexdigest()
               official_inter_verified = git_blob == "047c92f6e2212473dc436020afed689527076d44"
 
+          # Firebase Android client API keys are intentionally embedded by the
+          # Google Services Gradle plugin. Accept only the exact key from the
+          # generated google-services.json AND only when the decompiled Android
+          # resource is named google_api_key. All other API-key matches stay
+          # suspicious. Never print or export the key itself.
+          firebase_api_key = None
+          firebase_api_key_verified = False
+          firebase_config = Path("app/google-services.json")
+          firebase_strings = root / "resources/res/values/strings.xml"
+          if firebase_config.is_file() and firebase_strings.is_file():
+              try:
+                  firebase_data = json.loads(firebase_config.read_text(encoding="utf-8"))
+                  firebase_api_key = firebase_data["client"][0]["api_key"][0]["current_key"]
+                  import xml.etree.ElementTree as ET
+                  strings_root = ET.parse(firebase_strings).getroot()
+                  embedded_keys = {
+                      (element.text or "").strip()
+                      for element in strings_root.findall("string")
+                      if element.attrib.get("name") == "google_api_key"
+                  }
+                  firebase_api_key_verified = bool(firebase_api_key) and firebase_api_key in embedded_keys
+              except (OSError, ValueError, KeyError, IndexError, TypeError):
+                  firebase_api_key_verified = False
+
           def is_benign(pattern_name, value, file_path=None, line_number=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
+              if (
+                  pattern_name == "Google_API_Key"
+                  and file_path == "resources/res/values/strings.xml"
+                  and firebase_api_key_verified
+                  and value == firebase_api_key
+              ):
+                  return True
               if file_path == official_inter_path and official_inter_verified and pattern_name in {"JSON_Web_Token", "LinkFinder"}:
                   return True
               if jwt_re.search(value) or known_key_re.search(value):
