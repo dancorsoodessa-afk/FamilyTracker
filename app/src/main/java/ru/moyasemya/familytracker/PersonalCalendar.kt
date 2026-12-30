@@ -672,7 +672,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     scope.launch {
                         dao.delete(event.id)
-                        WorkManager.getInstance(context).cancelAllWorkByTag("personal-event-${event.id}")
+                        cancelPersonalCalendarReminder(context, event.id)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                     }
