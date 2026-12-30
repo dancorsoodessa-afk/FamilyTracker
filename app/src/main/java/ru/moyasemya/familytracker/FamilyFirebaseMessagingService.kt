@@ -61,7 +61,7 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
    .setPriority(if(sos) Notification.PRIORITY_HIGH else Notification.PRIORITY_DEFAULT).build()
   manager.notify((conversation ?: kind).hashCode(),notification)
   if (sos) {
-   SosVoiceAlert.start(applicationContext, data["alert_id"].orEmpty(), language)
+   SosVoiceAlert.start(applicationContext, data["alert_id"].orEmpty(), "ru")
   }
  }
  companion object {
