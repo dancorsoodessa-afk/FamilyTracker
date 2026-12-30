@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.net.Uri
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
@@ -126,7 +127,7 @@ class SosAlertForegroundService : Service() {
     }
 
     private fun ensureSosSound() {
-        if (activeAlertIds.isEmpty() || sosPlayer?.isPlaying == true) return
+        if (activeAlertIds.isEmpty() || sosPlayer != null) return
         val soundResource = resources.getIdentifier("mayday_sos", "raw", packageName)
         if (soundResource == 0) {
             if (!missingSoundLogged) {
@@ -135,26 +136,45 @@ class SosAlertForegroundService : Service() {
             }
             return
         }
-        val player = runCatching { MediaPlayer.create(applicationContext, soundResource) }.getOrNull() ?: return
+
+        val player = MediaPlayer()
+        sosPlayer = player
         runCatching {
+            // Configure alarm audio before preparing the player. The original
+            // MayDay MP3 is bundled as a raw Android resource and loops locally.
             player.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build()
             )
-            player.setVolume(1.0f, 1.0f)
+            player.setDataSource(
+                applicationContext,
+                Uri.parse("android.resource://$packageName/$soundResource")
+            )
             player.isLooping = true
-            player.setOnErrorListener { failedPlayer, _, _ ->
+            player.setVolume(1.0f, 1.0f)
+            player.setOnPreparedListener { prepared ->
+                if (sosPlayer === prepared && activeAlertIds.isNotEmpty()) {
+                    runCatching { prepared.start() }.onFailure {
+                        if (sosPlayer === prepared) sosPlayer = null
+                        runCatching { prepared.release() }
+                    }
+                } else {
+                    runCatching { prepared.release() }
+                }
+            }
+            player.setOnErrorListener { failedPlayer, what, extra ->
+                Log.e("FamilyTrackerSOS", "MayDay audio playback failed: $what/$extra")
                 if (sosPlayer === failedPlayer) sosPlayer = null
                 runCatching { failedPlayer.release() }
                 true
             }
-            sosPlayer = player
-            player.start()
+            player.prepareAsync()
         }.onFailure {
             if (sosPlayer === player) sosPlayer = null
             runCatching { player.release() }
+            Log.e("FamilyTrackerSOS", "Unable to prepare bundled MayDay SOS audio", it)
         }
     }
 
