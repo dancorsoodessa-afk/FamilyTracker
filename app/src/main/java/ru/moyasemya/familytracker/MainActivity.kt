@@ -390,9 +390,10 @@ private fun FamilyApp(
             val health = runCatching { backend.checkPushHealth() }.getOrNull()
             pushWarning = when {
                 !firebaseReady -> "Уведомления SOS не подключены: Firebase не настроен в Android-приложении."
-                health?.optBoolean("serverConfigured") != true -> "Уведомления SOS не подключены: сервер Firebase не настроен."
+                health == null -> "Не удалось проверить настройку уведомлений на сервере."
+                !health.optBoolean("serverConfigured") -> "Уведомления SOS не подключены: сервер Firebase не настроен."
                 tokenResult.isFailure -> "Не удалось зарегистрировать push-токен этого телефона."
-                health.optBoolean("deviceRegistered").not() -> "Телефон ещё не зарегистрировал push-токен."
+                !health.optBoolean("deviceRegistered") -> "Телефон ещё не зарегистрировал push-токен."
                 else -> null
             }
         } else {
