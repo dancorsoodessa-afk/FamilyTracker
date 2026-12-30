@@ -70,17 +70,6 @@ data class PendingSosAlertEntity(
     val lastError: String? = null
 )
 
-@Entity(tableName = "pending_sos_alerts", indices = [Index("createdAt")])
-data class PendingSosAlertEntity(
-    @PrimaryKey val clientEventId: String,
-    val message: String,
-    val latitude: Double?,
-    val longitude: Double?,
-    val createdAt: Long = System.currentTimeMillis(),
-    val attemptCount: Int = 0,
-    val lastError: String? = null
-)
-
 @Dao
 interface LocalFamilyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -121,21 +110,6 @@ interface LocalFamilyDao {
 
     @Query("UPDATE pending_chat_messages SET attemptCount = attemptCount + 1, lastError = :error WHERE clientMessageId = :clientMessageId")
     suspend fun recordChatMessageFailure(clientMessageId: String, error: String): Int
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun enqueueSos(alert: PendingSosAlertEntity)
-
-    @Query("SELECT * FROM pending_sos_alerts ORDER BY createdAt LIMIT 100")
-    suspend fun pendingSosAlerts(): List<PendingSosAlertEntity>
-
-    @Query("SELECT COUNT(*) FROM pending_sos_alerts")
-    suspend fun pendingSosCount(): Int
-
-    @Query("DELETE FROM pending_sos_alerts WHERE clientEventId = :clientEventId")
-    suspend fun deletePendingSos(clientEventId: String): Int
-
-    @Query("UPDATE pending_sos_alerts SET attemptCount = attemptCount + 1, lastError = :error WHERE clientEventId = :clientEventId")
-    suspend fun recordSosFailure(clientEventId: String, error: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueueSos(alert: PendingSosAlertEntity)
@@ -203,18 +177,6 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                 )
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_chat_messages_conversationId ON pending_chat_messages(conversationId)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_chat_messages_createdAt ON pending_chat_messages(createdAt)")
-            }
-        }
-
-        private val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL(
-                    "CREATE TABLE IF NOT EXISTS pending_sos_alerts (" +
-                        "clientEventId TEXT NOT NULL PRIMARY KEY, message TEXT NOT NULL, " +
-                        "latitude REAL, longitude REAL, createdAt INTEGER NOT NULL, " +
-                        "attemptCount INTEGER NOT NULL, lastError TEXT)"
-                )
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_sos_alerts_createdAt ON pending_sos_alerts(createdAt)")
             }
         }
 
