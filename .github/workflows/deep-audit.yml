@@ -35,14 +35,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
-      - name: Verify unused Google account, Drive and Games SDKs are absent
+      - name: Verify Firebase and Google SDKs are absent
         shell: bash
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -REiq 'com\.google\.android\.gms:play-services-(auth|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
-            echo "::error::Unused Google Sign-In, Play Services Location, Drive or Games dependencies/references were found."
-            grep -REin 'play-services-(auth|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
+          if grep -Eiq 'com\\.google\\.android\\.gms|com\\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
+            echo "::error::Firebase or Google Play Services dependency/reference remains in the Android app."
+            grep -Ein 'com\\.google\\.android\\.gms|com\\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
+            exit 1
+          fi
+          if git ls-files | grep -Eiq '(^|/)google-services\\.json$'; then
+            echo "::error::Tracked google-services.json remains in the repository."
+            git ls-files | grep -Ei '(^|/)google-services\\.json$' || true
+            exit 1
+          fi
+          if find . -type f -name google-services.json -not -path './.git/*' -print -quit | grep -q .; then
+            echo "::error::A generated google-services.json remains in the workspace."
             exit 1
           fi
           if ! grep -q 'LocationManager' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
@@ -57,7 +66,7 @@ jobs:
             echo "::error::The durable local SOS queue is missing."
             exit 1
           fi
-          echo "Dependency check passed: no Google Play Services SDK is required by the Android app."
+          echo "Firebase and Google SDK dependency check passed."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
@@ -105,78 +114,7 @@ jobs:
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
-      - name: Diagnose Play Services consumer keep rules
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo '=== Resolved Play Services and MapLibre dependency graph ==='
-          gradle :app:dependencyInsight --dependency play-services-basement --configuration releaseRuntimeClasspath --no-daemon
-          gradle :app:dependencyInsight --dependency play-services-base --configuration releaseRuntimeClasspath --no-daemon
-          gradle :app:dependencyInsight --dependency org.maplibre --configuration releaseRuntimeClasspath --no-daemon
-          echo '=== Transformed Play Services consumer rules used by the release build ==='
-          python3 - <<'PY'
-          import glob
-          from pathlib import Path
-          matches = glob.glob(str(Path.home() / '.gradle/caches/8.9/transforms/**/play-services-basement-*/proguard.txt'), recursive=True)
-          matches = [name for name in matches if 'play-services-basement-' in name]
-          if not matches:
-              print('No Play Services Basement consumer rules are present; location/geofencing now use Android platform APIs.')
-              raise SystemExit(0)
-          for name in matches:
-              path = Path(name)
-              lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
-              print(f'=== {path} ({len(lines)} lines) ===')
-              for index, line in enumerate(lines, 1):
-                  if any(token in line for token in ('GoogleSignInAccount', 'LatLngBounds', '-if ', '-keep')):
-                      start, end = max(1, index - 3), min(len(lines), index + 3)
-                      for number in range(start, end + 1):
-                          print(f'{number}: {lines[number - 1]}')
-                      print('---')
-          PY
-
-      - name: Locate legacy Google Sign-In class and keep rule in dependency AARs
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import glob
-          import io
-          import zipfile
-          from pathlib import Path
-
-          target = 'com/google/android/gms/auth/api/signin/GoogleSignInAccount.class'
-          roots = [
-              Path.home() / '.gradle/caches/modules-2/files-2.1/com.google.android.gms',
-          ]
-          found = False
-          for root in roots:
-              for name in glob.glob(str(root / '**/*.aar'), recursive=True):
-                  aar = Path(name)
-                  try:
-                      with zipfile.ZipFile(aar) as outer:
-                          for member in outer.namelist():
-                              if member.endswith(('proguard.txt', 'consumer-rules.pro')):
-                                  text = outer.read(member).decode('utf-8', 'replace')
-                                  matching = [(i, line) for i, line in enumerate(text.splitlines(), 1)
-                                              if 'GoogleSignInAccount' in line or 'auth.api.signin' in line]
-                                  for number, line in matching:
-                                      print(f'KEEP_RULE {aar.name}!{member}:{number}: {line}')
-                              if member.endswith('classes.jar'):
-                                  try:
-                                      with zipfile.ZipFile(io.BytesIO(outer.read(member))) as jar:
-                                          if target in jar.namelist():
-                                              found = True
-                                              print(f'CLASS_ORIGIN {aar}')
-                                  except zipfile.BadZipFile:
-                                      pass
-                  except zipfile.BadZipFile:
-                      continue
-          if not found:
-              print('CLASS_ORIGIN not found in cached Google AARs; inspect merged release DEX references.')
-          PY
-      - name: Build optimized release APK
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
-      - name: Verify Drive and Games SDK classes are absent; report Play Services compatibility classes
+      - name: Verify Firebase and Google SDK classes are absent from release APK
         shell: bash
         run: |
           set -euo pipefail
@@ -189,16 +127,13 @@ jobs:
           import zipfile
 
           apk_path = sys.argv[1]
-          forbidden = (
-              "Lcom/google/android/gms/drive/",
-              "Lcom/google/android/gms/games/",
-              "Lcom/google/api/services/drive/",
-          )
 
           def uleb128(data, offset):
               value = 0
               shift = 0
               while True:
+                  if offset >= len(data):
+                      raise ValueError("Truncated DEX ULEB128 value")
                   byte = data[offset]
                   offset += 1
                   value |= (byte & 0x7f) << shift
@@ -209,10 +144,9 @@ jobs:
                       raise ValueError("Invalid DEX ULEB128 value")
 
           def defined_classes(dex):
-              if len(dex) < 112 or dex[:4] != b"dex\n":
+              if len(dex) < 112 or dex[:4] != b"dex\\n":
                   raise ValueError("Invalid DEX header")
-              endian = struct.unpack_from("<I", dex, 40)[0]
-              if endian != 0x12345678:
+              if struct.unpack_from("<I", dex, 40)[0] != 0x12345678:
                   raise ValueError("Unsupported DEX byte order")
               string_count, string_offset = struct.unpack_from("<II", dex, 56)
               type_count, type_offset = struct.unpack_from("<II", dex, 64)
@@ -224,38 +158,36 @@ jobs:
                   descriptor_index = struct.unpack_from("<I", dex, type_offset + class_index * 4)[0]
                   if descriptor_index >= string_count:
                       raise ValueError("Invalid DEX descriptor index")
-                  string_data_offset = struct.unpack_from("<I", dex, string_offset + descriptor_index * 4)[0]
-                  _, position = uleb128(dex, string_data_offset)
-                  end = dex.find(b"\0", position)
+                  data_offset = struct.unpack_from("<I", dex, string_offset + descriptor_index * 4)[0]
+                  _, position = uleb128(dex, data_offset)
+                  end = dex.find(b"\\0", position)
                   if end < 0:
                       raise ValueError("Unterminated DEX descriptor")
                   yield dex[position:end].decode("ascii", "replace")
 
+          forbidden_prefixes = (
+              "Lcom/google/android/gms/",
+              "Lcom/google/firebase/",
+              "Lcom/google/android/libraries/",
+          )
           matches = []
-          retained_signin_classes = []
           with zipfile.ZipFile(apk_path) as apk:
-              dex_names = sorted(name for name in apk.namelist() if name.startswith("classes") and name.endswith(".dex"))
+              dex_names = sorted(
+                  name for name in apk.namelist()
+                  if name.startswith("classes") and name.endswith(".dex")
+              )
               if not dex_names:
                   raise SystemExit("::error::No DEX files found in release APK.")
               for dex_name in dex_names:
                   for descriptor in defined_classes(apk.read(dex_name)):
-                      if descriptor.startswith("Lcom/google/android/gms/auth/api/signin/"):
-                          retained_signin_classes.append((dex_name, descriptor))
-                      if descriptor.startswith(forbidden):
+                      if descriptor.startswith(forbidden_prefixes):
                           matches.append((dex_name, descriptor))
 
           if matches:
               for dex_name, descriptor in matches:
                   print(f"{dex_name}: {descriptor}")
-              raise SystemExit("::error::Drive or Games SDK class definitions remain in release APK.")
-          for dex_name, descriptor in retained_signin_classes:
-              print(f"PLAY_SERVICES_COMPAT_CLASS {dex_name}: {descriptor}")
-          print(
-              "Release APK class-definition check passed: no Drive or Games SDK classes are defined. "
-              f"Google Sign-In compatibility class definitions present: {len(retained_signin_classes)}. "
-              "These are supplied by the resolved Play Services base AAR; their presence does not mean "
-              "the Google Sign-In authentication SDK is used by the app."
-          )
+              raise SystemExit("::error::Google or Firebase SDK classes remain in release APK.")
+          print("Release APK class-definition check passed: no Google or Firebase SDK classes found.")
           PY
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
@@ -429,7 +361,6 @@ jobs:
           DEPENDENCY_LITERAL_PATHS = (
               "sources/androidx/compose/foundation/relocation/",
               "sources/androidx/compose/runtime/",
-              "sources/com/google/android/gms/internal/nearby/",
               "sources/kotlin/collections/",
               "sources/kotlin/io/encoding/",
               "sources/kotlin/text/",
