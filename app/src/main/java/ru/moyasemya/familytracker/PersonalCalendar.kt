@@ -572,7 +572,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                         dao.save(event)
                         PersonalCalendarAlarmScheduler.cancel(context, event.id)
                         schedulePersonalCalendarReminder(context, event)
-                        PersonalCalendarAlarmScheduler.requestExactAlarmAccess(context)
+                        if (event.reminderMinutes > 0) PersonalCalendarAlarmScheduler.requestExactAlarmAccess(context)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                         showEditor = false
