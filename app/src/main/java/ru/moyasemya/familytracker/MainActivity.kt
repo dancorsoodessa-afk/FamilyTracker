@@ -1464,7 +1464,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
-    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Box(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val hasMapDetails = securityOnly ||
             (familyLocations + listOfNotNull(ownLocation)).any { (it.battery ?: 100) <= 15 } ||
             familyRoutes.isNotEmpty() || mapStatus != null || sosAlerts.isNotEmpty() ||
