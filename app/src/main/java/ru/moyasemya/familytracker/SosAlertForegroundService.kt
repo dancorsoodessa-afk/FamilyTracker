@@ -8,32 +8,32 @@ import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.util.Log
 import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.LinkedHashSet
+import java.util.Locale
 
 class SosAlertForegroundService : Service() {
     private val activeAlertIds = LinkedHashSet<String>()
     private val mutedAlertIds = LinkedHashSet<String>()
     private lateinit var preferences: SharedPreferences
-    private var sosPlayer: MediaPlayer? = null
-    private var missingSoundLogged = false
+    private var textToSpeech: TextToSpeech? = null
+    private var speechReady = false
+    private var speechStarted = false
     private var foregroundStarted = false
     private var foregroundAlertId: String? = null
-    private var languageTag = "ru"
 
     override fun onCreate() {
         super.onCreate()
         preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        languageTag = "ru"
-        AppLocalization.initialize(this, languageTag)
+        AppLocalization.initialize(this, "ru")
         activeAlertIds.addAll(preferences.getStringSet(ACTIVE_IDS, emptySet()).orEmpty())
         mutedAlertIds.addAll(preferences.getStringSet(MUTED_IDS, emptySet()).orEmpty())
         activeAlertIds.removeAll(mutedAlertIds)
         persistState()
         createNotificationChannel()
+        initializeSpeech()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -41,15 +41,13 @@ class SosAlertForegroundService : Service() {
             ACTION_STOP -> stopAlert(intent.getStringExtra(EXTRA_ALERT_ID).orEmpty())
             ACTION_START -> {
                 val alertId = intent.getStringExtra(EXTRA_ALERT_ID).orEmpty()
-                languageTag = intent.getStringExtra(EXTRA_LANGUAGE)?.takeIf { it.isNotBlank() } ?: languageTag
-                AppLocalization.setLanguage(languageTag)
                 if (alertId.isNotBlank() && alertId !in mutedAlertIds) activeAlertIds.add(alertId)
                 persistState()
             }
         }
 
         if (activeAlertIds.isEmpty()) {
-            stopSosSound()
+            stopSpeech()
             if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
             foregroundAlertId = null
@@ -58,8 +56,61 @@ class SosAlertForegroundService : Service() {
         }
 
         updateNotifications()
-        ensureSosSound()
+        startSpeechIfNeeded()
         return START_STICKY
+    }
+
+    private fun initializeSpeech() {
+        textToSpeech = TextToSpeech(applicationContext) { status ->
+            val engine = textToSpeech ?: return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS) {
+                speechReady = false
+                return@TextToSpeech
+            }
+            val languageResult = engine.setLanguage(Locale("ru", "RU"))
+            speechReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            engine.setSpeechRate(0.9f)
+            engine.setPitch(1.0f)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    speechStarted = true
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    speechStarted = false
+                    if (activeAlertIds.isNotEmpty()) startSpeechIfNeeded()
+                }
+
+                @Deprecated("Deprecated in Android API")
+                override fun onError(utteranceId: String?) {
+                    speechStarted = false
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    speechStarted = false
+                }
+            })
+            startSpeechIfNeeded()
+        }
+    }
+
+    private fun startSpeechIfNeeded() {
+        val engine = textToSpeech ?: return
+        if (!speechReady || activeAlertIds.isEmpty() || speechStarted) return
+        speechStarted = true
+        val result = engine.speak(
+            SOS_PHRASE,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            UTTERANCE_ID
+        )
+        if (result == TextToSpeech.ERROR) speechStarted = false
+    }
+
+    private fun stopSpeech() {
+        speechStarted = false
+        runCatching { textToSpeech?.stop() }
     }
 
     private fun stopAlert(alertId: String) {
@@ -115,7 +166,7 @@ class SosAlertForegroundService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(AppLocalization.text("Сигнал SOS"))
-    .setContentText(AppLocalization.text("Сигнал SOS! Нужна помощь."))
+            .setContentText(AppLocalization.text(SOS_PHRASE))
             .setContentIntent(openIntent)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -123,46 +174,6 @@ class SosAlertForegroundService : Service() {
             .setAutoCancel(false)
             .addAction(android.R.drawable.ic_media_pause, AppLocalization.text("Отключить звук"), stopPending)
             .build()
-    }
-
-    private fun ensureSosSound() {
-        if (activeAlertIds.isEmpty() || sosPlayer?.isPlaying == true) return
-        val soundResource = resources.getIdentifier("mayday_sos", "raw", packageName)
-        if (soundResource == 0) {
-            if (!missingSoundLogged) {
-                Log.e("FamilyTrackerSOS", "Selected SOS audio is missing: app/src/main/res/raw/mayday_sos.mp3")
-                missingSoundLogged = true
-            }
-            return
-        }
-        val player = runCatching { MediaPlayer.create(applicationContext, soundResource) }.getOrNull() ?: return
-        runCatching {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            player.setVolume(1.0f, 1.0f)
-            player.isLooping = true
-            player.setOnErrorListener { failedPlayer, _, _ ->
-                if (sosPlayer === failedPlayer) sosPlayer = null
-                runCatching { failedPlayer.release() }
-                true
-            }
-            sosPlayer = player
-            player.start()
-        }.onFailure {
-            if (sosPlayer === player) sosPlayer = null
-            runCatching { player.release() }
-        }
-    }
-
-    private fun stopSosSound() {
-        val player = sosPlayer ?: return
-        sosPlayer = null
-        runCatching { if (player.isPlaying) player.stop() }
-        runCatching { player.release() }
     }
 
     private fun persistState() {
@@ -190,7 +201,9 @@ class SosAlertForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        stopSosSound()
+        stopSpeech()
+        runCatching { textToSpeech?.shutdown() }
+        textToSpeech = null
         super.onDestroy()
     }
 
@@ -206,6 +219,8 @@ class SosAlertForegroundService : Service() {
         private const val CHANNEL_ID = "family_sos_voice_repeat"
         private const val FOREGROUND_NOTIFICATION_ID = 999
         private const val MAX_MUTED_IDS = 200
+        private const val SOS_PHRASE = "Внимание, внимание"
+        private const val UTTERANCE_ID = "family_sos_voice_alert"
         const val ACTION_START = "ru.moyasemya.familytracker.action.START_SOS_VOICE"
         const val ACTION_STOP = "ru.moyasemya.familytracker.action.STOP_SOS_VOICE"
         const val EXTRA_ALERT_ID = "alert_id"
