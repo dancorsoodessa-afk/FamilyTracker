@@ -48,7 +48,7 @@ class FamilyKeyboardService : InputMethodService() {
     }
 
     private fun switchLanguage() {
-        if (switchToNextInputMethod(false)) {
+        if (switchToNextInputMethod(true)) {
             root?.postDelayed({
                 updateLanguageFromSubtype()
                 upperCase = false
@@ -83,14 +83,14 @@ class FamilyKeyboardService : InputMethodService() {
             language == "uk" && upperCase -> listOf(
                 listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
                 listOf("Ф","І","В","А","П","Р","О","Л","Д","Ж","Є"),
-                listOf("⇧","Я","Ч","С","М","И","Т","Ь","Б","Ю","Ґ"),
-                listOf("123","Ї",languageLabel(),"ПРОБЕЛ",".","↵")
+                listOf("⇧","Я","Ч","С","М","И","Т","Ь","Б","Ю","⌫"),
+                listOf("123","Ї","Ґ",languageLabel(),"ПРОБЕЛ",".","↵")
             )
             language == "uk" -> listOf(
                 listOf("й","ц","у","к","е","н","г","ш","щ","з","х"),
                 listOf("ф","і","в","а","п","р","о","л","д","ж","є"),
-                listOf("⇧","я","ч","с","м","и","т","ь","б","ю","ґ"),
-                listOf("123","ї",languageLabel(),"ПРОБЕЛ",".","↵")
+                listOf("⇧","я","ч","с","м","и","т","ь","б","ю","⌫"),
+                listOf("123","ї","ґ",languageLabel(),"ПРОБЕЛ",".","↵")
             )
             upperCase -> listOf(
                 listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
