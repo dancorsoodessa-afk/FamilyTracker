@@ -715,6 +715,8 @@ private fun FamilyHome(
                                 error = when (result.optString("push_status")) {
                                     "accepted" -> null
                                     "queued" -> AppLocalization.text("Сигнал SOS сохранён на телефоне и будет отправлен после восстановления интернета.")
+                                    "no_tokens" -> AppLocalization.text("Сигнал SOS сохранён. На телефонах семьи пока нет зарегистрированных уведомлений; повторная отправка запланирована.")
+                                    "not_configured" -> AppLocalization.text("Сигнал SOS сохранён, но Firebase ещё не настроен; повторная отправка запланирована.")
                                     "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
                                     else -> AppLocalization.text("Сигнал SOS сохранён, но уведомление не отправлено. Проверьте подключение уведомлений на телефонах.")
                                 }
@@ -816,8 +818,11 @@ private fun FamilyHome(
                                                 scope.launch {
                             runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                                 .onSuccess { result ->
-                                    if (result.optString("push_status") == "queued") {
-                                        error = AppLocalization.text("Сигнал SOS сохранён на телефоне и будет отправлен после восстановления интернета.")
+                                    error = when (result.optString("push_status")) {
+                                        "queued" -> AppLocalization.text("Сигнал SOS сохранён на телефоне и будет отправлен после восстановления интернета.")
+                                        "no_tokens" -> AppLocalization.text("Сигнал SOS сохранён. На телефонах семьи пока нет зарегистрированных уведомлений; повторная отправка запланирована.")
+                                        "not_configured" -> AppLocalization.text("Сигнал SOS сохранён, но Firebase ещё не настроен; повторная отправка запланирована.")
+                                        else -> error
                                     }
                                 }
                                 .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
