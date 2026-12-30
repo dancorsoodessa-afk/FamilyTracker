@@ -12,6 +12,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -130,6 +131,15 @@ interface LocalFamilyDao {
 
     @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
     suspend fun clearChatMessages(conversationId: String): Int
+
+    @Query("DELETE FROM chat_messages WHERE messageId = :messageId")
+    suspend fun deleteChatMessage(messageId: String): Int
+
+    @Transaction
+    suspend fun replaceChatMessages(conversationId: String, messages: List<ChatMessageEntity>) {
+        clearChatMessages(conversationId)
+        if (messages.isNotEmpty()) upsertChatMessages(messages)
+    }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueueChatMessage(message: PendingChatMessageEntity)
