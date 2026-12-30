@@ -58,8 +58,8 @@ dependencies {
     // Shared Play Services runtime required by Location and Firebase Messaging.
     // Its AAR includes legacy Parcelable compatibility classes; no Sign-In API is used.
     implementation("com.google.android.gms:play-services-base:18.11.1")
-    // Keep the shared Play Services runtime aligned with the selected Base version.
-    implementation("com.google.android.gms:play-services-basement:18.12.1")
+    // Let play-services-base select its tested Basement version (18.12.0).
+    // Pinning Basement 18.12.1 activates conflicting consumer R8 rules with MapLibre 11.8.0.
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
