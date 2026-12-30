@@ -7,6 +7,14 @@ import org.junit.Test
 
 class DoveFlightTest {
     @Test
+    fun calculatesHeadingTowardAllCardinalDirections() {
+        assertEquals(0f, calculateDoveBearingDegrees(0.0, 0.0, 1.0, 0.0), 0.1f)
+        assertEquals(90f, calculateDoveBearingDegrees(0.0, 0.0, 0.0, 1.0), 0.1f)
+        assertEquals(180f, calculateDoveBearingDegrees(0.0, 0.0, -1.0, 0.0), 0.1f)
+        assertEquals(270f, calculateDoveBearingDegrees(0.0, 0.0, 0.0, -1.0), 0.1f)
+    }
+
+    @Test
     fun parsesValidFlightAndTimestamp() {
         val record = JSONObject()
             .put("id", "flight-1")
