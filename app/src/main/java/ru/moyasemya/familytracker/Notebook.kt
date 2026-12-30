@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.room.*
 import androidx.work.*
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -80,7 +83,9 @@ class NotebookReminderWorker(context: Context, params: WorkerParameters) : Worke
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(applicationContext).notify(inputData.getString("id").hashCode(), notification) }
+        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            runCatching { NotificationManagerCompat.from(applicationContext).notify(inputData.getString("id").hashCode(), notification) }
+        }
         return Result.success()
     }
 }
