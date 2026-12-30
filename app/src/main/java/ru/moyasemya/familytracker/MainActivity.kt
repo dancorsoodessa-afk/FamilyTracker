@@ -3455,20 +3455,19 @@ private fun createDoveMarkerBitmap(
     wingAngleDegrees: Float
 ): Bitmap {
     val density = context.resources.displayMetrics.density
-    val size = (24f * density).toInt().coerceAtLeast(24)
+    val size = (32f * density).toInt().coerceAtLeast(32)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val scale = size / 48f
     canvas.save()
     canvas.scale(scale, scale)
-    // The bird is drawn facing east; rotate the silhouette so its beak points toward the recipient.
-    canvas.rotate(bearingDegrees - 90f, 24f, 24f)
 
+    // The body stays steady; only the head and beak turn toward the recipient.
     val body = Path().apply {
         moveTo(7f, 29f)
         cubicTo(12f, 34f, 25f, 34f, 33f, 25f)
-        cubicTo(36f, 21f, 38f, 17f, 39f, 14f)
-        cubicTo(34f, 15f, 30f, 17f, 27f, 20f)
+        cubicTo(36f, 22f, 36f, 19f, 32f, 18f)
+        cubicTo(29f, 18f, 27f, 19f, 25f, 21f)
         cubicTo(20f, 18f, 13f, 22f, 7f, 29f)
         close()
     }
@@ -3491,12 +3490,7 @@ private fun createDoveMarkerBitmap(
         style = Paint.Style.STROKE
         strokeWidth = 1.1f
     }
-    val beak = Path().apply {
-        moveTo(38f, 15f)
-        lineTo(46f, 13f)
-        lineTo(39f, 19f)
-        close()
-    }
+
     canvas.drawPath(body, fill)
     canvas.drawPath(body, outline)
     canvas.save()
@@ -3504,8 +3498,17 @@ private fun createDoveMarkerBitmap(
     canvas.drawPath(wing, wingFill)
     canvas.drawPath(wing, outline)
     canvas.restore()
+
+    canvas.save()
+    canvas.rotate(calculateDoveHeadTurnDegrees(bearingDegrees), 32f, 19f)
     canvas.drawCircle(35f, 15.5f, 4.4f, fill)
     canvas.drawCircle(35f, 15.5f, 4.4f, outline)
+    val beak = Path().apply {
+        moveTo(38f, 15f)
+        lineTo(46f, 13f)
+        lineTo(39f, 19f)
+        close()
+    }
     canvas.drawPath(beak, Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(224, 166, 72)
         style = Paint.Style.FILL
@@ -3514,6 +3517,8 @@ private fun createDoveMarkerBitmap(
         color = android.graphics.Color.rgb(35, 45, 56)
         style = Paint.Style.FILL
     })
+    canvas.restore()
+
     canvas.restore()
     return bitmap
 }

@@ -29,6 +29,12 @@ internal fun calculateDoveBearingDegrees(
     return ((Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0).toFloat()
 }
 
+
+internal fun calculateDoveHeadTurnDegrees(bearingDegrees: Float): Float {
+    val normalizedBearing = ((bearingDegrees % 360f) + 360f) % 360f
+    return ((normalizedBearing - 90f + 540f) % 360f) - 180f
+}
+
 internal fun parseDoveFlightRecord(
     record: JSONObject,
     senderName: String,
