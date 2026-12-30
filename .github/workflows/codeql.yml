@@ -49,4 +49,3 @@ jobs:
 
       - name: Run CodeQL analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
-        with:
