@@ -1465,7 +1465,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
         )
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        val mapHeight = (maxHeight * 0.64f).coerceAtLeast(240.dp)
+        val hasMapDetails = securityOnly ||
+            (familyLocations + listOfNotNull(ownLocation)).any { (it.battery ?: 100) <= 15 } ||
+            familyRoutes.isNotEmpty() || mapStatus != null || sosAlerts.isNotEmpty() ||
+            safeZones.isNotEmpty() || familyId == null || (granted && ownLocation == null) ||
+            !granted || (granted && !backgroundGranted)
         Column(Modifier.fillMaxSize()) {
             if (!securityOnly) {
                 Row(
@@ -1507,7 +1511,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     }
                 }
             } else {
-                Card(Modifier.fillMaxWidth().height(mapHeight), shape = RoundedCornerShape(22.dp)) {
+                Card(Modifier.fillMaxWidth().weight(if (hasMapDetails) 0.78f else 1f), shape = RoundedCornerShape(22.dp)) {
                     MapLibreMap(
                         Modifier.fillMaxSize(),
                         familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
@@ -1555,6 +1559,96 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     )
                 }
+            if (hasMapDetails) Column(
+                Modifier.weight(if (securityOnly) 1f else 0.22f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
+                if (familyRoutes.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(AppLocalization.text("Маршруты семьи"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            familyRoutes.forEach { route ->
+                                Text(AppLocalization.text("${route.displayName}: ${route.originLabel} → ${route.destinationLabel}"),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if (mapStatus != null) Text(AppLocalization.text(mapStatus!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                sosAlerts.forEach { alert ->
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
+                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text(AppLocalization.text("SOS: ${alert.displayName} — ${alert.message}"), color = Color(0xFF8A2D20),
+                                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                Text(formatChatTimestamp(alert.createdAt), color = Color(0xFF8A2D20),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { SosVoiceAlert.stop(context, alert.id) }) {
+                                Icon(Icons.Default.VolumeOff, contentDescription = AppLocalization.text("Отключить звук SOS"), tint = Color(0xFF8A2D20))
+                            }
+                            IconButton(onClick = {
+                                SosVoiceAlert.stop(context, alert.id)
+                                scope.launch {
+                                    runCatching { backend.dismissSosForMe(alert.id) }
+                                        .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
+                                        .onFailure { mapStatus = "Не удалось скрыть SOS на этом телефоне: ${it.message}" }
+                                }
+                            }) { Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Скрыть SOS только у меня"), tint = Color(0xFF8A2D20)) }
+                        }
+                    }
+                }
+                if (safeZones.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp)) {
+                            Text(AppLocalization.text("Безопасные зоны (${safeZones.size})"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            safeZones.forEach { zone ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).padding(vertical = 3.dp)) {
+                                        Text(zone.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                        Text(AppLocalization.text("Радиус ${zone.radiusMeters.toInt()} м"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            if (zone.targetProfileIds.isBlank()) "Для всей семьи"
+                                            else "Участников: ${zone.targetProfileIds.split(",").filter { it.isNotBlank() }.size}",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        editingZone = zone
+                                        zoneName = zone.name
+                                        zoneRadius = zone.radiusMeters
+                                        zoneTargetProfileIds = zone.targetProfileIds.split(",").filter { it.isNotBlank() }.toSet()
+                                        selectedZonePoint = LatLng(zone.latitude, zone.longitude)
+                                        showZoneDialog = true
+                                    }) { Icon(Icons.Default.Edit, contentDescription = AppLocalization.text("Изменить зону")) }
+                                    IconButton(onClick = { zoneToDelete = zone }) {
+                                        Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить зону"), tint = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (familyId == null) Text(AppLocalization.text("Сначала создайте семейную группу на вкладке «Семья»."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (granted && ownLocation == null) Text(AppLocalization.text("Ищем координаты этого телефона…"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (!granted) Text(AppLocalization.text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (granted && !backgroundGranted) Text(AppLocalization.text("Разрешение «Всегда» нужно только для автоматических безопасных зон."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
                 if (mapAttachmentUri != null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AttachFile, contentDescription = null)
@@ -1649,96 +1743,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         else Icon(Icons.Default.Send, AppLocalization.text("Отправить сообщение"))
                     }
                 }
-            }
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                (familyLocations + listOfNotNull(ownLocation)).filter { (it.battery ?: 100) <= 15 }.forEach { lowBattery ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(AppLocalization.text("Низкий заряд: ${lowBattery.displayName}"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
-                            Text(AppLocalization.text("Осталось ${lowBattery.battery}% заряда"), color = MaterialTheme.colorScheme.onErrorContainer)
-                        }
-                    }
-                }
-                if (familyRoutes.isNotEmpty()) {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(AppLocalization.text("Маршруты семьи"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            familyRoutes.forEach { route ->
-                                Text(AppLocalization.text("${route.displayName}: ${route.originLabel} → ${route.destinationLabel}"),
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-                if (mapStatus != null) Text(AppLocalization.text(mapStatus!!), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                sosAlerts.forEach { alert ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE7E0))) {
-                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                Text(AppLocalization.text("SOS: ${alert.displayName} — ${alert.message}"), color = Color(0xFF8A2D20),
-                                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                Text(formatChatTimestamp(alert.createdAt), color = Color(0xFF8A2D20),
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                            IconButton(onClick = { SosVoiceAlert.stop(context, alert.id) }) {
-                                Icon(Icons.Default.VolumeOff, contentDescription = AppLocalization.text("Отключить звук SOS"), tint = Color(0xFF8A2D20))
-                            }
-                            IconButton(onClick = {
-                                SosVoiceAlert.stop(context, alert.id)
-                                scope.launch {
-                                    runCatching { backend.dismissSosForMe(alert.id) }
-                                        .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
-                                        .onFailure { mapStatus = "Не удалось скрыть SOS на этом телефоне: ${it.message}" }
-                                }
-                            }) { Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Скрыть SOS только у меня"), tint = Color(0xFF8A2D20)) }
-                        }
-                    }
-                }
-                if (safeZones.isNotEmpty()) {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(8.dp)) {
-                            Text(AppLocalization.text("Безопасные зоны (${safeZones.size})"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            safeZones.forEach { zone ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).padding(vertical = 3.dp)) {
-                                        Text(zone.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                        Text(AppLocalization.text("Радиус ${zone.radiusMeters.toInt()} м"), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelSmall)
-                                        Text(
-                                            if (zone.targetProfileIds.isBlank()) "Для всей семьи"
-                                            else "Участников: ${zone.targetProfileIds.split(",").filter { it.isNotBlank() }.size}",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                    IconButton(onClick = {
-                                        editingZone = zone
-                                        zoneName = zone.name
-                                        zoneRadius = zone.radiusMeters
-                                        zoneTargetProfileIds = zone.targetProfileIds.split(",").filter { it.isNotBlank() }.toSet()
-                                        selectedZonePoint = LatLng(zone.latitude, zone.longitude)
-                                        showZoneDialog = true
-                                    }) { Icon(Icons.Default.Edit, contentDescription = AppLocalization.text("Изменить зону")) }
-                                    IconButton(onClick = { zoneToDelete = zone }) {
-                                        Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить зону"), tint = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (familyId == null) Text(AppLocalization.text("Сначала создайте семейную группу на вкладке «Семья»."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && ownLocation == null) Text(AppLocalization.text("Ищем координаты этого телефона…"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (!granted) Text(AppLocalization.text("Разрешите доступ к геопозиции при использовании приложения, чтобы включить передачу координат."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                if (granted && !backgroundGranted) Text(AppLocalization.text("Разрешение «Всегда» нужно только для автоматических безопасных зон."),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
