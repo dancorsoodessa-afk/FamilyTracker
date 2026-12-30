@@ -46,6 +46,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -2567,10 +2568,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             Text(
                                 message.senderName,
                                 color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                            Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             if (message.attachmentPath != null && message.attachmentName != null) {
                                 TextButton(onClick = {
                                     scope.launch {
@@ -2589,7 +2590,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             } else {
                                 Text(
                                     message.body,
-                                    color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 28.sp
                                 )
                             }
                         }
@@ -2647,7 +2651,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение")) },
+                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение"), fontSize = 19.sp, fontWeight = FontWeight.Bold) },
+                textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
                 enabled = conversationId != null && !uploading && !clearing
             )
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
