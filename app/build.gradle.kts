@@ -55,9 +55,10 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-    // 18.11.0+ removes legacy Google Sign-In classes bundled by older Play Services Base.
+    // Shared Play Services runtime required by Location and Firebase Messaging.
+    // Its AAR includes legacy Parcelable compatibility classes; no Sign-In API is used.
     implementation("com.google.android.gms:play-services-base:18.11.1")
-    // Pin the compatible Play Services basement patch release; verify R8 pruning in CI.
+    // Keep the shared Play Services runtime aligned with the selected Base version.
     implementation("com.google.android.gms:play-services-basement:18.12.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
