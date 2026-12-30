@@ -35,6 +35,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
+      - name: Verify unused Google account, Drive and Games SDKs are absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
+          if grep -Eiq 'com\\.google\\.android\\.gms:play-services-auth([:-]|$)|com\\.google\\.android\\.gms:play-services-games([:-]|$)|com\\.google\\.android\\.gms:play-services-drive([:-]|$)|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts; then
+            echo "::error::An unused Google Sign-In, Drive or Games dependency was found."
+            grep -Ein 'play-services-auth|play-services-games|play-services-drive|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts || true
+            exit 1
+          fi
+          if grep -R -n -E 'OfflineMapManager|downloadOdesa|downloadArea\(' app/src/main; then
+            echo "::error::A removed regional offline-map downloader is still referenced."
+            exit 1
+          fi
+          echo "Dependency check passed: no Google OAuth/Drive/Games SDK and no regional map downloader."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
