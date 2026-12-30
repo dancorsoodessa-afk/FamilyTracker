@@ -2480,8 +2480,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
                         .map { it.clientMessageId ?: it.id }
+                    localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
                     initialMessagesLoaded = true
-                    messages = loadedMessages
+                    messages = localDao.chatMessages(id).map { it.toChatLine() }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
                 delay(45000)
             }
