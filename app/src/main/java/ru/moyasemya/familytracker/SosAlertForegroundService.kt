@@ -127,10 +127,10 @@ class SosAlertForegroundService : Service() {
 
     private fun ensureSosSound() {
         if (activeAlertIds.isEmpty() || sosPlayer?.isPlaying == true) return
-        val soundResource = resources.getIdentifier("mayday_sos", "raw", packageName)
+        val soundResource = R.raw.mayday_sos
         if (soundResource == 0) {
             if (!missingSoundLogged) {
-                Log.e("FamilyTrackerSOS", "Selected SOS audio is missing: app/src/main/res/raw/mayday_sos.mp3")
+                Log.e("FamilyTrackerSOS", "Bundled MayDay SOS audio resource is unavailable")
                 missingSoundLogged = true
             }
             return
@@ -180,7 +180,7 @@ class SosAlertForegroundService : Service() {
                 AppLocalization.text("Голосовые предупреждения SOS"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = AppLocalization.text("Повторяющееся голосовое предупреждение о сигнале SOS")
+                description = AppLocalization.text("Повторяющийся сигнал SOS из встроенного аудиофайла")
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 800)
                 setSound(null, null)
