@@ -82,29 +82,29 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
     doLast {
         val excludedPackage = "com.google.android.gms.auth.api.signin.**"
 
-        fun replaceExactlyOnce(source: String, pattern: Regex, replacement: String, label: String): String {
+        fun replaceAllRequired(source: String, pattern: Regex, replacement: String, label: String): String {
             val count = pattern.findAll(source).count()
-            if (count != 1) {
-                throw GradleException("Expected exactly one $label rule in Play Services consumer rules; found $count.")
+            if (count == 0) {
+                throw GradleException("Expected at least one $label rule in Play Services consumer rules; found none.")
             }
             return pattern.replace(source, replacement)
         }
 
         fun patchRuleText(raw: String): String {
             var content = raw.replace("\r\n", "\n")
-            content = replaceExactlyOnce(
+            content = replaceAllRequired(
                 content,
                 Regex("(?m)^-keep @androidx\\.annotation\\.Keep class \\*$"),
                 "-keep @androidx.annotation.Keep class !$excludedPackage",
                 "AndroidX @Keep class"
             )
-            content = replaceExactlyOnce(
+            content = replaceAllRequired(
                 content,
                 Regex("(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <fields>;\\n)\\}"),
                 "-keepclasseswithmembers class !$excludedPackage {\n\$1}",
                 "AndroidX @Keep fields"
             )
-            content = replaceExactlyOnce(
+            content = replaceAllRequired(
                 content,
                 Regex("(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <methods>;\\n)\\}"),
                 "-keepclasseswithmembers class !$excludedPackage {\n\$1}",
