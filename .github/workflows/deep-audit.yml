@@ -45,6 +45,11 @@ jobs:
             grep -Ein 'play-services-auth|play-services-games|play-services-drive|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts || true
             exit 1
           fi
+          if ! grep -Eq 'com\\.google\\.android\\.gms:play-services-base:18\\.11\\.[0-9]+' /tmp/familytracker-runtime-dependencies.txt; then
+            echo "::error::Play Services Base must be 18.11.x or newer to exclude legacy Google Sign-In classes."
+            grep -E 'play-services-base:' /tmp/familytracker-runtime-dependencies.txt || true
+            exit 1
+          fi
           if grep -R -n -E 'OfflineMapManager|downloadOdesa|downloadArea\(' app/src/main; then
             echo "::error::A removed regional offline-map downloader is still referenced."
             exit 1
@@ -83,6 +88,17 @@ jobs:
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify legacy Google Sign-In, Drive and Games classes are absent from APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/familytracker-apk-dex
+          unzip -q app/build/outputs/apk/debug/app-debug.apk -d /tmp/familytracker-apk-dex
+          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'GoogleSignInAccount|GoogleSignInOptions|com/google/android/gms/auth/api/signin|com/google/android/gms/drive|com/google/android/gms/games|google-api-services-drive'; then
+            echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the APK."
+            exit 1
+          fi
+          echo "APK check passed: no legacy Google Sign-In, Drive or Games classes."
       - name: Build optimized release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         run: gradle :app:assembleRelease --no-daemon --stacktrace
