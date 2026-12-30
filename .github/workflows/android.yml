@@ -38,11 +38,20 @@ jobs:
           set -euo pipefail
           if [[ -z "${FIREBASE_API_KEY:-}" || -z "${FIREBASE_APP_ID:-}" || -z "${FIREBASE_PROJECT_ID:-}" || -z "${FIREBASE_SENDER_ID:-}" ]]; then
             echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
-            echo "::warning::The four existing Firebase settings are incomplete; Android build and static checks continue, but FCM and signed release remain blocked."
+            echo "::warning::Firebase configuration is incomplete; FCM remains unavailable. No key value is printed."
             exit 0
+          fi
+          if [[ "$FIREBASE_APP_ID" != "1:$FIREBASE_SENDER_ID:android:"* ]]; then
+            echo "::error::Firebase App ID project number does not match the configured sender ID."
+            exit 1
           fi
           python3 - <<'PY'
           import json, os
+          required = ("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
+          if any(not os.environ.get(name, "").strip() for name in required):
+              raise SystemExit("Firebase configuration contains an empty required value.")
+          if any(any(ch in os.environ[name] for ch in "\r\n") for name in required):
+              raise SystemExit("Firebase configuration contains an invalid line break.")
           config = {
               "project_info": {
                   "project_number": os.environ["FIREBASE_SENDER_ID"],
@@ -62,7 +71,7 @@ jobs:
               output.write("\n")
           PY
           echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
-          echo "Firebase Android config generated from the four existing settings."
+          echo "Firebase Android config generated from GitHub Actions secrets; API key value redacted."
       - name: Verify all 20 offline languages
         run: python3 scripts/verify_localization.py
       - name: Build debug APK
