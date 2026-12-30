@@ -86,14 +86,17 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\.google\.android\.gms:play-services-auth([:-]|$)|com\.google\.android\.gms:play-services-games([:-]|$)|com\.google\.android\.gms:play-services-drive([:-]|$)|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts; then
-            echo "::error::An unused Google Sign-In, Drive or Games dependency was found."
-            grep -Ein 'play-services-auth|play-services-games|play-services-drive|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts || true
+          if grep -Eiq 'com\.google\.android\.gms:play-services-(auth|base|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
+            echo "::error::Google Play location, Sign-In, Drive or Games dependencies/references must not be packaged."
+            grep -Ein 'play-services-(auth|base|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
             exit 1
           fi
-          if ! grep -Eq 'com\.google\.android\.gms:play-services-base:18\.11\.[0-9]+' /tmp/familytracker-runtime-dependencies.txt; then
-            echo "::error::Play Services Base must be 18.11.x or newer to exclude legacy Google Sign-In classes."
-            grep -E 'play-services-base:' /tmp/familytracker-runtime-dependencies.txt || true
+          if ! grep -q 'LocationManager' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
+            echo "::error::Native Android background location service is missing."
+            exit 1
+          fi
+          if ! grep -q 'evaluateSafeZones' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
+            echo "::error::Local safe-zone transition processing is missing."
             exit 1
           fi
           if ! grep -q 'pending_sos_alerts' app/src/main/java/ru/moyasemya/familytracker/LocalFamilyDatabase.kt; then
