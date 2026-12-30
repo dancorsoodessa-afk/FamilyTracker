@@ -592,9 +592,6 @@ private fun FamilyHome(
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(pushWarning) {
-        if (!pushWarning.isNullOrBlank()) error = pushWarning
-    }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -816,7 +813,7 @@ private fun FamilyHome(
             4 -> MoreScreen(
                 Modifier.padding(padding), backend, familyId, darkTheme, onDarkThemeChange, notificationsGranted,
                 requestNotifications, { activeConversationId = it }, { tab = 2 },
-                { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut
+                { zoneSelectionRequested = true; tab = 0 }, languageCode, onLanguageChange, onSignOut, pushWarning
             )
             5 -> RoutePlannerScreen(Modifier.padding(padding), trackingGranted, backend, familyId, onBack = { tab = 0 })
             else -> GeminiScreen(Modifier.padding(padding), backend, languageCode, onError = { error = it })
@@ -2114,11 +2111,9 @@ private fun FamilyScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     style = MaterialTheme.typography.labelSmall)
                                             }
-                                            if (!it.isNull("battery_percent")) {
-                                                Text(AppLocalization.text("Заряд батареи: ${it.optInt("battery_percent")}%"),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    style = MaterialTheme.typography.labelSmall)
-                                            }
+                                            Text(AppLocalization.text(if (it.isNull("battery_percent")) "Заряд батареи: нет данных" else "Заряд батареи: ${it.optInt("battery_percent")}%"),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }
@@ -2746,7 +2741,8 @@ private fun MoreScreen(
     onDarkThemeChange: (Boolean) -> Unit, notificationsGranted: Boolean,
     requestNotifications: () -> Unit, onSelectConversation: (String) -> Unit,
     onOpenChats: () -> Unit, onAddSafeZone: () -> Unit,
-    languageCode: String, onLanguageChange: (String) -> Unit, onSignOut: () -> Unit
+    languageCode: String, onLanguageChange: (String) -> Unit, onSignOut: () -> Unit,
+    pushWarning: String?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2784,6 +2780,16 @@ private fun MoreScreen(
     }
     Column(modifier.fillMaxSize().padding(FamilyDesign.PageMarginDp.dp).verticalScroll(rememberScrollState())) {
         Text(AppLocalization.text("Профиль"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (!pushWarning.isNullOrBlank()) {
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(AppLocalization.text("Состояние уведомлений"), fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(AppLocalization.text(pushWarning), color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), shape = RoundedCornerShape(FamilyDesign.CardRadiusDp.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
