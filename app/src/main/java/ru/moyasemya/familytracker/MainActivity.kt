@@ -621,7 +621,7 @@ private fun FamilyHome(
                         if (alertId.isBlank() || senderProfileId == ownProfileId) null
                         else alertId
                     }
-                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, languageCode) }
+                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, "ru") }
                 }
                 delay(15000)
             }
