@@ -794,6 +794,7 @@ class FamilyBackend(context: Context) {
                 })
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
+                if (failure is java.io.IOException) throw failure
                 val messageText = failure.message.orEmpty()
                 result.put("push_accepted", 0)
                 result.put("push_failed", 0)
