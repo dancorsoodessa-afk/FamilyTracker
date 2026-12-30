@@ -38,30 +38,37 @@ class FamilyKeyboardService : InputMethodService() {
     private fun refreshKeyboard() {
         val layout = root ?: return
         layout.removeAllViews()
-        val rows = if (symbols) {
-            listOf(
+        val rows = when {
+            symbols -> listOf(
                 listOf("1","2","3","4","5","6","7","8","9","0"),
                 listOf("@","#","₽","%","&","-","+","(",")","/"),
-                listOf("= ","*","\u00ab","\u00bb",":",";","!","?","⌫"),
-                listOf("АБВ","?123","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("=","*","«","»",":",";","!","?","⌫"),
+                listOf("АБВ","RU/EN","ПРОБЕЛ",".","↵")
             )
-        } else {
-            val alphabet = if (upperCase) {
-                listOf(
-                    listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
-                    listOf("Ф","Ы","В","А","П","Р","О","Л","Д","Ж","Э"),
-                    listOf("Я","Ч","С","М","И","Т","Ь","Б","Ю","⌫"),
-                    listOf("123","Ё","RU/EN","ПРОБЕЛ",".","↵")
-                )
-            } else {
-                listOf(
-                    listOf("й","ц","у","к","е","н","г","ш","щ","з","х"),
-                    listOf("ф","ы","в","а","п","р","о","л","д","ж","э"),
-                    listOf("я","ч","с","м","и","т","ь","б","ю","⌫"),
-                    listOf("123","ё","RU/EN","ПРОБЕЛ",".","↵")
-                )
-            }
-            alphabet
+            latin && upperCase -> listOf(
+                listOf("Q","W","E","R","T","Y","U","I","O","P"),
+                listOf("A","S","D","F","G","H","J","K","L"),
+                listOf("⇧","Z","X","C","V","B","N","M","⌫"),
+                listOf("123","RU/EN","ПРОБЕЛ",".","↵")
+            )
+            latin -> listOf(
+                listOf("q","w","e","r","t","y","u","i","o","p"),
+                listOf("a","s","d","f","g","h","j","k","l"),
+                listOf("⇧","z","x","c","v","b","n","m","⌫"),
+                listOf("123","RU/EN","ПРОБЕЛ",".","↵")
+            )
+            upperCase -> listOf(
+                listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
+                listOf("Ф","Ы","В","А","П","Р","О","Л","Д","Ж","Э"),
+                listOf("⇧","Я","Ч","С","М","И","Т","Ь","Б","Ю","⌫"),
+                listOf("123","Ё","RU/EN","ПРОБЕЛ",".","↵")
+            )
+            else -> listOf(
+                listOf("й","ц","у","к","е","н","г","ш","щ","з","х"),
+                listOf("ф","ы","в","а","п","р","о","л","д","ж","э"),
+                listOf("⇧","я","ч","с","м","и","т","ь","б","ю","⌫"),
+                listOf("123","ё","RU/EN","ПРОБЕЛ",".","↵")
+            )
         }
         rows.forEachIndexed { index, row ->
             val line = LinearLayout(this).apply {
@@ -81,11 +88,16 @@ class FamilyKeyboardService : InputMethodService() {
                     setPadding(dp(1), 0, dp(1), 0)
                     setTextColor(0xFF17212B.toInt())
                     setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                        if (key in listOf("⌫","↵","123","АБВ","RU/EN")) 0xFFB8C5D0.toInt() else 0xFFFFFFFF.toInt()
+                        if (key in listOf("⌫","↵","123","АБВ","RU/EN","⇧")) 0xFFB8C5D0.toInt() else 0xFFFFFFFF.toInt()
                     ))
                     setOnClickListener { handleKey(key) }
                 }
-                val weight = if (key == "ПРОБЕЛ") 2.5f else if (key == "RU/EN") 1.35f else 1f
+                val weight = when (key) {
+                    "ПРОБЕЛ" -> 2.5f
+                    "RU/EN" -> 1.35f
+                    "⇧", "⌫", "↵", "123", "АБВ" -> 1.2f
+                    else -> 1f
+                }
                 line.addView(button, LinearLayout.LayoutParams(0, dp(if (index == 3) 58 else 56), weight).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 })
@@ -100,28 +112,23 @@ class FamilyKeyboardService : InputMethodService() {
         val input = currentInputConnection ?: return
         when (key) {
             "⌫" -> {
-                if (!input.deleteSurroundingText(1, 0)) input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                if (!input.deleteSurroundingText(1, 0)) {
+                    input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                    input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+                }
             }
-            "↵" -> input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            "↵" -> {
+                input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                input.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
             "ПРОБЕЛ" -> input.commitText(" ", 1)
             "123" -> { symbols = true; refreshKeyboard() }
             "АБВ" -> { symbols = false; refreshKeyboard() }
-            "RU/EN" -> {
-                val russian = listOf("й","ц","у","к","е","н","г","ш","щ","з","х","ф","ы","в","а","п","р","о","л","д","ж","э","я","ч","с","м","и","т","ь","б","ю","ё")
-                val english = listOf("q","w","e","r","t","y","u","i","o","p","a","s","d","f","g","h","j","k","l","z","x","c","v","b","n","m")
-                latin = !latin
-                currentAlphabet = if (latin) english else russian
-                refreshKeyboard()
-            }
-            else -> {
-                val text = if (latin && key.length == 1) key else key
-                input.commitText(text, 1)
-            }
+            "⇧" -> { upperCase = !upperCase; refreshKeyboard() }
+            "RU/EN" -> { latin = !latin; upperCase = false; refreshKeyboard() }
+            else -> input.commitText(key, 1)
         }
     }
-
-    private var latin = false
-    private var currentAlphabet: List<String> = emptyList()
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
