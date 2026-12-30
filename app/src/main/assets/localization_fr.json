@@ -295,5 +295,13 @@
   "Эту запись нельзя будет восстановить.": "Cette entrée ne pourra pas être restaurée.",
   "Без названия": "Sans titre",
   "Пора выполнить задачу.": "C’est le moment d’accomplir votre tâche.",
-  "Напоминания блокнота": "Rappels du carnet"
+  "Напоминания блокнота": "Rappels du carnet",
+  "Личный календарь": "Calendrier personnel",
+  "События и праздники хранятся только на этом телефоне.": "Les événements et jours fériés sont stockés uniquement sur ce téléphone.",
+  "На этот период событий нет.": "Aucun événement pour cette période.",
+  "Добавить событие": "Ajouter un événement",
+  "Новое событие": "Nouvel événement",
+  "Изменить событие": "Modifier l’événement",
+  "Подсказки личного помощника": "Suggestions de l’assistant personnel",
+  "Повторять каждый год": "Répéter chaque année"
 }
