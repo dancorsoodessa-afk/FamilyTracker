@@ -68,7 +68,6 @@ class LocationForegroundService : Service() {
     }
 
     private fun startLocationUpdates() {
-        if (registeredProviders.isNotEmpty()) return
         val hasFine = ContextCompat.checkSelfPermission(
             this, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
@@ -76,9 +75,12 @@ class LocationForegroundService : Service() {
             this, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         if (!hasFine && !hasCoarse) {
+            locationManager.removeUpdates(locationListener)
+            registeredProviders.clear()
             stopSelf()
             return
         }
+        if (registeredProviders.isNotEmpty()) return
 
         val candidates = if (hasFine) {
             listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
@@ -149,6 +151,13 @@ class LocationForegroundService : Service() {
         val backend = FamilyBackend(this)
         if (!backend.isSharingEnabled()) return
         val familyId = backend.familyId()?.takeIf { it.isNotBlank() } ?: return
+        val backgroundGranted = Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        val appForeground = getSharedPreferences("family_runtime", MODE_PRIVATE)
+            .getBoolean("app_foreground", false)
+        if (!backgroundGranted && !appForeground) return
         val profileId = backend.deviceProfileId()
         val zones = LocalFamilyDatabase.get(this).familyDao().zones(familyId)
             .filter { isZoneAssignedToProfile(it, profileId) }
