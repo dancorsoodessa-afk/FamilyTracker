@@ -3271,26 +3271,10 @@ private fun GeminiScreen(
                 )
                 busy = true
                 scope.launch {
-                    val notebookContext = runCatching {
-                        NotebookDatabase.get(context).notebookDao().all().joinToString("\n") { entry ->
-                            buildString {
-                                append(if (entry.isTask) "[ЗАДАЧА]" else "[ЗАМЕТКА]")
-                                if (entry.completed) append(" [ВЫПОЛНЕНО]")
-                                if (entry.pinned) append(" [ВАЖНО]")
-                                append(" ").append(entry.title)
-                                entry.dueAt?.let { due ->
-                                    append(" — срок: ").append(java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault())
-                                        .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")))
-                                }
-                                if (entry.body.isNotBlank()) append("\n").append(entry.body)
-                            }
-                        }.take(16000)
-                    }.getOrDefault("")
                     runCatching {
                         backend.askGemini(
                             prompt, languageCode, history,
-                            file?.let { JSONObject().put("name", it.name).put("mime_type", it.mimeType).put("data", it.base64) },
-                            notebookContext
+                            file?.let { JSONObject().put("name", it.name).put("mime_type", it.mimeType).put("data", it.base64) }
                         )
                     }.onSuccess {
                         messages = messages + GeminiLine(it, true)
