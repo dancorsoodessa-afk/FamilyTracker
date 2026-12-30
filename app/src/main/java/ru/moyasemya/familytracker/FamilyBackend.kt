@@ -452,7 +452,7 @@ class FamilyBackend(context: Context) {
             JSONArray().apply { ordered.forEach { put(it) } }
         }
 
-    suspend fun clearConversation(conversationId: String) =
+    suspend fun clearConversation(conversationId: String): Boolean =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(conversationId.isNotBlank()) { "Чат не выбран" }
             val family = familyId() ?: error("Семья не подключена")
@@ -496,8 +496,7 @@ class FamilyBackend(context: Context) {
                 }
             }.onFailure { cleanupError ->
                 android.util.Log.w("FamilyBackend", "Chat messages were cleared, but attachment cleanup failed", cleanupError)
-            }
-            Unit
+            }.isSuccess
         }
 
     suspend fun uploadChatAttachment(conversationId: String, uri: android.net.Uri): JSONObject =
