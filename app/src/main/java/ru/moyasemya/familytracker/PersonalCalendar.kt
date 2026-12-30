@@ -171,7 +171,7 @@ internal object LocalPersonalAgent {
         return Regex("""\b(позвонить|позвони|набрать|звонок|созвон|написать|отправить|купить|оплатить|заплатить|забрать|заехать|встретиться|встреча|записаться|посетить|проверить|подготовить|сделать|принести|передать|забронировать|заказать|поговорить|обсудить|подзвонити|купити|оплатити|забрати|зустрітися|зустріч|перевірити|підготувати|зробити|принести|передати|замовити)\b""").containsMatchIn(text)
     }
 
-    private fun parseDateTime(text: String, now: LocalDateTime): Long? {
+    internal fun parseDateTime(text: String, now: LocalDateTime): Long? {
         val normalized = text.lowercase(java.util.Locale.getDefault())
         Regex("""через\s+(\d+)\s+мин""").find(normalized)?.groupValues?.getOrNull(1)
             ?.toLongOrNull()?.takeIf { it in 1..10080 }?.let { minutes ->
@@ -191,7 +191,7 @@ internal object LocalPersonalAgent {
 
         val today = now.toLocalDate()
         val explicitDate = Regex("""\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b""").find(normalized)
-        var targetDate: LocalDate? = when {
+        val targetDate: LocalDate = when {
             normalized.contains("послезавтра") -> today.plusDays(2)
             normalized.contains("завтра") -> today.plusDays(1)
             normalized.contains("сегодня") -> today
@@ -250,7 +250,7 @@ internal object LocalPersonalAgent {
         val suggestions = mutableListOf<PersonalAgentSuggestion>()
 
         fun addSuggestion(sourceId: String, title: String, details: String, eventAt: Long) {
-            if (eventAt !in nowMillis..horizonMillis) return
+            if (eventAt - nowMillis <= TimeUnit.MINUTES.toMillis(15) || eventAt > horizonMillis) return
             val suggestionId = UUID.nameUUIDFromBytes("$sourceId:$eventAt".toByteArray()).toString()
             if (suggestionId in dismissed) return
             val alreadyAdded = events.any {
@@ -297,8 +297,6 @@ internal object LocalPersonalAgent {
         }
 
         val lines = mutableListOf<String>()
-        lines += AppLocalization.text("Подсказки личного помощника")
-
         if (overdueTasks.isNotEmpty()) {
             lines += AppLocalization.text("Пора выполнить задачу.")
             overdueTasks.take(5).forEach { task ->
@@ -311,8 +309,7 @@ internal object LocalPersonalAgent {
             lines += AppLocalization.text("Напоминание")
             upcomingTasks.take(5).forEach { (task, eventAt) ->
                 val at = java.time.Instant.ofEpochMilli(eventAt).atZone(zone).format(dateFormat)
-                lines += "• ${task.title.ifBlank { AppLocalization.text("Без названия") }} — $at. " +
-                    AppLocalization.text("Напомнить за минут (0 — без напоминания)") + ": 60 / 15"
+                lines += "• ${task.title.ifBlank { AppLocalization.text("Без названия") }} — $at"
             }
         }
 
@@ -323,9 +320,8 @@ internal object LocalPersonalAgent {
             lines += AppLocalization.text("Личный календарь")
             personalEvents.take(5).forEach { (event, _, at) ->
                 val whenText = java.time.Instant.ofEpochMilli(at).atZone(zone).format(dateFormat)
-                lines += "• ${event.title} — $whenText. " +
-                    if (event.reminderMinutes > 0) AppLocalization.text("Напоминание") + ": " + event.reminderMinutes
-                    else AppLocalization.text("Напомнить за минут (0 — без напоминания)") + ": 1440 / 60"
+                lines += "• ${event.title} — $whenText" +
+                    if (event.reminderMinutes > 0) ". " + AppLocalization.text("Напоминание") + ": " + event.reminderMinutes else ""
             }
         }
 
@@ -661,12 +657,12 @@ fun PersonalAgentHomeBanner(modifier: Modifier = Modifier) {
                 suggestions.take(3).forEach { suggestion ->
                     val dateText = java.time.Instant.ofEpochMilli(suggestion.eventAt).atZone(ZoneId.systemDefault())
                         .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
-                    val minutesLeft = TimeUnit.MILLISECONDS.toMinutes(suggestion.eventAt - System.currentTimeMillis())
+                    val millisLeft = suggestion.eventAt - System.currentTimeMillis()
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("${suggestion.title} — $dateText", fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (minutesLeft > 60) {
+                            if (millisLeft > TimeUnit.MINUTES.toMillis(60)) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         LocalPersonalAgent.acceptSuggestion(context, suggestion, 60)
@@ -675,7 +671,7 @@ fun PersonalAgentHomeBanner(modifier: Modifier = Modifier) {
                                     }
                                 }) { Text(AppLocalization.text("Напомнить за минут (0 — без напоминания)") + " 60") }
                             }
-                            if (minutesLeft > 15) {
+                            if (millisLeft > TimeUnit.MINUTES.toMillis(15)) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         LocalPersonalAgent.acceptSuggestion(context, suggestion, 15)
@@ -694,6 +690,9 @@ fun PersonalAgentHomeBanner(modifier: Modifier = Modifier) {
                         }
                     }
                 }
+                Text(AppLocalization.text("Личные заметки и задачи хранятся только на этом телефоне."),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
     }

@@ -414,11 +414,6 @@ private fun FamilyApp(
                 }
             }
         }
-        if (signedIn && hasProfile) {
-            PersonalAgentHomeBanner(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = 88.dp)
-            )
-        }
     }
 }
  
@@ -1965,6 +1960,8 @@ private fun FamilyScreen(
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text(AppLocalization.text("Семья"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        PersonalAgentHomeBanner(Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
         if (familyId == null) {
             OutlinedTextField(familyName, onName, label = { Text(AppLocalization.text("Название семьи")) }, modifier = Modifier.fillMaxWidth())
             Button(enabled = !busy && InputValidation.isFamilyNameValid(familyName), onClick = {
@@ -2154,8 +2151,6 @@ private fun FamilyScreen(
         NotebookSection(Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         PersonalCalendarSection(Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        PersonalAgentSummarySection(Modifier.fillMaxWidth())
         if (error != null) Text(AppLocalization.text(error), color = MaterialTheme.colorScheme.error)
     }
     selectedMemberId?.let { selectedId ->
@@ -2583,10 +2578,10 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     Text(message.senderName,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
                                 }
                                 Text(formatChatTimestamp(message.createdAt), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall)
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold))
                             }
                             if (message.attachmentPath != null && message.attachmentName != null) {
                                 TextButton(onClick = {
@@ -2601,11 +2596,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                     }
                                 }) {
                                     Icon(Icons.Default.AttachFile, contentDescription = null)
-                                    Text(message.attachmentName)
+                                    Text(message.attachmentName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 Text(
                                     message.body,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
                                     color = when {
                                         message.isSystem -> MaterialTheme.colorScheme.onTertiaryContainer
                                         isMine -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -2669,8 +2665,9 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение")) },
+                placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение"), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
                 enabled = conversationId != null && !uploading && !clearing,
                 minLines = 2,
                 maxLines = 4,
