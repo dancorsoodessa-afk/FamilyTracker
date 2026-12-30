@@ -2809,7 +2809,7 @@ private fun RowScope.LargeKeyboardKey(
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.weight(weight).height(48.dp).clickable(onClick = onClick),
+        modifier = Modifier.weight(weight).height(54.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(9.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 2.dp
@@ -2817,7 +2817,7 @@ private fun RowScope.LargeKeyboardKey(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 label,
-                fontSize = if (label.length > 1) 14.sp else 20.sp,
+                fontSize = if (label.length > 1) 14.sp else 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurface
