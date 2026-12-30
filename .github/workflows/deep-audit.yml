@@ -166,10 +166,15 @@ jobs:
                                           re.match(r"^\s*@(?:kotlin\.)?(?:jvm\.internal\.)?Metadata\b", candidate)
                                           for candidate in metadata_window
                                       )
+                                      source_context = [
+                                          {"line": index + 1, "text": re.sub(r'"[^"]*"', '"<STRING>"', lines[index])[:500]}
+                                          for index in range(max(0, line_number - 3), min(len(lines), line_number + 2))
+                                      ]
                                       matches[value] = {
                                           "source_file": str(path.relative_to(root)),
                                           "source_line": line_number,
-                                          "safe_context": safe_context
+                                          "safe_context": safe_context,
+                                          "source_context": source_context
                                       }
               if matches:
                   groups.append({"name": name, "matches": matches})
@@ -271,6 +276,7 @@ jobs:
                       "source_file": metadata.get("source_file"),
                       "source_line": metadata.get("source_line"),
                       "safe_context": metadata.get("safe_context", {}),
+                      "source_context": metadata.get("source_context", []),
                       "candidate_length": len(value),
                       "classification": "known benign pattern" if benign else "requires review"
                   }
