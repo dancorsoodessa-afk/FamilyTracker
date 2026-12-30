@@ -2077,9 +2077,9 @@ private fun FamilyScreen(
                                 ?: location?.optString("last_seen_at")?.takeIf { it.isNotBlank() && it != "null" }
                                 ?: locationTimestamp
                             val locationStatus = when {
-                                location == null -> "Местоположение неизвестно"
-                                locationTimestamp.isBlank() -> "Последнее известное местоположение; время неизвестно"
-                                else -> "Последнее известное местоположение: ${formatChatTimestamp(locationTimestamp)}"
+                                location == null -> "Последнее местоположение: нет данных"
+                                locationTimestamp.isBlank() -> "Последнее местоположение: время неизвестно"
+                                else -> "Последнее местоположение: ${formatChatTimestamp(locationTimestamp)}"
                             }
                             val memberOnline = presenceTimestamp.isNotBlank() && !isLocationStale(presenceTimestamp)
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
@@ -2113,11 +2113,11 @@ private fun FamilyScreen(
                                             Text(AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 style = MaterialTheme.typography.labelSmall)
-                                            if (locationTimestamp.isNotBlank()) {
-                                                Text(AppLocalization.text("Дата и время последнего местоположения: ${formatChatTimestamp(locationTimestamp)}"),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    style = MaterialTheme.typography.labelSmall)
-                                            }
+                                            Text(AppLocalization.text(
+                                                if (presenceTimestamp.isNotBlank()) "Дата и время последнего получения: ${formatChatTimestamp(presenceTimestamp)}"
+                                                else "Дата и время последнего получения: нет данных"
+                                            ), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall)
                                             Text(AppLocalization.text(if (it.isNull("battery_percent")) "Заряд батареи: нет данных" else "Заряд батареи: ${it.optInt("battery_percent")}%"),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 style = MaterialTheme.typography.labelSmall)
