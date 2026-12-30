@@ -3445,7 +3445,7 @@ private fun createDoveMarkerBitmap(
     val scale = size / 48f
     canvas.save()
     canvas.scale(scale, scale)
-    // The bird is drawn facing east; rotate its head toward the calculated travel bearing.
+    // The bird is drawn facing east; rotate the silhouette so its beak points toward the recipient.
     canvas.rotate(bearingDegrees - 90f, 24f, 24f)
 
     val body = Path().apply {
@@ -3530,10 +3530,13 @@ private fun MapLibreMap(
     LaunchedEffect(activeFlight?.id, nativeMap.value) {
         val flight = activeFlight ?: return@LaunchedEffect
         val map = nativeMap.value ?: return@LaunchedEffect
+        val initialBearing = calculateDoveBearingDegrees(
+            flight.fromLatitude, flight.fromLongitude, flight.toLatitude, flight.toLongitude
+        )
         val marker = map.addMarker(
             MarkerOptions()
                 .position(LatLng(flight.fromLatitude, flight.fromLongitude))
-                .icon(IconFactory.getInstance(context).fromBitmap(createDoveMarkerBitmap(context, 90f, 0f)))
+                .icon(IconFactory.getInstance(context).fromBitmap(createDoveMarkerBitmap(context, initialBearing, 0f)))
                 .title("Голубь доставляет сообщение")
         )
         try {
