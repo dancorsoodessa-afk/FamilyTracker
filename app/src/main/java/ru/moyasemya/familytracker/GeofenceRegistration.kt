@@ -23,10 +23,9 @@ class GeofenceRegistration(private val context: Context) {
         register(zones)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun register(zones: List<SafeZoneEntity>) {
         // The service reads the current zone list from Room on every location fix.
-        // Keep this argument for existing call sites and validate the same 100-zone limit.
-        zones.filter { it.enabled && it.deletedAt == null }.take(100)
 
         if (!FamilyBackend(context).isSharingEnabled()) {
             context.stopService(Intent(context, LocationForegroundService::class.java))
