@@ -73,6 +73,10 @@ dependencies {
 val verifyMaydaySosAudio by tasks.registering {
     val sourceFile = layout.projectDirectory.file("src/main/res/raw/mayday_sos.mp3")
     doLast {
+        val firebaseConfig = layout.projectDirectory.file("google-services.json").asFile
+        check(firebaseConfig.isFile) {
+            "Firebase Android configuration is missing: app/google-services.json"
+        }
         val audio = sourceFile.asFile
         check(audio.isFile) {
             "Required original SOS audio is missing: app/src/main/res/raw/mayday_sos.mp3"
