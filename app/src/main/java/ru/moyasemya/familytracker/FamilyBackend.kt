@@ -15,8 +15,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.tasks.await
 
 /**
  * Supabase REST/Auth adapter. The publishable key is public by design.
@@ -160,13 +158,6 @@ class FamilyBackend(context: Context) {
         val profileName = prefs.getString("device_profile_name", null)
         val profileUserId = prefs.getString("device_profile_auth_user_id", null)
 
-        // Remove this installation from the server before clearing its session.
-        runCatching { rpc("device_unregister_push_token", deviceArgs()) }
-        // Deleting the FCM token is a second privacy barrier if the network call above fails.
-        runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
-        context.getSharedPreferences("firebase_push", Context.MODE_PRIVATE).edit()
-            .remove("pending_token").apply()
-
         prefs.edit().clear().apply()
         prefs.edit()
             .putBoolean("sharing_enabled", false)
@@ -230,12 +221,6 @@ class FamilyBackend(context: Context) {
                 prefer = "resolution=merge-duplicates,return=minimal")
         }
     }
-
-    suspend fun registerPushToken(token: String) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            require(token.length in 100..4096 && token.none { it.isWhitespace() }) { "Недействительный токен уведомлений" }
-            rpc("device_register_push_token", deviceArgs().put("p_fcm_token", token))
-        }
 
     suspend fun createFamily(name: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(InputValidation.isFamilyNameValid(name)) { "Название семьи должно содержать от 1 до 80 символов" }
@@ -823,36 +808,9 @@ class FamilyBackend(context: Context) {
             ?: payload.put("p_longitude", JSONObject.NULL)
         val result = rpc("device_send_sos_idempotent", payload)
         val alertId = result.optString("value")
-        if (alertId.isNotBlank()) {
-            try {
-                val push = request("POST", "/functions/v1/family-push",
-                    deviceArgs().put("type", "sos").put("alert_id", alertId))
-                val accepted = push.optInt("sent")
-                val failed = push.optInt("failed")
-                result.put("push_accepted", accepted)
-                result.put("push_failed", failed)
-                result.put("push_status", when {
-                    accepted > 0 && failed > 0 -> "partial"
-                    accepted > 0 -> "accepted"
-                    failed > 0 -> "failed"
-                    else -> "no_recipients"
-                })
-            } catch (failure: Exception) {
-                if (failure is kotlinx.coroutines.CancellationException) throw failure
-                val messageText = failure.message.orEmpty()
-                result.put("push_accepted", 0)
-                result.put("push_failed", 0)
-                result.put(
-                    "push_status",
-                    if (messageText.contains("Firebase", ignoreCase = true) &&
-                        (messageText.contains("not configured", ignoreCase = true) ||
-                            messageText.contains("не подключ", ignoreCase = true))
-                    ) "not_configured" else "failed"
-                )
-            }
-        } else {
-            result.put("push_status", "not_sent")
-        }
+        result.put("push_accepted", 0)
+        result.put("push_failed", 0)
+        result.put("push_status", "disabled")
         result
     }
 
