@@ -303,5 +303,13 @@
   "Новое событие": "Acara baru",
   "Изменить событие": "Edit acara",
   "Подсказки личного помощника": "Saran asisten pribadi",
-  "Повторять каждый год": "Ulangi setiap tahun"
+  "Повторять каждый год": "Ulangi setiap tahun",
+  "Описание": "Deskripsi",
+  "Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ": "Tanggal dan waktu: HH.BB.TTTT JJ:MM",
+  "Напомнить за минут (0 — без напоминания)": "Ingatkan beberapa menit sebelumnya (0 — tanpa pengingat)",
+  "Проверь название, дату и напоминание.": "Periksa judul, tanggal, dan pengingat.",
+  "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini menganalisis catatan pribadi. Konten dikirim langsung ke Google, bukan Supabase.",
+  "ежегодно": "setiap tahun",
+  "Удалить событие?": "Hapus acara?",
+  "Подключить личного агента": "Hubungkan asisten pribadi"
 }
