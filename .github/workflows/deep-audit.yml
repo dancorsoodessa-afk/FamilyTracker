@@ -126,20 +126,78 @@ jobs:
 
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
-      - name: Verify legacy Google Sign-In, Drive and Games classes are absent from release APK
+      - name: Verify legacy Google Sign-In, Drive and Games class definitions are absent from release APK
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
           test -s "$APK"
-          mkdir -p /tmp/familytracker-apk-dex
-          unzip -q "$APK" -d /tmp/familytracker-apk-dex
-          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'Lcom/google/android/gms/auth/api/signin/|Lcom/google/android/gms/drive/|Lcom/google/android/gms/games/|Lcom/google/api/services/drive/'; then
-            echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the optimized release APK."
-            exit 1
-          fi
-          echo "Release APK check passed: no legacy Google Sign-In, Drive or Games classes."
+          python3 - "$APK" <<'PY'
+          import struct
+          import sys
+          import zipfile
+
+          apk_path = sys.argv[1]
+          forbidden = (
+              "Lcom/google/android/gms/auth/api/signin/",
+              "Lcom/google/android/gms/drive/",
+              "Lcom/google/android/gms/games/",
+              "Lcom/google/api/services/drive/",
+          )
+
+          def uleb128(data, offset):
+              value = 0
+              shift = 0
+              while True:
+                  byte = data[offset]
+                  offset += 1
+                  value |= (byte & 0x7f) << shift
+                  if byte < 0x80:
+                      return value, offset
+                  shift += 7
+                  if shift > 35:
+                      raise ValueError("Invalid DEX ULEB128 value")
+
+          def defined_classes(dex):
+              if len(dex) < 112 or dex[:4] != b"dex\\n":
+                  raise ValueError("Invalid DEX header")
+              endian = struct.unpack_from("<I", dex, 40)[0]
+              if endian != 0x12345678:
+                  raise ValueError("Unsupported DEX byte order")
+              string_count, string_offset = struct.unpack_from("<II", dex, 56)
+              type_count, type_offset = struct.unpack_from("<II", dex, 64)
+              class_count, class_offset = struct.unpack_from("<II", dex, 96)
+              for index in range(class_count):
+                  class_index = struct.unpack_from("<I", dex, class_offset + index * 32)[0]
+                  if class_index >= type_count:
+                      raise ValueError("Invalid DEX class index")
+                  descriptor_index = struct.unpack_from("<I", dex, type_offset + class_index * 4)[0]
+                  if descriptor_index >= string_count:
+                      raise ValueError("Invalid DEX descriptor index")
+                  string_data_offset = struct.unpack_from("<I", dex, string_offset + descriptor_index * 4)[0]
+                  _, position = uleb128(dex, string_data_offset)
+                  end = dex.find(b"\\0", position)
+                  if end < 0:
+                      raise ValueError("Unterminated DEX descriptor")
+                  yield dex[position:end].decode("ascii", "replace")
+
+          matches = []
+          with zipfile.ZipFile(apk_path) as apk:
+              dex_names = sorted(name for name in apk.namelist() if name.startswith("classes") and name.endswith(".dex"))
+              if not dex_names:
+                  raise SystemExit("::error::No DEX files found in release APK.")
+              for dex_name in dex_names:
+                  for descriptor in defined_classes(apk.read(dex_name)):
+                      if descriptor.startswith(forbidden):
+                          matches.append((dex_name, descriptor))
+
+          if matches:
+              for dex_name, descriptor in matches:
+                  print(f"{dex_name}: {descriptor}")
+              raise SystemExit("::error::Forbidden Google Sign-In, Drive or Games class definitions remain in release APK.")
+          print("Release APK class-definition check passed: no Google Sign-In, Drive or Games classes are defined.")
+          PY
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
