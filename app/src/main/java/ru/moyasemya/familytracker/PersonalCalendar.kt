@@ -218,7 +218,8 @@ internal object PersonalAgentScheduler {
 
 private fun nextAnnualOccurrence(timestamp: Long, today: LocalDate): LocalDate {
     val original = java.time.Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-    val thisYear = runCatching { LocalDate.of(today.year, original.month, original.day) }.getOrElse { today }
+    val thisYear = runCatching { LocalDate.of(today.year, original.month, original.day) }
+        .getOrElse { LocalDate.of(today.year, 2, 28) }
     return if (thisYear.isBefore(today)) thisYear.plusYears(1) else thisYear
 }
 
@@ -268,7 +269,8 @@ private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCa
     if (event.reminderMinutes <= 0) return
     val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
     val eventDate = if (event.isAnnual) {
-        if (targetYear != null) LocalDate.of(targetYear, original.month, original.day)
+        if (targetYear != null) runCatching { LocalDate.of(targetYear, original.month, original.day) }
+            .getOrElse { LocalDate.of(targetYear, 2, 28) }
         else nextAnnualOccurrence(event.eventAt, LocalDate.now())
     } else original.toLocalDate()
     val eventTime = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
