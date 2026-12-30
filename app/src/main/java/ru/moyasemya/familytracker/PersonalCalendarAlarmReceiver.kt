@@ -28,7 +28,7 @@ class PersonalCalendarAlarmReceiver : BroadcastReceiver() {
                 val event = dao.get(eventId) ?: return@launch
                 if (event.reminderMinutes <= 0) return@launch
                 showNotification(context, event)
-                if (event.isAnnual) PersonalCalendarAlarms.schedule(context, event)
+                if (event.isAnnual) schedulePersonalCalendarReminder(context, event)
             } finally {
                 pending.finish()
             }
