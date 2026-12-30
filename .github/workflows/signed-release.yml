@@ -279,24 +279,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            # The emulator can report offline briefly after its boot animation ends.
-            # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
-            adb -s emulator-5554 get-state | grep -qx device
-            timeout 30s adb -s emulator-5554 wait-for-device
-            timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
-            timeout 180s adb -s emulator-5554 install -r "$CURRENT_SIGNED_APK"
-            timeout 30s adb -s emulator-5554 shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
-            timeout 15s adb -s emulator-5554 logcat -c
-            timeout 45s adb -s emulator-5554 shell monkey -p ru.moyasemya.familytracker 1
-            sleep 8
-            if adb -s emulator-5554 logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then adb -s emulator-5554 logcat -d -s AndroidRuntime:E; exit 1; fi
+          script: bash scripts/verify_signed_update.sh
 
       - name: Verify in-place signed update on Android API 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -310,24 +293,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            # The emulator can report offline briefly after its boot animation ends.
-            # Wait for the selected device to become fully available before installing.
-            for attempt in $(seq 1 90); do
-              if adb -s emulator-5554 get-state 2>/dev/null | grep -qx device; then break; fi
-              adb start-server
-              sleep 2
-            done
-            adb -s emulator-5554 get-state | grep -qx device
-            timeout 30s adb -s emulator-5554 wait-for-device
-            timeout 180s adb -s emulator-5554 install "$PREVIOUS_SIGNED_APK"
-            timeout 180s adb -s emulator-5554 install -r "$CURRENT_SIGNED_APK"
-            timeout 30s adb -s emulator-5554 shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
-            timeout 15s adb -s emulator-5554 logcat -c
-            timeout 45s adb -s emulator-5554 shell monkey -p ru.moyasemya.familytracker 1
-            sleep 8
-            if adb -s emulator-5554 logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then adb -s emulator-5554 logcat -d -s AndroidRuntime:E; exit 1; fi
+          script: bash scripts/verify_signed_update.sh
       - name: Publish signed update to GitHub Releases
         if: inputs.publish_release || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]'))
         env:
