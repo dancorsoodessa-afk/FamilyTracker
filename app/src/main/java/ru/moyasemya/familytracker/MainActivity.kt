@@ -406,6 +406,11 @@ private fun FamilyApp(
                 }
             }
         }
+        if (signedIn && hasProfile) {
+            PersonalAgentHomeBanner(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = 88.dp)
+            )
+        }
         GreetingBanner(launchGreetingText)
     }
 }
