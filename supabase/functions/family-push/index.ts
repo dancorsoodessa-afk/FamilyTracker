@@ -247,7 +247,7 @@ Deno.serve(async (req: Request) => {
               message: {
                 token: row.token,
                 data: Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)])),
-                android: { priority: "HIGH", ttl: type === "sos" ? "120s" : "60s" },
+                android: { priority: "HIGH", ttl: type === "sos" ? "2419200s" : "60s" },
               },
             }),
           });
