@@ -143,6 +143,7 @@ fun NotebookSection(modifier: Modifier = Modifier) {
                                         scope.launch {
                                             val updated = entry.copy(completed = checked, updatedAt = System.currentTimeMillis())
                                             dao.save(updated)
+                                            PersonalAgentScheduler.onDataChanged(context)
                                             if (checked) WorkManager.getInstance(context).cancelUniqueWork("notebook-${entry.id}")
                                             else scheduleNotebookReminder(context, updated)
                                             refresh()
@@ -213,6 +214,7 @@ fun NotebookSection(modifier: Modifier = Modifier) {
                         dao.save(entry)
                         WorkManager.getInstance(context).cancelUniqueWork("notebook-${entry.id}")
                         scheduleNotebookReminder(context, entry)
+                        PersonalAgentScheduler.onDataChanged(context)
                         refresh()
                         showEditor = false
                     }
@@ -225,7 +227,12 @@ fun NotebookSection(modifier: Modifier = Modifier) {
         AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text(AppLocalization.text("Удалить запись?")) },
             text = { Text(AppLocalization.text("Эту запись нельзя будет восстановить.")) },
             confirmButton = { TextButton(onClick = {
-                scope.launch { dao.delete(entry.id); WorkManager.getInstance(context).cancelUniqueWork("notebook-${entry.id}"); refresh() }
+                scope.launch {
+                    dao.delete(entry.id)
+                    WorkManager.getInstance(context).cancelUniqueWork("notebook-${entry.id}")
+                    PersonalAgentScheduler.onDataChanged(context)
+                    refresh()
+                }
                 confirmDelete = null
             }) { Text(AppLocalization.text("Удалить")) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(AppLocalization.text("Отмена")) } })
