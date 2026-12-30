@@ -55,6 +55,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    // 18.11.0+ removes legacy Google Sign-In classes bundled by older Play Services Base.
+    implementation("com.google.android.gms:play-services-base:18.11.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
