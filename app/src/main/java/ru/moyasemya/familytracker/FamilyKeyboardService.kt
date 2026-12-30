@@ -8,31 +8,53 @@ import android.view.inputmethod.EditorInfo
 import android.view.KeyEvent
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 
 class FamilyKeyboardService : InputMethodService() {
     private var upperCase = false
     private var symbols = false
-    private var latin = false
+    private var language = "ru"
     private var root: LinearLayout? = null
 
-    override fun onCreateInputView(): View {
-        return buildKeyboard().also { root = it }
-    }
+    override fun onCreateInputView(): View = buildKeyboard().also { root = it }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        updateLanguageFromSubtype()
         refreshKeyboard()
     }
 
-    private fun buildKeyboard(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(5), dp(4), dp(5))
-            setBackgroundColor(0xFFE6E8EB.toInt())
-            root = this
-            refreshKeyboard()
+    private fun buildKeyboard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(4), dp(5), dp(4), dp(5))
+        setBackgroundColor(0xFFE6E8EB.toInt())
+        root = this
+        refreshKeyboard()
+    }
+
+    private fun updateLanguageFromSubtype() {
+        val locale = runCatching { currentInputMethodSubtype.locale }.getOrDefault("ru_RU")
+        language = when {
+            locale.startsWith("uk", ignoreCase = true) -> "uk"
+            locale.startsWith("en", ignoreCase = true) -> "en"
+            else -> "ru"
+        }
+    }
+
+    private fun languageLabel(): String = when (language) {
+        "uk" -> "UK"
+        "en" -> "EN"
+        else -> "RU"
+    }
+
+    private fun switchLanguage() {
+        if (switchToNextInputMethod(false)) {
+            root?.postDelayed({
+                updateLanguageFromSubtype()
+                upperCase = false
+                symbols = false
+                refreshKeyboard()
+            }, 120)
         }
     }
 
@@ -44,31 +66,43 @@ class FamilyKeyboardService : InputMethodService() {
                 listOf("1","2","3","4","5","6","7","8","9","0"),
                 listOf("@","#","₽","%","&","-","+","(",")","/"),
                 listOf("=","*","«","»",":",";","!","?","⌫"),
-                listOf("АБВ","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("АБВ",languageLabel(),"ПРОБЕЛ",".","↵")
             )
-            latin && upperCase -> listOf(
+            language == "en" && upperCase -> listOf(
                 listOf("Q","W","E","R","T","Y","U","I","O","P"),
                 listOf("A","S","D","F","G","H","J","K","L"),
                 listOf("⇧","Z","X","C","V","B","N","M","⌫"),
-                listOf("123","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("123",languageLabel(),"ПРОБЕЛ",".","↵")
             )
-            latin -> listOf(
+            language == "en" -> listOf(
                 listOf("q","w","e","r","t","y","u","i","o","p"),
                 listOf("a","s","d","f","g","h","j","k","l"),
                 listOf("⇧","z","x","c","v","b","n","m","⌫"),
-                listOf("123","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("123",languageLabel(),"ПРОБЕЛ",".","↵")
+            )
+            language == "uk" && upperCase -> listOf(
+                listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
+                listOf("Ф","І","В","А","П","Р","О","Л","Д","Ж","Є"),
+                listOf("⇧","Я","Ч","С","М","И","Т","Ь","Б","Ю","Ґ"),
+                listOf("123","Ї",languageLabel(),"ПРОБЕЛ",".","↵")
+            )
+            language == "uk" -> listOf(
+                listOf("й","ц","у","к","е","н","г","ш","щ","з","х"),
+                listOf("ф","і","в","а","п","р","о","л","д","ж","є"),
+                listOf("⇧","я","ч","с","м","и","т","ь","б","ю","ґ"),
+                listOf("123","ї",languageLabel(),"ПРОБЕЛ",".","↵")
             )
             upperCase -> listOf(
                 listOf("Й","Ц","У","К","Е","Н","Г","Ш","Щ","З","Х"),
                 listOf("Ф","Ы","В","А","П","Р","О","Л","Д","Ж","Э"),
                 listOf("⇧","Я","Ч","С","М","И","Т","Ь","Б","Ю","⌫"),
-                listOf("123","Ё","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("123","Ё",languageLabel(),"ПРОБЕЛ",".","↵")
             )
             else -> listOf(
                 listOf("й","ц","у","к","е","н","г","ш","щ","з","х"),
                 listOf("ф","ы","в","а","п","р","о","л","д","ж","э"),
                 listOf("⇧","я","ч","с","м","и","т","ь","б","ю","⌫"),
-                listOf("123","ё","RU/EN","ПРОБЕЛ",".","↵")
+                listOf("123","ё",languageLabel(),"ПРОБЕЛ",".","↵")
             )
         }
         rows.forEachIndexed { index, row ->
@@ -89,14 +123,14 @@ class FamilyKeyboardService : InputMethodService() {
                     setPadding(dp(1), 0, dp(1), 0)
                     setTextColor(0xFF17212B.toInt())
                     setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                        if (key in listOf("⌫","↵","123","АБВ","RU/EN","⇧")) 0xFFB8C5D0.toInt() else 0xFFFFFFFF.toInt()
+                        if (key in listOf("⌫","↵","123","АБВ","RU","UK","EN","⇧")) 0xFFB8C5D0.toInt() else 0xFFFFFFFF.toInt()
                     ))
                     setOnClickListener { handleKey(key) }
                 }
                 val weight = when (key) {
                     "ПРОБЕЛ" -> 2.5f
-                    "RU/EN" -> 1.35f
-                    "⇧", "⌫", "↵", "123", "АБВ" -> 1.2f
+                    "RU", "UK", "EN" -> 1.1f
+                    "⇧", "⌫", "↵", "123", "АБВ" -> 1.1f
                     else -> 1f
                 }
                 line.addView(button, LinearLayout.LayoutParams(0, dp(if (index == 3) 58 else 56), weight).apply {
@@ -126,7 +160,7 @@ class FamilyKeyboardService : InputMethodService() {
             "123" -> { symbols = true; refreshKeyboard() }
             "АБВ" -> { symbols = false; refreshKeyboard() }
             "⇧" -> { upperCase = !upperCase; refreshKeyboard() }
-            "RU/EN" -> { latin = !latin; upperCase = false; refreshKeyboard() }
+            "RU", "UK", "EN" -> switchLanguage()
             else -> input.commitText(key, 1)
         }
     }
