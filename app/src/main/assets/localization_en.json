@@ -295,5 +295,20 @@
   "Эту запись нельзя будет восстановить.": "This entry cannot be restored.",
   "Без названия": "Untitled",
   "Пора выполнить задачу.": "Time to complete your task.",
-  "Напоминания блокнота": "Notebook reminders"
+  "Напоминания блокнота": "Notebook reminders",
+  "Личный календарь": "Personal calendar",
+  "События и праздники хранятся только на этом телефоне.": "Events and holidays are stored only on this phone.",
+  "На этот период событий нет.": "There are no events for this period.",
+  "Добавить событие": "Add event",
+  "Новое событие": "New event",
+  "Изменить событие": "Edit event",
+  "Описание": "Description",
+  "Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ": "Date and time: DD.MM.YYYY HH:MM",
+  "Напомнить за минут (0 — без напоминания)": "Remind minutes before (0 — no reminder)",
+  "Повторять каждый год": "Repeat every year",
+  "Проверь название, дату и напоминание.": "Check the title, date and reminder.",
+  "Подсказки личного помощника": "Personal assistant suggestions",
+  "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analysis uses personal entries. Content is sent directly to Google, not Supabase.",
+  "ежегодно": "annually",
+  "Удалить событие?": "Delete event?"
 }
