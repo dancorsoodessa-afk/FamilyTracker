@@ -73,9 +73,6 @@
             android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="false" />
         <receiver
-            android:name=".GeofenceEventReceiver"
-            android:exported="false" />
-        <receiver
             android:name=".BootRestoreReceiver"
             android:enabled="true"
             android:exported="false">
