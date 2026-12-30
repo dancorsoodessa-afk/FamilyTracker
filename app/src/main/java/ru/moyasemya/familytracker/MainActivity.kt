@@ -124,7 +124,11 @@ private fun ChatMessageEntity.toChatLine() = ChatLine(
     readAt = readAt,
     senderProfileId = senderProfileId,
     clientMessageId = clientMessageId,
-    isSystem = isSystem
+    isSystem = isSystem,
+    deliveryStatus = deliveryStatus,
+    recipientCount = recipientCount,
+    deliveredCount = deliveredCount,
+    readCount = readCount
 )
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
