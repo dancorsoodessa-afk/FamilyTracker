@@ -35,52 +35,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
-      - name: Configure Firebase Android app
-        env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${FIREBASE_API_KEY:-}" || -z "${FIREBASE_APP_ID:-}" || -z "${FIREBASE_PROJECT_ID:-}" || -z "${FIREBASE_SENDER_ID:-}" ]]; then
-            echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
-            echo "::warning::Firebase configuration is incomplete; FCM and signed release remain blocked. No key value is printed."
-            exit 0
-          fi
-          if [[ "$FIREBASE_APP_ID" != "1:$FIREBASE_SENDER_ID:android:"* ]]; then
-            echo "::error::Firebase App ID project number does not match the configured sender ID."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import json, os
-          required = ("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
-          if any(not os.environ.get(name, "").strip() for name in required):
-              raise SystemExit("Firebase configuration contains an empty required value.")
-          if any(any(ch in os.environ[name] for ch in "\r\n") for name in required):
-              raise SystemExit("Firebase configuration contains an invalid line break.")
-          config = {
-              "project_info": {
-                  "project_number": os.environ["FIREBASE_SENDER_ID"],
-                  "project_id": os.environ["FIREBASE_PROJECT_ID"]
-              },
-              "client": [{
-                  "client_info": {
-                      "mobilesdk_app_id": os.environ["FIREBASE_APP_ID"],
-                      "android_client_info": {"package_name": "ru.moyasemya.familytracker"}
-                  },
-                  "api_key": [{"current_key": os.environ["FIREBASE_API_KEY"]}]
-              }],
-              "configuration_version": "1"
-          }
-          with open("app/google-services.json", "w", encoding="utf-8") as output:
-              json.dump(config, output, ensure_ascii=False, indent=2)
-              output.write("\n")
-          PY
-          echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
-          echo "Firebase Android config generated from GitHub Actions secrets; API key value redacted."
-          echo "Firebase API key source verified: FIREBASE_API_KEY secret -> app/google-services.json -> google_api_key Android resource."
       - name: Verify unused Google account, Drive and Games SDKs are absent
         shell: bash
         run: |
@@ -103,7 +57,7 @@ jobs:
             echo "::error::The durable local SOS queue is missing."
             exit 1
           fi
-          echo "Dependency check passed: no Sign-In, Play Services Location, Drive or Games SDK; Firebase-compatible Play Services runtime may remain for FCM."
+          echo "Dependency check passed: no Google Play Services SDK is required by the Android app."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
@@ -193,7 +147,6 @@ jobs:
           target = 'com/google/android/gms/auth/api/signin/GoogleSignInAccount.class'
           roots = [
               Path.home() / '.gradle/caches/modules-2/files-2.1/com.google.android.gms',
-              Path.home() / '.gradle/caches/modules-2/files-2.1/com.google.firebase',
           ]
           found = False
           for root in roots:
@@ -304,14 +257,6 @@ jobs:
               "the Google Sign-In authentication SDK is used by the app."
           )
           PY
-      - name: Require Firebase config for signed release
-        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
-        shell: bash
-        run: |
-          if [[ "${FCM_CONFIG_PRESENT:-false}" != "true" || ! -s app/google-services.json ]]; then
-            echo "::error::Cannot sign or publish a release without valid Firebase Android configuration."
-            exit 1
-          fi
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
@@ -503,40 +448,10 @@ jobs:
               git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\0" + font_bytes).hexdigest()
               official_inter_verified = git_blob == "047c92f6e2212473dc436020afed689527076d44"
 
-          # Firebase Android client API keys are intentionally embedded by the
-          # Google Services Gradle plugin. Accept only the exact key from the
-          # generated google-services.json AND only when the decompiled Android
-          # resource is named google_api_key. All other API-key matches stay
-          # suspicious. Never print or export the key itself.
-          firebase_api_key = None
-          firebase_api_key_verified = False
-          firebase_config = Path("app/google-services.json")
-          firebase_strings = root / "resources/res/values/strings.xml"
-          if firebase_config.is_file() and firebase_strings.is_file():
-              try:
-                  firebase_data = json.loads(firebase_config.read_text(encoding="utf-8"))
-                  firebase_api_key = firebase_data["client"][0]["api_key"][0]["current_key"]
-                  strings_root = ET.parse(firebase_strings).getroot()
-                  embedded_keys = {
-                      (element.text or "").strip()
-                      for element in strings_root.findall("string")
-                      if element.attrib.get("name") == "google_api_key"
-                  }
-                  firebase_api_key_verified = bool(firebase_api_key) and firebase_api_key in embedded_keys
-              except (OSError, ValueError, KeyError, IndexError, TypeError, ET.ParseError):
-                  firebase_api_key_verified = False
-
           def is_benign(pattern_name, value, file_path=None, line_number=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
-              if (
-                  pattern_name == "Google_API_Key"
-                  and file_path == "resources/res/values/strings.xml"
-                  and firebase_api_key_verified
-                  and value == firebase_api_key
-              ):
-                  return True
               if file_path == official_inter_path and official_inter_verified and pattern_name in {"JSON_Web_Token", "LinkFinder"}:
                   return True
               if jwt_re.search(value) or known_key_re.search(value):
