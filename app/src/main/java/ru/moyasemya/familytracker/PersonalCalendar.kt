@@ -1,6 +1,8 @@
 package ru.moyasemya.familytracker
 
 import android.app.NotificationChannel
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.app.NotificationManager
 import android.Manifest
 import android.content.pm.PackageManager
@@ -521,13 +523,19 @@ class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : 
             ?: return Result.success()
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("personal_calendar", "Личный календарь", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel("personal_calendar_sound_v2", "Личный календарь", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                )
+                enableVibration(true)
+            })
         }
         if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             runCatching {
                 NotificationManagerCompat.from(applicationContext).notify(
                 event.id.hashCode(),
-                NotificationCompat.Builder(applicationContext, "personal_calendar")
+                NotificationCompat.Builder(applicationContext, "personal_calendar_sound_v2")
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(event.title)
                     .setContentText(event.details.ifBlank { "Скоро событие" })
