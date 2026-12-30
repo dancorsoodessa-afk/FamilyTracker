@@ -11,8 +11,11 @@ object SosVoiceAlert {
      */
     @Suppress("UNUSED_PARAMETER")
     fun speak(context: Context, phrase: String, languageTag: String = "ru") {
+        val appContext = context.applicationContext
+        val soundResource = appContext.resources.getIdentifier("mayday_sos", "raw", appContext.packageName)
+        if (soundResource == 0) return
         val player = runCatching {
-            MediaPlayer.create(context.applicationContext, R.raw.mayday_sos)
+            MediaPlayer.create(appContext, soundResource)
         }.getOrNull() ?: return
 
         runCatching {
