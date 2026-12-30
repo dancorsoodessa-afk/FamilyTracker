@@ -163,7 +163,7 @@ jobs:
                                           }
                                       metadata_window = lines[max(0, line_number - 9):line_number]
                                       safe_context["is_kotlin_metadata_annotation"] = any(
-                                          re.match(r"^\s*@(?:kotlin\.jvm\.internal\.)?Metadata\b", candidate)
+                                          re.match(r"^\s*@(?:kotlin\.)?(?:jvm\.internal\.)?Metadata\b", candidate)
                                           for candidate in metadata_window
                                       )
                                       matches[value] = {
