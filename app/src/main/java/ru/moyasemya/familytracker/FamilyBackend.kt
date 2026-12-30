@@ -664,6 +664,33 @@ class FamilyBackend(context: Context) {
                 ?: error(response.optString("error").ifBlank { "Gemini не вернул ответ." })
         }
 
+    suspend fun translateChatMessages(texts: List<String>, targetLanguage: String): List<String> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(texts.isNotEmpty() && texts.size <= 20) {
+                "Пакет перевода должен содержать от 1 до 20 строк."
+            }
+            require(texts.all { it.isNotBlank() && it.length <= 500 }) {
+                "Каждая строка перевода должна содержать от 1 до 500 символов."
+            }
+            val normalizedLanguage = targetLanguage.lowercase().substringBefore('-')
+            val response = request(
+                "POST",
+                "/functions/v1/family-translate",
+                JSONObject()
+                    .put("texts", JSONArray(texts))
+                    .put("target_language", normalizedLanguage)
+            )
+            val translations = response.optJSONArray("translations")
+                ?: error(response.optString("error").ifBlank { "Gemini не вернул перевод." })
+            require(translations.length() == texts.size) {
+                "Gemini вернул неполный пакет перевода."
+            }
+            (0 until translations.length()).map { index ->
+                translations.optString(index).takeIf { it.isNotBlank() }
+                    ?: error("Gemini вернул пустую строку перевода.")
+            }
+        }
+
     suspend fun loadDailyPoem(poemNumber: Int, languageCode: String): JSONObject =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             require(poemNumber in 1..178) { "Неверный номер стихотворения." }

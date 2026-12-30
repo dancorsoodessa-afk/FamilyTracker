@@ -119,8 +119,6 @@ class SosAlertForegroundService : Service() {
                 Log.e(TAG, "Gemini SOS voice generation failed", failure)
                 mediaPlayer?.let(::releasePlayer)
                 mediaPlayer = null
-            } finally {
-                speechJob = null
             }
         }
     }

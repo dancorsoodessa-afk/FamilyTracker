@@ -1,7 +1,6 @@
 package ru.moyasemya.familytracker
 
 import android.content.Context
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject

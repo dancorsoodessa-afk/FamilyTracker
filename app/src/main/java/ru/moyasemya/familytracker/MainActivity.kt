@@ -740,7 +740,7 @@ private fun FamilyHome(
                 onSelectConversation = { activeConversationId = it; tab = 2 },
                 onOpenRoute = { tab = 5 }, error = error, onError = { error = it })
             2 -> ChatScreen(
-                Modifier.padding(padding), backend, familyId, activeConversationId,
+                Modifier.padding(padding), backend, appLanguage, familyId, activeConversationId,
                 { activeConversationId = it }, error, onError = { error = it },
                 onMessageSent = { conversationId ->
                     scope.launch {
@@ -1082,6 +1082,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var selectingZonePoint by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val familyPreferences = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var autoTranslate by remember { mutableStateOf(familyPreferences.getBoolean("auto_translate_chat", true)) }
+    var translatedMessages by remember { mutableStateOf(emptyMap<String, String>()) }
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
@@ -2260,7 +2263,7 @@ private fun FamilyScreen(
 
 
 @Composable
-private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: (String) -> Unit) {
+private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode: String, familyId: String?, initialConversationId: String?, onConversationIdChange: (String) -> Unit, error: String?, onError: (String) -> Unit, onMessageSent: (String) -> Unit) {
     var conversationId by remember { mutableStateOf(initialConversationId) }
     var familyConversationId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
@@ -2345,6 +2348,38 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         } else {
             familyConversationId = null
             conversationId = null
+        }
+    }
+    LaunchedEffect(conversationId) {
+        translatedMessages = emptyMap()
+    }
+    LaunchedEffect(messages, autoTranslate, languageCode, conversationId) {
+        if (!autoTranslate || conversationId == null) return@LaunchedEffect
+        val incoming = messages.filter {
+            !it.isSystem &&
+                it.senderProfileId != null &&
+                it.senderProfileId != ownProfileId &&
+                it.body.isNotBlank() &&
+                it.id !in translatedMessages
+        }.takeLast(20)
+        if (incoming.isEmpty()) return@LaunchedEffect
+
+        runCatching {
+            val chunks = incoming.flatMap { message ->
+                message.body.chunked(500).map { chunk -> message.id to chunk }
+            }
+            val translatedParts = linkedMapOf<String, MutableList<String>>()
+            for (batch in chunks.chunked(20)) {
+                val translated = backend.translateChatMessages(batch.map { it.second }, languageCode)
+                require(translated.size == batch.size) { "Gemini вернул неполный пакет перевода." }
+                batch.forEachIndexed { index, chunk ->
+                    translatedParts.getOrPut(chunk.first) { mutableListOf() }.add(translated[index])
+                }
+            }
+            val updates = incoming.associate { message ->
+                message.id to translatedParts[message.id].orEmpty().joinToString("")
+            }
+            translatedMessages = translatedMessages + updates
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -2493,6 +2528,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 fontWeight = FontWeight.Bold
             )
             TextButton(
+                onClick = {
+                    autoTranslate = !autoTranslate
+                    familyPreferences.edit().putBoolean("auto_translate_chat", autoTranslate).apply()
+                }
+            ) { Text(AppLocalization.text(if (autoTranslate) "Перевод: вкл" else "Перевод: выкл")) }
+            TextButton(
                 enabled = familyConversationId != null && !uploading && !clearing,
                 onClick = {
                     familyConversationId?.let {
@@ -2610,7 +2651,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                                         else -> MaterialTheme.colorScheme.onSurface
                                     }
                                 )
-
+                                translatedMessages[message.id]
+                                    ?.takeIf { it.isNotBlank() && it != message.body }
+                                    ?.let { translated ->
+                                        Text(
+                                            AppLocalization.text("Перевод"),
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            translated,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 18.sp, lineHeight = 25.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                             }
                         }
                     }
