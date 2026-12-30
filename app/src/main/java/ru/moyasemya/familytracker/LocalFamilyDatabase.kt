@@ -75,6 +75,26 @@ data class PendingSosAlertEntity(
     val lastError: String? = null
 )
 
+@Entity(
+    tableName = "chat_messages",
+    indices = [Index(value = ["conversationId", "createdAt", "messageId"])]
+)
+data class ChatMessageEntity(
+    @PrimaryKey val messageId: String,
+    val conversationId: String,
+    val senderProfileId: String?,
+    val senderName: String,
+    val body: String,
+    val attachmentPath: String?,
+    val attachmentName: String?,
+    val attachmentMime: String?,
+    val createdAt: String,
+    val deliveredAt: String?,
+    val readAt: String?,
+    val clientMessageId: String?,
+    val isSystem: Boolean = false
+)
+
 @Dao
 interface LocalFamilyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -97,6 +117,15 @@ interface LocalFamilyDao {
 
     @Query("DELETE FROM safe_zones WHERE id = :id")
     suspend fun hardDeleteZone(id: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChatMessages(messages: List<ChatMessageEntity>)
+
+    @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY createdAt, messageId")
+    suspend fun chatMessages(conversationId: String): List<ChatMessageEntity>
+
+    @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
+    suspend fun clearChatMessages(conversationId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueueChatMessage(message: PendingChatMessageEntity)
@@ -147,7 +176,7 @@ interface LocalFamilyDao {
     suspend fun pruneSent(before: Long)
 }
 
-@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class, PendingChatMessageEntity::class, PendingSosAlertEntity::class], version = 5, exportSchema = false)
+@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class, PendingChatMessageEntity::class, PendingSosAlertEntity::class, ChatMessageEntity::class], version = 6, exportSchema = false)
 abstract class LocalFamilyDatabase : RoomDatabase() {
     abstract fun familyDao(): LocalFamilyDao
 
@@ -198,13 +227,32 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS chat_messages (" +
+                        "messageId TEXT NOT NULL PRIMARY KEY, " +
+                        "conversationId TEXT NOT NULL, " +
+                        "senderProfileId TEXT, senderName TEXT NOT NULL, " +
+                        "body TEXT NOT NULL, attachmentPath TEXT, " +
+                        "attachmentName TEXT, attachmentMime TEXT, " +
+                        "createdAt TEXT NOT NULL, deliveredAt TEXT, readAt TEXT, " +
+                        "clientMessageId TEXT, isSystem INTEGER NOT NULL DEFAULT 0)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_chat_messages_conversationId_createdAt_messageId " +
+                        "ON chat_messages(conversationId, createdAt, messageId)"
+                )
+            }
+        }
+
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalFamilyDatabase::class.java,
                     "my-family-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }
