@@ -44,9 +44,11 @@ class GeofenceRegistration(private val context: Context) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) return
 
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, LocationForegroundService::class.java)
-        )
+        if (!LocationForegroundService.isRunning) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, LocationForegroundService::class.java)
+            )
+        }
     }
 }
