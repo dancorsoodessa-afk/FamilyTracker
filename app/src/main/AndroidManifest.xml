@@ -64,9 +64,6 @@
                 android:name="android.view.im"
                 android:resource="@xml/ime_method" />
         </service>
-        <service android:name=".FamilyFirebaseMessagingService" android:exported="false">
-            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
-        </service>
         <service
             android:name=".LocationForegroundService"
             android:exported="false"
