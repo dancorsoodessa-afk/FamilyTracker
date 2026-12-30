@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.security.MessageDigest
 import android.util.Base64
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -38,6 +39,18 @@ class FamilyBackend(context: Context) {
         refreshSessionIfNeeded()
         accessToken()
     }.getOrNull()
+
+    /** Per-installation private Realtime topic; the hash is verified against device_profiles. */
+    fun realtimeChatTopic(conversationId: String): String {
+        val profileId = UUID.fromString(deviceProfileId() ?: error("Профиль устройства не зарегистрирован"))
+        val conversation = UUID.fromString(conversationId)
+        val deviceKey = readSecret("device_profile_key")
+            ?: error("Не найден ключ этого телефона")
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(deviceKey.toByteArray(Charsets.UTF_8))
+        val keyHash = digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        return "device-chat:$profileId:$conversation:$keyHash"
+    }
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
