@@ -109,8 +109,9 @@ jobs:
           # its internal JADX progress can also stop short despite a clean,
           # complete independent JADX run. This strict scan reads every file.
           python3 - "$JADX_VALIDATION_DIR" <<'PY'
-          import json, re, sys
+          import json, math, re, sys
           from pathlib import Path
+          from urllib.parse import urlsplit, parse_qsl
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
