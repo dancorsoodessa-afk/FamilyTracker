@@ -618,6 +618,10 @@ private fun FamilyHome(
         }
     }
 
+    LaunchedEffect(signedIn, hasProfile) {
+        if (signedIn && hasProfile) schedulePendingSosDelivery(context)
+    }
+
     LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
         if (familyId == null || !familyLoaded) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -708,16 +712,12 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                                        scope.launch {
-                        runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                            .onSuccess { result ->
-                                error = when (result.optString("push_status")) {
-                                    "accepted" -> null
-                                    "partial" -> AppLocalization.text("Сигнал SOS отправлен не всем устройствам; доставка не подтверждена.")
-                                    else -> AppLocalization.text("Сигнал SOS сохранён, но уведомление не отправлено. Проверьте подключение уведомлений на телефонах.")
-                                }
+                    scope.launch {
+                        runCatching { backend.queueSos("Сигнал SOS! Нужна помощь.") }
+                            .onSuccess {
+                                error = AppLocalization.text("Сигнал SOS сохранён на телефоне. Отправка выполняется автоматически при наличии интернета.")
                             }
-                            .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS" }
+                            .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS на телефоне" }
                     }
                 },
                 error = error,
@@ -811,9 +811,12 @@ private fun FamilyHome(
                     trackingGranted,
                     notificationsGranted,
                     onSos = {
-                                                scope.launch {
-                            runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
-                                .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
+                        scope.launch {
+                            runCatching { backend.queueSos("Сигнал SOS! Нужна помощь.") }
+                                .onSuccess {
+                                    error = AppLocalization.text("Сигнал SOS сохранён на телефоне. Отправка выполняется автоматически при наличии интернета.")
+                                }
+                                .onFailure { error = it.message ?: "Не удалось сохранить сигнал SOS на телефоне" }
                         }
                     },
                     onOpenZones = { showSafeZones = true },
