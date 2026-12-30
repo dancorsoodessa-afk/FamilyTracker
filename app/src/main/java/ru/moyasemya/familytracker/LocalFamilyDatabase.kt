@@ -237,7 +237,7 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                         "body TEXT NOT NULL, attachmentPath TEXT, " +
                         "attachmentName TEXT, attachmentMime TEXT, " +
                         "createdAt TEXT NOT NULL, deliveredAt TEXT, readAt TEXT, " +
-                        "clientMessageId TEXT, isSystem INTEGER NOT NULL DEFAULT 0)"
+                        "clientMessageId TEXT, isSystem INTEGER NOT NULL)"
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_chat_messages_conversationId_createdAt_messageId " +
