@@ -1265,6 +1265,10 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         }
                     }
                     val rows = backend.loadFamilyLocations()
+                    val memberRows = backend.loadFamilyMembers()
+                    zoneFamilyMembers = memberRows
+                    val membersByProfile = (0 until memberRows.length()).mapNotNull { memberRows.optJSONObject(it) }
+                        .associateBy { it.optString("profile_id").ifBlank { it.optString("user_id") } }
                     val ownProfileId = backend.deviceProfileId()
                     familyLocations = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)
@@ -1272,14 +1276,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             // Filter by stable device profile ID to avoid drawing the same phone twice.
                             ?.takeUnless { row -> !ownProfileId.isNullOrBlank() && row.optString("profile_id") == ownProfileId }
                             ?.let { row ->
+                                val profileId = row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
+                                val lastSeenAt = profileId?.let { membersByProfile[it]?.optString("last_seen_at") }
+                                    ?.takeIf { it.isNotBlank() && it != "null" }
                                 LocationPin(
                                     row.optString("display_name").ifBlank { "Участник" },
                                     row.optDouble("latitude"),
                                     row.optDouble("longitude"),
                                     if (row.isNull("battery_percent")) null else row.optInt("battery_percent"),
                                     row.optString("recorded_at").takeIf { it.isNotBlank() && it != "null" },
-                                    row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" },
-                                    row.optString("last_seen_at").takeIf { it.isNotBlank() && it != "null" }
+                                    profileId,
+                                    lastSeenAt
                                 )
                             }
                     }
@@ -2560,7 +2567,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             if (!message.isSystem) {
-                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                                Surface(color = FamilyDesign.Ral5003, shape = RoundedCornerShape(6.dp)) {
                                     Text(message.senderName,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         color = Color.White,
