@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -431,6 +432,35 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(AppLocalization.text("Отмена")) } }
         )
+    }
+}
+
+@Composable
+fun PersonalAgentHomeBanner(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var summary by remember { mutableStateOf(GeminiPrivateAgent.readSummary(context)) }
+    var dismissedSummary by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            summary = GeminiPrivateAgent.readSummary(context)
+            kotlinx.coroutines.delay(4000)
+        }
+    }
+    if (summary.isNotBlank() && summary != dismissedSummary) {
+        Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(AppLocalization.text("Gemini: важное на сегодня"), fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { dismissedSummary = summary }) {
+                        Icon(Icons.Default.Close, contentDescription = AppLocalization.text("Закрыть"))
+                    }
+                }
+                Text(summary, maxLines = 4, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
     }
 }
 
