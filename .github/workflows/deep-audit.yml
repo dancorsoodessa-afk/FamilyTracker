@@ -42,22 +42,31 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
-            echo "::error::GOOGLE_SERVICES_JSON_BASE64 is not configured; this build cannot register FCM and cannot pass the notification release gate."
-            exit 1
+            echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is missing. Debug, unit, static and APK audit checks will continue; signed release and real FCM delivery remain blocked."
+            exit 0
           fi
-          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
-          python3 - <<'PY'
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > /tmp/google-services.json
+          if python3 - <<'PY'
           import json
-          with open("app/google-services.json", encoding="utf-8") as source:
+          with open("/tmp/google-services.json", encoding="utf-8") as source:
               config = json.load(source)
           valid = any(
               client.get("client_info", {}).get("android_client_info", {}).get("package_name")
               == "ru.moyasemya.familytracker"
               for client in config.get("client", [])
           )
-          if not valid:
-              raise SystemExit("Firebase config does not contain ru.moyasemya.familytracker")
+          raise SystemExit(0 if valid else 1)
           PY
+          then
+            cp /tmp/google-services.json app/google-services.json
+            echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
+            echo "Firebase Android config matches ru.moyasemya.familytracker"
+          else
+            rm -f app/google-services.json
+            echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
+            echo "::warning::Firebase config is invalid or belongs to another Android package. Tests continue; signed release is blocked."
+          fi
       - name: Verify unused Google account, Drive and Games SDKs are absent
         shell: bash
         run: |
@@ -268,6 +277,14 @@ jobs:
               raise SystemExit("::error::Google Sign-In, Drive or Games class definitions remain in release APK.")
           print("Release APK class-definition check passed: no Google Sign-In, Drive or Games SDK classes are defined.")
           PY
+      - name: Require Firebase config for signed release
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        shell: bash
+        run: |
+          if [[ "${FCM_CONFIG_PRESENT:-false}" != "true" || ! -s app/google-services.json ]]; then
+            echo "::error::Cannot sign or publish a release without valid Firebase Android configuration."
+            exit 1
+          fi
       - name: Sign optimized ARM64 release APK
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
         shell: bash
