@@ -310,13 +310,6 @@ class MainActivity : ComponentActivity() {
                         applyAppLocale(code)
                         recreate()
                     },
-                    playSosWarning = {
-                        SosVoiceAlert.speak(
-                            this@MainActivity,
-                            AppLocalization.text("Внимание! Внимание!"),
-                            appLanguage
-                        )
-                    },
                     trackingGranted = trackingGranted,
                     backgroundLocationGranted = backgroundLocationGranted,
                     notificationsGranted = notificationsGranted,
@@ -358,7 +351,6 @@ private fun FamilyApp(
     onPushConversationHandled: () -> Unit,
     languageCode: String,
     onLanguageChange: (String) -> Unit,
-    playSosWarning: () -> Unit,
     trackingGranted: Boolean,
     backgroundLocationGranted: Boolean,
     notificationsGranted: Boolean,
@@ -403,7 +395,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange, pushWarning = pushWarning) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange, pushWarning = pushWarning) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -572,7 +564,6 @@ private fun FamilyHome(
     stopTracking: () -> Unit,
     darkTheme: Boolean,
     onDarkThemeChange: (Boolean) -> Unit,
-    playSosWarning: () -> Unit,
     pushConversationId: String?,
     onPushConversationHandled: () -> Unit,
     languageCode: String,
@@ -580,6 +571,7 @@ private fun FamilyHome(
     pushWarning: String?,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var showSafeZones by remember { mutableStateOf(false) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
@@ -633,7 +625,7 @@ private fun FamilyHome(
                         if (alertId.isBlank() || senderProfileId == ownProfileId) null
                         else alertId
                     }
-                    if (newIncomingAlerts.isNotEmpty()) playSosWarning()
+                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, languageCode) }
                 }
                 delay(15000)
             }
@@ -709,8 +701,7 @@ private fun FamilyHome(
                 startZoneSelection = zoneSelectionRequested,
                 onZoneSelectionHandled = { zoneSelectionRequested = false },
                 onSos = {
-                    playSosWarning()
-                    scope.launch {
+                                        scope.launch {
                         runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                             .onSuccess { result ->
                                 error = when (result.optString("push_status")) {
@@ -813,8 +804,7 @@ private fun FamilyHome(
                     trackingGranted,
                     notificationsGranted,
                     onSos = {
-                        playSosWarning()
-                        scope.launch {
+                                                scope.launch {
                             runCatching { backend.sendSos("Сигнал SOS! Нужна помощь.") }
                                 .onFailure { error = it.message ?: "Не удалось отправить сигнал SOS" }
                         }
@@ -1698,7 +1688,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                 Text(formatChatTimestamp(alert.createdAt), color = Color(0xFF8A2D20),
                                     style = MaterialTheme.typography.labelSmall)
                             }
+                            IconButton(onClick = { SosVoiceAlert.stop(context, alert.id) }) {
+                                Icon(Icons.Default.VolumeOff, contentDescription = AppLocalization.text("Отключить звук SOS"), tint = Color(0xFF8A2D20))
+                            }
                             IconButton(onClick = {
+                                SosVoiceAlert.stop(context, alert.id)
                                 scope.launch {
                                     runCatching { backend.dismissSosForMe(alert.id) }
                                         .onSuccess { sosAlerts = sosAlerts.filterNot { it.id == alert.id } }
