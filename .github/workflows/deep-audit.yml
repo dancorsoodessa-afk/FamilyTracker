@@ -294,7 +294,7 @@ jobs:
           if matches:
               for dex_name, descriptor in matches:
                   print(f"{dex_name}: {descriptor}")
-              raise SystemExit("::error::Google Sign-In, Drive or Games class definitions remain in release APK.")
+              raise SystemExit("::error::Drive or Games SDK class definitions remain in release APK.")
           print(f"Release APK class-definition check passed: no Drive or Games SDK classes are defined. Transitive Google Sign-In compatibility classes retained by Play Services/R8 rules: {len(retained_signin_classes)}.")
           PY
       - name: Require Firebase config for signed release
