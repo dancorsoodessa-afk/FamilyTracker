@@ -127,7 +127,7 @@ class SosAlertForegroundService : Service() {
 
     private fun ensureSosSound() {
         if (activeAlertIds.isEmpty() || sosPlayer?.isPlaying == true) return
-        val soundResource = R.raw.mayday_sos
+        val soundResource = resources.getIdentifier("mayday_sos", "raw", packageName)
         if (soundResource == 0) {
             if (!missingSoundLogged) {
                 Log.e("FamilyTrackerSOS", "Bundled MayDay SOS audio resource is unavailable")
