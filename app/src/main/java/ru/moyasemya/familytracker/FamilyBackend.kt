@@ -776,7 +776,7 @@ class FamilyBackend(context: Context) {
             .put("p_client_event_id", alert.clientEventId)
             .put("p_latitude", alert.latitude ?: JSONObject.NULL)
             .put("p_longitude", alert.longitude ?: JSONObject.NULL)
-        val result = rpc("device_send_sos", payload)
+        val result = rpc("device_send_sos_idempotent", payload)
         val alertId = result.optString("value")
         if (alertId.isNotBlank()) {
             try {
