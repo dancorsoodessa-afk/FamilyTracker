@@ -2,6 +2,8 @@ package ru.moyasemya.familytracker
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.room.*
 import androidx.work.*
 import kotlinx.coroutines.Dispatchers
@@ -179,8 +182,9 @@ class PersonalAgentWorker(context: Context, params: WorkerParameters) : Coroutin
                 "personal_agent", "Личный помощник", NotificationManager.IMPORTANCE_DEFAULT
             ))
         }
-        runCatching {
-            NotificationManagerCompat.from(applicationContext).notify(
+        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            runCatching {
+                NotificationManagerCompat.from(applicationContext).notify(
                 7301,
                 NotificationCompat.Builder(applicationContext, "personal_agent")
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -188,7 +192,8 @@ class PersonalAgentWorker(context: Context, params: WorkerParameters) : Coroutin
                     .setContentText("Откройте приложение: есть новые рекомендации по вашим записям.")
                     .setStyle(NotificationCompat.BigTextStyle().bigText("Личный помощник подготовил обзор задач и событий. Подробности доступны только в приложении."))
                     .setAutoCancel(true).build()
-            )
+                )
+            }
         }
         Result.success()
     }.getOrElse { failure ->
@@ -505,15 +510,17 @@ class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : 
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel("personal_calendar", "Личный календарь", NotificationManager.IMPORTANCE_DEFAULT))
         }
-        runCatching {
-            NotificationManagerCompat.from(applicationContext).notify(
+        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            runCatching {
+                NotificationManagerCompat.from(applicationContext).notify(
                 event.id.hashCode(),
                 NotificationCompat.Builder(applicationContext, "personal_calendar")
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle(event.title)
                     .setContentText(event.details.ifBlank { "Скоро событие" })
                     .setAutoCancel(true).build()
-            )
+                )
+            }
         }
         if (event.isAnnual) {
             val thisOccurrence = nextAnnualOccurrence(event.eventAt, LocalDate.now())
