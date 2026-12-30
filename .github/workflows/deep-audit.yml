@@ -86,9 +86,9 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\.google\.android\.gms:play-services-(auth|base|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
-            echo "::error::Google Play location, Sign-In, Drive or Games dependencies/references must not be packaged."
-            grep -Ein 'play-services-(auth|base|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
+          if grep -Eiq 'com\.google\.android\.gms:play-services-(auth|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
+            echo "::error::Unused Google Sign-In, Play Services Location, Drive or Games dependencies/references were found."
+            grep -Ein 'play-services-(auth|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
             exit 1
           fi
           if ! grep -q 'LocationManager' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
@@ -103,7 +103,7 @@ jobs:
             echo "::error::The durable local SOS queue is missing."
             exit 1
           fi
-          echo "Dependency check passed: no Google Play location, Sign-In, Drive or Games SDK; local Android location and safe-zone monitoring are active."
+          echo "Dependency check passed: no Sign-In, Play Services Location, Drive or Games SDK; Firebase-compatible Play Services runtime may remain for FCM."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
