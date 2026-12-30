@@ -84,6 +84,6 @@ class FamilyFirebaseMessagingService : FirebaseMessagingService() {
 }
 object FirebasePushRegistrar {
  suspend fun sync(context:Context,backend:FamilyBackend) {
-  runCatching { FamilyFirebaseMessagingService.syncToken(context,backend) }
+  FamilyFirebaseMessagingService.syncToken(context,backend)
  }
 }
