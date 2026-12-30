@@ -54,7 +54,7 @@ jobs:
             echo "::error::A removed regional offline-map downloader is still referenced."
             exit 1
           fi
-          echo "Dependency check passed: no Google OAuth/Drive/Games SDK and no regional map downloader."
+          echo "Dependency check passed: no Google Sign-In, Drive or Games Android SDK; legacy Sign-In APIs removed from Play Services Base."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/familytracker-apk-dex
           unzip -q app/build/outputs/apk/debug/app-debug.apk -d /tmp/familytracker-apk-dex
-          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'GoogleSignInAccount|GoogleSignInOptions|com/google/android/gms/auth/api/signin|com/google/android/gms/drive|com/google/android/gms/games|google-api-services-drive'; then
+          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'GoogleSignInAccount|GoogleSignInOptions|GamesOptions|com/google/android/gms/auth/api/signin|com/google/android/gms/drive|com/google/android/gms/games|google-api-services-drive'; then
             echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the APK."
             exit 1
           fi
