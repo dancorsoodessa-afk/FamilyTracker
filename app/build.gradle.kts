@@ -79,7 +79,7 @@ val verifyMaydaySosAudio by tasks.registering {
         }
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(audio.readBytes())
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         check(digest == "3ea6c0c9b3931b107342bf0333f8d37c07441708103d58dc91a72c079de5ab37") {
             "SOS audio is not the approved MayDay meloboom.mp3 file"
         }
