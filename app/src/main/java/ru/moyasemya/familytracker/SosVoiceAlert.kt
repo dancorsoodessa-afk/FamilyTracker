@@ -6,15 +6,13 @@ import android.media.MediaPlayer
 
 object SosVoiceAlert {
     /**
-     * Plays the user's bundled MayDay SOS sound.
-     * The legacy parameters are retained for call-site compatibility; no TTS
-     * phrase is spoken anymore.
+     * Plays the bundled MayDay SOS sound. The legacy parameters are retained
+     * for call-site compatibility; the old spoken phrase is not used.
      */
     @Suppress("UNUSED_PARAMETER")
     fun speak(context: Context, phrase: String, languageTag: String = "ru") {
-        val appContext = context.applicationContext
         val player = runCatching {
-            MediaPlayer.create(appContext, R.raw.mayday_sos)
+            MediaPlayer.create(context.applicationContext, R.raw.mayday_sos)
         }.getOrNull() ?: return
 
         runCatching {
@@ -26,7 +24,11 @@ object SosVoiceAlert {
             )
             player.setVolume(1.0f, 1.0f)
             player.isLooping = false
-            player.setOnCompletionListener { it.release() }
+            player.setOnCompletionListener(object : MediaPlayer.OnCompletionListener {
+                override fun onCompletion(completedPlayer: MediaPlayer) {
+                    completedPlayer.release()
+                }
+            })
             player.start()
         }.onFailure {
             runCatching { player.release() }
