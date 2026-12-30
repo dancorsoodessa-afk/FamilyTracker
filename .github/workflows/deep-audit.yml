@@ -114,6 +114,11 @@ jobs:
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
+          def entropy(value):
+              if not value:
+                  return 0.0
+              counts = {ch: value.count(ch) for ch in set(value)}
+              return -sum((n / len(value)) * math.log2(n / len(value)) for n in counts.values())
           files = sorted(path for path in root.rglob("*") if path.is_file())
           if not files:
               raise SystemExit("Independent JADX output contains no files")
