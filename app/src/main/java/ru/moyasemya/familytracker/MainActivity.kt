@@ -17,7 +17,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.BatteryManager
 import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -3025,15 +3027,101 @@ private fun GeminiScreen(
         checkingGemini = false
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrBlank()) draft = spoken
+    var speechListening by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf<String?>(null) }
+    val submitGeminiPrompt: (String, GeminiAttachment?) -> Unit = { rawPrompt, file ->
+        val prompt = rawPrompt.trim().ifBlank { "Проанализируй прикреплённый файл." }
+        if (!geminiConfigured || busy) {
+            voiceError = AppLocalization.text("Gemini сейчас недоступен.")
+        } else {
+            val history = messages.takeLast(12).map {
+                (if (it.fromAssistant) "model" else "user") to it.text
+            }
+            draft = ""
+            attachment = null
+            messages = messages + GeminiLine(
+                if (file == null) prompt else "$prompt\\n[Вложение: ${file.name}]",
+                false
+            )
+            busy = true
+            voiceError = null
+            scope.launch {
+                runCatching {
+                    backend.askGemini(
+                        prompt, languageCode, history,
+                        file?.let { JSONObject().put("name", it.name).put("mime_type", it.mimeType).put("data", it.base64) }
+                    )
+                }.onSuccess {
+                    messages = messages + GeminiLine(it, true)
+                    if (voiceReplies) speaker.speak(it)
+                }.onFailure { failure ->
+                    val message = failure.message ?: "Gemini временно недоступен."
+                    messages = messages + GeminiLine(AppLocalization.text(message), true)
+                    onError(message)
+                }
+                busy = false
+            }
+        }
+    }
+    val currentGeminiSubmit by rememberUpdatedState(submitGeminiPrompt)
+    val currentGeminiAttachment by rememberUpdatedState(attachment)
+    val speechRecognizer = remember(context) {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    val recognitionIntent = remember(languageCode) {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, AppLocalization.text("Говорите"))
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+    }
+    DisposableEffect(speechRecognizer) {
+        val recognizer = speechRecognizer
+        if (recognizer != null) {
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { speechListening = true; voiceError = null }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onError(error: Int) {
+                    speechListening = false
+                    voiceError = AppLocalization.text(
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH) "Не удалось распознать речь. Повторите."
+                        else if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "Не удалось услышать речь."
+                        else "Ошибка голосового ввода. Попробуйте ещё раз."
+                    )
+                }
+                override fun onResults(results: Bundle?) {
+                    speechListening = false
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim()
+                    if (!spoken.isNullOrBlank()) currentGeminiSubmit(spoken, currentGeminiAttachment)
+                    else voiceError = AppLocalization.text("Не удалось распознать речь. Повторите.")
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim()
+                    if (!partial.isNullOrBlank()) draft = partial.take(4000)
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+        }
+        onDispose {
+            recognizer?.cancel()
+            recognizer?.destroy()
+        }
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && speechRecognizer != null) {
+            speechListening = true
+            runCatching { speechRecognizer.startListening(recognitionIntent) }
+                .onFailure { speechListening = false; voiceError = AppLocalization.text("Не удалось запустить распознавание речи.") }
+        } else {
+            voiceError = AppLocalization.text("Разрешите доступ к микрофону для голосового ввода.")
         }
     }
     val attachmentLauncher = rememberLauncherForActivityResult(
@@ -3182,20 +3270,29 @@ private fun GeminiScreen(
             Text(AppLocalization.text(attachmentError.orEmpty()), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
         }
+        if (!voiceError.isNullOrBlank()) {
+            Text(AppLocalization.text(voiceError.orEmpty()), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
 
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             IconButton(enabled = !busy, onClick = {
                 attachmentLauncher.launch("*/*")
             }) { Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл")) }
-            IconButton(enabled = !busy, onClick = {
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, AppLocalization.text("Говорите"))
+            IconButton(enabled = !busy && !speechListening, onClick = {
+                if (!SpeechRecognizer.isRecognitionAvailable(context) || speechRecognizer == null) {
+                    voiceError = AppLocalization.text("Голосовой ввод недоступен на этом телефоне.")
+                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    speechListening = true
+                    runCatching { speechRecognizer.startListening(recognitionIntent) }
+                        .onFailure { speechListening = false; voiceError = AppLocalization.text("Не удалось запустить распознавание речи.") }
                 }
-                runCatching { speechLauncher.launch(intent) }
-                    .onFailure { onError(AppLocalization.text("Голосовой ввод недоступен на этом телефоне.")) }
-            }) { Icon(Icons.Default.Mic, contentDescription = AppLocalization.text("Голосовой ввод")) }
+            }) {
+                Icon(if (speechListening) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = AppLocalization.text(if (speechListening) "Идёт запись речи" else "Голосовой ввод для Gemini"))
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it.take(4000) },
@@ -3205,34 +3302,7 @@ private fun GeminiScreen(
                 maxLines = 4
             )
             IconButton(enabled = geminiConfigured && !busy && (draft.isNotBlank() || attachment != null), onClick = {
-                val prompt = draft.trim().ifBlank { "Проанализируй прикреплённый файл." }
-                val history = messages.takeLast(12).map {
-                    (if (it.fromAssistant) "model" else "user") to it.text
-                }
-                val file = attachment
-                draft = ""
-                attachment = null
-                messages = messages + GeminiLine(
-                    if (file == null) prompt else "$prompt\n[Вложение: ${file.name}]",
-                    false
-                )
-                busy = true
-                scope.launch {
-                    runCatching {
-                        backend.askGemini(
-                            prompt, languageCode, history,
-                            file?.let { JSONObject().put("name", it.name).put("mime_type", it.mimeType).put("data", it.base64) }
-                        )
-                    }.onSuccess {
-                        messages = messages + GeminiLine(it, true)
-                        if (voiceReplies) speaker.speak(it)
-                    }.onFailure { failure ->
-                        val message = failure.message ?: "Gemini временно недоступен."
-                        messages = messages + GeminiLine(AppLocalization.text(message), true)
-                        onError(message)
-                    }
-                    busy = false
-                }
+                submitGeminiPrompt(draft, attachment)
             }) { Icon(Icons.Default.Send, contentDescription = AppLocalization.text("Отправить")) }
         }
         Text(
