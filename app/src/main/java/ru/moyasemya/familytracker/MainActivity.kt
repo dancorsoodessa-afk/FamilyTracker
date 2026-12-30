@@ -2287,6 +2287,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     var messages by remember { mutableStateOf(listOf<ChatLine>()) }
     var pendingChatMessages by remember { mutableStateOf(emptyList<PendingChatMessageEntity>()) }
     var draft by remember { mutableStateOf("") }
+    var showLargeKeyboard by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
@@ -2632,7 +2633,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         if (cacheMessage != null) {
             Text(AppLocalization.text(cacheMessage!!), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
-        Row(
+        if (!showLargeKeyboard) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
@@ -2648,10 +2649,14 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             IconButton(enabled = conversationId != null && !uploading && !clearing, onClick = { attachmentPicker.launch("*/*") }) {
                 Icon(Icons.Default.AttachFile, contentDescription = AppLocalization.text("Прикрепить файл"))
             }
+            TextButton(onClick = { showLargeKeyboard = !showLargeKeyboard }) {
+                Text("АБВ", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            }
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
+                onValueChange = { },
+                readOnly = true,
+                modifier = Modifier.weight(1f).clickable { showLargeKeyboard = true },
                 placeholder = { Text(AppLocalization.text(if (clearing) "Очистка чата…" else if (uploading) "Отправка файла…" else "Сообщение"), fontSize = 19.sp, fontWeight = FontWeight.Bold) },
                 textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
                 enabled = conversationId != null && !uploading && !clearing
@@ -2659,6 +2664,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
             IconButton(enabled = InputValidation.isMessageValid(draft) && conversationId != null && !uploading && !clearing, onClick = {
                 val text = draft.trim()
                 draft = ""
+                showLargeKeyboard = false
                 val id = conversationId
                 if (id == null) {
                     onError("Чат не выбран")
@@ -2722,6 +2728,20 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                 }
             }) { Icon(Icons.Default.Send, "Отправить") }
         }
+        if (showLargeKeyboard) {
+            FamilyLargeChatKeyboard(
+                onCharacter = { draft += it },
+                onBackspace = {
+                    if (draft.isNotEmpty()) {
+                        val end = draft.offsetByCodePoints(draft.length, -1)
+                        draft = draft.substring(0, end)
+                    }
+                },
+                onSpace = { draft += " " },
+                onNewLine = { draft += "\\n" },
+                onDone = { showLargeKeyboard = false }
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !uploading && !clearing, onClick = {
                 runCatching { backend.clearChatCache() }
@@ -2737,6 +2757,77 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
     }
 }
 
+
+@Composable
+private fun FamilyLargeChatKeyboard(
+    onCharacter: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onSpace: () -> Unit,
+    onNewLine: () -> Unit,
+    onDone: () -> Unit
+) {
+    var english by remember { mutableStateOf(false) }
+    var symbols by remember { mutableStateOf(false) }
+    var upper by remember { mutableStateOf(false) }
+    val rows = when {
+        symbols -> listOf("1234567890", "@#$%&-+()", "*\"'!?.,:;")
+        english && upper -> listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+        english -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        upper -> listOf("ЙЦУКЕНГШЩЗХЪ", "ФЫВАПРОЛДЖЭ", "ЯЧСМИТЬБЮ")
+        else -> listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+            .padding(7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { character ->
+                    LargeKeyboardKey(character.toString()) {
+                        onCharacter(character.toString())
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LargeKeyboardKey(if (english) "EN" else "РУС", weight = 1.15f) { english = !english; symbols = false }
+            LargeKeyboardKey("↑", weight = 0.8f) { upper = !upper }
+            LargeKeyboardKey("ПРОБЕЛ", weight = 2.7f) { onSpace() }
+            LargeKeyboardKey("⌫", weight = 0.9f) { onBackspace() }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LargeKeyboardKey(if (symbols) "АБВ" else "123", weight = 1.1f) { symbols = !symbols }
+            LargeKeyboardKey("↵", weight = 0.8f) { onNewLine() }
+            LargeKeyboardKey("ГОТОВО", weight = 2f) { onDone() }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.LargeKeyboardKey(
+    label: String,
+    weight: Float = 1f,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.weight(weight).height(48.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(9.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                fontSize = if (label.length > 1) 14.sp else 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
 
 @Composable
 private fun MoreScreen(
