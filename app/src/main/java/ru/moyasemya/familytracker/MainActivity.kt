@@ -3599,7 +3599,8 @@ private fun MapLibreMap(
                     })
             )
             baseMarkers += marker
-            // Keep every visible family marker tappable, even if the server omitted its profile ID.\n            markerPins[marker] = pin
+            // Keep every visible family marker tappable, even if the server omitted its profile ID.
+            markerPins[marker] = pin
         }
         zones.forEach { zone ->
             val center = LatLng(zone.latitude, zone.longitude)
@@ -3621,6 +3622,9 @@ private fun MapLibreMap(
     }
     LaunchedEffect(is3D, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
+        map.style?.getLayer("building-3d")?.setProperties(
+            PropertyFactory.visibility(if (is3D) "visible" else "none")
+        )
         val current = map.cameraPosition
         map.cameraPosition = CameraPosition.Builder()
             .target(current.target)
@@ -3646,11 +3650,15 @@ private fun MapLibreMap(
                                 PropertyFactory.fillExtrusionColor(android.graphics.Color.rgb(218, 214, 205)),
                                 PropertyFactory.fillExtrusionBase(Expression.literal(0)),
                                 PropertyFactory.fillExtrusionHeight(Expression.get("render_height")),
-                                PropertyFactory.fillExtrusionOpacity(0.88f)
+                                PropertyFactory.fillExtrusionOpacity(0.88f),
+                                PropertyFactory.visibility(if (is3D) "visible" else "none")
                             )
                         }
                         style.addLayer(buildings)
                     }
+                    style.getLayer("building-3d")?.setProperties(
+                        PropertyFactory.visibility(if (is3D) "visible" else "none")
+                    )
                     nativeMap.value = map
                     map.uiSettings.isCompassEnabled = false
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(46.4825, 30.7233))
