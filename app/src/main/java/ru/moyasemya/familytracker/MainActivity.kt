@@ -385,7 +385,7 @@ private fun FamilyApp(
             val tokenResult = if (firebaseReady) {
                 runCatching { FirebasePushRegistrar.sync(context, backend) }
             } else {
-                Result.failure(IllegalStateException("Firebase Android config is missing"))
+                Result.failure<Unit>(IllegalStateException("Firebase Android config is missing"))
             }
             val health = runCatching { backend.checkPushHealth() }.getOrNull()
             pushWarning = when {
