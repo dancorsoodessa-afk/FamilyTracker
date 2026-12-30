@@ -2106,22 +2106,26 @@ private fun FamilyScreen(
                                         }
                                         Text(AppLocalization.text(locationStatus), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall)
-                                        location?.let {
-                                            Text(AppLocalization.text("Широта: %.5f").format(it.optDouble("latitude")),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall)
-                                            Text(AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall)
-                                            Text(AppLocalization.text(
-                                                if (presenceTimestamp.isNotBlank()) "Дата и время последнего получения: ${formatChatTimestamp(presenceTimestamp)}"
-                                                else "Дата и время последнего получения: нет данных"
-                                            ), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall)
-                                            Text(AppLocalization.text(if (it.isNull("battery_percent")) "Заряд батареи: нет данных" else "Заряд батареи: ${it.optInt("battery_percent")}%"),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall)
-                                        }
+                                        Text(AppLocalization.text(
+                                            if (presenceTimestamp.isNotBlank()) "Дата и время последнего получения: ${formatChatTimestamp(presenceTimestamp)}"
+                                            else "Дата и время последнего получения: нет данных"
+                                        ), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                        Text(location?.let { AppLocalization.text("Широта: %.5f").format(it.optDouble("latitude")) }
+                                            ?: AppLocalization.text("Широта: нет данных"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                        Text(location?.let { AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")) }
+                                            ?: AppLocalization.text("Долгота: нет данных"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
+                                        Text(AppLocalization.text(
+                                            location?.let {
+                                                if (it.isNull("battery_percent")) "Заряд батареи: нет данных"
+                                                else "Заряд батареи: ${it.optInt("battery_percent")}%"
+                                            } ?: "Заряд батареи: нет данных"
+                                        ), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
