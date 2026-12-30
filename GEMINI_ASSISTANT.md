@@ -23,3 +23,9 @@ The app checks the connection when the assistant screen opens. Until a key is co
 ## Data boundaries
 
 The assistant receives only the prompt, recent chat turns, and a file explicitly selected by the user. It does not receive family location, SOS history, contacts, or private chats automatically. The API key remains server-side.
+
+## Личный блокнот и задачи
+- Заметки и задачи хранятся локально в отдельной базе Room на устройстве.
+- В сообщении Gemini приложение передаёт текст заметок и задач (до 16 000 символов) как контекст только для ответа на текущий запрос. Этот контекст не синхронизируется в Supabase.
+- Gemini должен использовать статусы выполнения и сроки из блокнота, не придумывать выполненные действия и просить подтверждение перед изменением записей.
+- Напоминания о задачах планируются на устройстве через WorkManager и не требуют постоянного подключения к интернету.
