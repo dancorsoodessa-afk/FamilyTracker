@@ -5,9 +5,6 @@ on:
     branches:
       - "familytracker-final-audit-v2"
       - "familytracker-map-chat-presence-v6-20261229"
-  pull_request:
-    branches:
-      - "familytracker-final-audit-v2"
   workflow_dispatch:
     inputs:
       version_name:
