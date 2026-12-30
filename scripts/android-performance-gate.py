@@ -26,8 +26,8 @@ require('action === "sos"' in gemini_edge and 'text: "Внимание, вним
         "Gemini Edge Function must generate the exact SOS phrase with Gemini TTS.")
 require("familyConversationId" in main and "createDirectConversation" in main,
         "Both the shared family chat and private member chats must remain available.")
-require("Карточка участника" in main,
-        "The separate participant card must remain available.")
+require("showMapMemberDetails" in main and "selectedMapMember" in main,
+        "The separate participant details card must remain available.")
 require("translateChatMessages" in backend and "family-translate" in backend and
         "auto_translate_chat" in main,
         "Automatic chat translation must remain available.")
