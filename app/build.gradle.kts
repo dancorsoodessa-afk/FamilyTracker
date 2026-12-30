@@ -93,6 +93,6 @@ val verifyMaydaySosAudio by tasks.registering {
 }
 
 // Never produce a release APK with a missing or substituted SOS sound.
-tasks.named("preReleaseBuild").configure {
-    dependsOn(verifyMaydaySosAudio)
+tasks.configureEach {
+    if (name == "preReleaseBuild") dependsOn(verifyMaydaySosAudio)
 }
