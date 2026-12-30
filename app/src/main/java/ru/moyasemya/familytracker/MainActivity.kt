@@ -2738,7 +2738,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                     }
                 },
                 onSpace = { draft += " " },
-                onNewLine = { draft += "\\n" },
+                onNewLine = { draft += "\n" },
                 onDone = { showLargeKeyboard = false }
             )
         }
