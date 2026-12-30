@@ -59,6 +59,22 @@ data class PendingChatMessageEntity(
     val lastError: String? = null
 )
 
+@Entity(
+    tableName = "pending_sos_alerts",
+    indices = [Index("occurredAt"), Index("authUserId"), Index("profileId")]
+)
+data class PendingSosAlertEntity(
+    @PrimaryKey val clientSosId: String,
+    val authUserId: String,
+    val profileId: String,
+    val messageCiphertext: String,
+    val latitudeCiphertext: String?,
+    val longitudeCiphertext: String?,
+    val occurredAt: Long = System.currentTimeMillis(),
+    val attemptCount: Int = 0,
+    val lastError: String? = null
+)
+
 @Dao
 interface LocalFamilyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -101,6 +117,18 @@ interface LocalFamilyDao {
     suspend fun recordChatMessageFailure(clientMessageId: String, error: String): Int
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueueSos(alert: PendingSosAlertEntity)
+
+    @Query("SELECT * FROM pending_sos_alerts ORDER BY occurredAt LIMIT 100")
+    suspend fun pendingSosAlerts(): List<PendingSosAlertEntity>
+
+    @Query("DELETE FROM pending_sos_alerts WHERE clientSosId = :clientSosId")
+    suspend fun deletePendingSos(clientSosId: String): Int
+
+    @Query("UPDATE pending_sos_alerts SET attemptCount = attemptCount + 1, lastError = :error WHERE clientSosId = :clientSosId")
+    suspend fun recordSosFailure(clientSosId: String, error: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueue(event: PendingFamilyEvent)
 
     @Query("SELECT * FROM pending_events WHERE deliveryState = 'PENDING' ORDER BY occurredAt LIMIT 100")
@@ -119,7 +147,7 @@ interface LocalFamilyDao {
     suspend fun pruneSent(before: Long)
 }
 
-@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class, PendingChatMessageEntity::class], version = 4, exportSchema = false)
+@Database(entities = [SafeZoneEntity::class, PendingFamilyEvent::class, PendingChatMessageEntity::class, PendingSosAlertEntity::class], version = 5, exportSchema = false)
 abstract class LocalFamilyDatabase : RoomDatabase() {
     abstract fun familyDao(): LocalFamilyDao
 
@@ -154,13 +182,29 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS pending_sos_alerts (" +
+                        "clientSosId TEXT NOT NULL PRIMARY KEY, " +
+                        "authUserId TEXT NOT NULL, profileId TEXT NOT NULL, " +
+                        "messageCiphertext TEXT NOT NULL, latitudeCiphertext TEXT, " +
+                        "longitudeCiphertext TEXT, occurredAt INTEGER NOT NULL, " +
+                        "attemptCount INTEGER NOT NULL, lastError TEXT)"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_sos_alerts_occurredAt ON pending_sos_alerts(occurredAt)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_sos_alerts_authUserId ON pending_sos_alerts(authUserId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_pending_sos_alerts_profileId ON pending_sos_alerts(profileId)")
+            }
+        }
+
         fun get(context: Context): LocalFamilyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     LocalFamilyDatabase::class.java,
                     "my-family-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }
