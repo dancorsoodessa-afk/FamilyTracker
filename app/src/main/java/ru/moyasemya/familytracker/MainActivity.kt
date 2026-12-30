@@ -3318,21 +3318,72 @@ private fun createLocationMarkerBitmap(context: Context, displayName: String): B
     return bitmap
 }
 
-private fun createDoveMarkerBitmap(context: Context): Bitmap {
+private fun createDoveMarkerBitmap(
+    context: Context,
+    bearingDegrees: Float,
+    wingAngleDegrees: Float
+): Bitmap {
     val density = context.resources.displayMetrics.density
-    val size = (42f * density).toInt().coerceAtLeast(42)
+    val size = (24f * density).toInt().coerceAtLeast(24)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        textSize = 31f * density
-        typeface = Typeface.DEFAULT
-        colorFilter = android.graphics.PorterDuffColorFilter(
-            android.graphics.Color.rgb(146, 146, 146),
-            android.graphics.PorterDuff.Mode.SRC_IN
-        )
+    val scale = size / 48f
+    canvas.save()
+    canvas.scale(scale, scale)
+    // The bird is drawn facing east; rotate its head toward the calculated travel bearing.
+    canvas.rotate(bearingDegrees - 90f, 24f, 24f)
+
+    val body = Path().apply {
+        moveTo(7f, 29f)
+        cubicTo(12f, 34f, 25f, 34f, 33f, 25f)
+        cubicTo(36f, 21f, 38f, 17f, 39f, 14f)
+        cubicTo(34f, 15f, 30f, 17f, 27f, 20f)
+        cubicTo(20f, 18f, 13f, 22f, 7f, 29f)
+        close()
     }
-    canvas.drawText(AppLocalization.text("🕊"), size / 2f, size * 0.76f, paint)
+    val wing = Path().apply {
+        moveTo(22f, 23f)
+        cubicTo(17f, 13f, 10f, 8f, 5f, 12f)
+        cubicTo(8f, 19f, 14f, 25f, 23f, 28f)
+        close()
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(242, 246, 250)
+        style = Paint.Style.FILL
+    }
+    val wingFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(202, 214, 226)
+        style = Paint.Style.FILL
+    }
+    val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(76, 91, 108)
+        style = Paint.Style.STROKE
+        strokeWidth = 1.1f
+    }
+    val beak = Path().apply {
+        moveTo(38f, 15f)
+        lineTo(46f, 13f)
+        lineTo(39f, 19f)
+        close()
+    }
+    canvas.drawPath(body, fill)
+    canvas.drawPath(body, outline)
+    canvas.save()
+    canvas.rotate(wingAngleDegrees, 22f, 24f)
+    canvas.drawPath(wing, wingFill)
+    canvas.drawPath(wing, outline)
+    canvas.restore()
+    canvas.drawCircle(35f, 15.5f, 4.4f, fill)
+    canvas.drawCircle(35f, 15.5f, 4.4f, outline)
+    canvas.drawPath(beak, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(224, 166, 72)
+        style = Paint.Style.FILL
+    })
+    canvas.drawCircle(36.2f, 14.8f, 0.75f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(35, 45, 56)
+        style = Paint.Style.FILL
+    })
+    canvas.restore()
     return bitmap
 }
 
