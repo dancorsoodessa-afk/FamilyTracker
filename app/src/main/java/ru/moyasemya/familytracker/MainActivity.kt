@@ -90,7 +90,7 @@ private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null, val lastSeenAt: String? = null)
-private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false, val isFailed: Boolean = false)
+private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false, val isFailed: Boolean = false, val deliveryStatus: String? = null, val recipientCount: Int = 0, val deliveredCount: Int = 0, val readCount: Int = 0)
 
 private fun ChatLine.toStoredMessage(conversationId: String) = ChatMessageEntity(
     messageId = id,
@@ -105,7 +105,11 @@ private fun ChatLine.toStoredMessage(conversationId: String) = ChatMessageEntity
     deliveredAt = deliveredAt,
     readAt = readAt,
     clientMessageId = clientMessageId,
-    isSystem = isSystem
+    isSystem = isSystem,
+    deliveryStatus = deliveryStatus,
+    recipientCount = recipientCount,
+    deliveredCount = deliveredCount,
+    readCount = readCount
 )
 
 private fun ChatMessageEntity.toChatLine() = ChatLine(
@@ -2334,7 +2338,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
                                 false,
-                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" },
+                                    deliveryStatus = row.optString("delivery_status").takeIf { it.isNotBlank() && it != "null" },
+                                    recipientCount = row.optInt("recipient_count"),
+                                    deliveredCount = row.optInt("delivered_count"),
+                                    readCount = row.optInt("read_count")
                             )
                         }
                     }
@@ -2466,7 +2474,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                 row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
                                 row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
                                 false,
-                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
+                                row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" },
+                                    deliveryStatus = row.optString("delivery_status").takeIf { it.isNotBlank() && it != "null" },
+                                    recipientCount = row.optInt("recipient_count"),
+                                    deliveredCount = row.optInt("delivered_count"),
+                                    readCount = row.optInt("read_count")
                             )
                         }
                     }
@@ -2714,8 +2726,8 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                     if (isMine) {
                         val flightId = message.clientMessageId ?: message.id
                         DoveFlightReceipt(
-                            isDelivered = message.deliveredAt != null,
-                            isRead = message.readAt != null,
+                            isDelivered = message.deliveryStatus == "delivered" || message.deliveryStatus == "read",
+                            isRead = message.deliveryStatus == "read",
                             shouldFly = flightId in flyingMessageIds,
                             isFailed = message.isFailed,
                             onFlightFinished = {
@@ -2828,7 +2840,11 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                     row.optString("read_at").takeIf { it.isNotBlank() && it != "null" },
                                     row.optString("sender_id").takeIf { it.isNotBlank() && it != "null" },
                                     false,
-                                    row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" }
+                                    row.optString("client_message_id").takeIf { it.isNotBlank() && it != "null" },
+                                    deliveryStatus = row.optString("delivery_status").takeIf { it.isNotBlank() && it != "null" },
+                                    recipientCount = row.optInt("recipient_count"),
+                                    deliveredCount = row.optInt("delivered_count"),
+                                    readCount = row.optInt("read_count")
                                 )
                             }
                         }
