@@ -311,5 +311,6 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analyseert persoonlijke notities. Inhoud wordt rechtstreeks naar Google gestuurd, niet naar Supabase.",
   "ежегодно": "jaarlijks",
   "Удалить событие?": "Gebeurtenis verwijderen?",
-  "Подключить личного агента": "Persoonlijke assistent verbinden"
+  "Подключить личного агента": "Persoonlijke assistent verbinden",
+  "Напомнить за минут до события (0 — в момент события, -1 — без напоминания)": "Herinner minuten vóór de gebeurtenis (0 = op het tijdstip, -1 = uit)"
 }

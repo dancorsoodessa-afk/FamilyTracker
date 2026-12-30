@@ -311,5 +311,6 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analysis uses personal entries. Content is sent directly to Google, not Supabase.",
   "ежегодно": "annually",
   "Удалить событие?": "Delete event?",
-  "Подключить личного агента": "Connect personal agent"
+  "Подключить личного агента": "Connect personal agent",
+  "Напомнить за минут до события (0 — в момент события, -1 — без напоминания)": "Remind minutes before the event (0 = at event time, -1 = off)"
 }

@@ -311,5 +311,6 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analizează notele personale. Conținutul este trimis direct la Google, nu la Supabase.",
   "ежегодно": "anual",
   "Удалить событие?": "Ștergi evenimentul?",
-  "Подключить личного агента": "Conectează asistentul personal"
+  "Подключить личного агента": "Conectează asistentul personal",
+  "Напомнить за минут до события (0 — в момент события, -1 — без напоминания)": "Amintește cu câte minute înainte (0 = la ora evenimentului, -1 = dezactivat)"
 }

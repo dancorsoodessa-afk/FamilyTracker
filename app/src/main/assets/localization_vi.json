@@ -311,5 +311,6 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini phân tích ghi chú cá nhân. Nội dung được gửi trực tiếp đến Google, không gửi đến Supabase.",
   "ежегодно": "hằng năm",
   "Удалить событие?": "Xóa sự kiện?",
-  "Подключить личного агента": "Kết nối trợ lý cá nhân"
+  "Подключить личного агента": "Kết nối trợ lý cá nhân",
+  "Напомнить за минут до события (0 — в момент события, -1 — без напоминания)": "Nhắc trước sự kiện bao nhiêu phút (0 = đúng giờ sự kiện, -1 = tắt)"
 }

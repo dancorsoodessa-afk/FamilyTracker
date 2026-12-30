@@ -34,6 +34,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.work.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,7 +58,7 @@ data class PersonalCalendarEvent(
     val title: String,
     val details: String = "",
     val eventAt: Long,
-    val reminderMinutes: Int = 0,
+    val reminderMinutes: Int = -1,
     val isAnnual: Boolean = false,
     val category: String = "event",
     val createdAt: Long = System.currentTimeMillis()
@@ -74,17 +76,23 @@ interface PersonalCalendarDao {
     suspend fun delete(id: String)
 }
 
-@Database(entities = [PersonalCalendarEvent::class], version = 1, exportSchema = false)
+@Database(entities = [PersonalCalendarEvent::class], version = 2, exportSchema = false)
 abstract class PersonalCalendarDatabase : RoomDatabase() {
     abstract fun calendarDao(): PersonalCalendarDao
     companion object {
         @Volatile private var instance: PersonalCalendarDatabase? = null
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Version 1 used zero for "no reminder"; version 2 reserves zero for the event time.
+                database.execSQL("UPDATE personal_calendar_events SET reminderMinutes = -1 WHERE reminderMinutes = 0")
+            }
+        }
         fun get(context: Context): PersonalCalendarDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext,
                 PersonalCalendarDatabase::class.java,
                 "personal-calendar.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }
@@ -136,7 +144,9 @@ internal object GeminiPrivateAgent {
             val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, now.toLocalDate()) else
                 java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalDate()
             val at = eventDate.atTime(java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).toLocalTime()).format(dateFormat)
-            "- ${event.title}; дата=$at; ежегодно=${event.isAnnual}; категория=${event.category}; напоминание за ${event.reminderMinutes} минут"
+            val reminderText = if (event.reminderMinutes < 0) "без напоминания"
+                else "за ${event.reminderMinutes} минут до события"
+            "- ${event.title}; дата=$at; ежегодно=${event.isAnnual}; категория=${event.category}; напоминание=$reminderText"
         }.ifBlank { "Событий календаря нет." }
         val prompt = """
             Текущая дата и время: ${now.format(dateFormat)}.
@@ -290,7 +300,7 @@ private suspend fun seedUkrainianHistoricalDates(
         dao.save(PersonalCalendarEvent(
             UUID.randomUUID().toString(), title,
             "Историческая, народная или религиозная дата Украины. Повторяется ежегодно; официальный статус и выходной день могут меняться.",
-            timestamp, 0, true, category
+            timestamp, -1, true, category
         ))
     }
     prefs.edit().putBoolean("ukraine_dates_seeded_v1", true).apply()
@@ -349,7 +359,7 @@ internal object PersonalCalendarAlarmScheduler {
     }
 
     fun schedule(context: Context, event: PersonalCalendarEvent, targetYear: Int? = null) {
-        if (event.reminderMinutes <= 0) {
+        if (event.reminderMinutes < 0) {
             cancel(context, event.id)
             return
         }
@@ -436,6 +446,7 @@ class PersonalEventAlarmReceiver : android.content.BroadcastReceiver() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             try {
                 val event = PersonalCalendarDatabase.get(context).calendarDao().get(eventId) ?: return@launch
+                if (event.reminderMinutes < 0) return@launch
                 val year = intent.getIntExtra(
                     "event_year",
                     java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).year
@@ -537,7 +548,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
         var dateText by remember(initial?.id) {
             mutableStateOf(initial?.eventAt?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(formatter) }.orEmpty())
         }
-        var reminder by remember(initial?.id) { mutableStateOf(initial?.reminderMinutes?.toString() ?: "60") }
+        var reminder by remember(initial?.id) { mutableStateOf(initial?.reminderMinutes?.toString() ?: "0") }
         var annual by remember(initial?.id) { mutableStateOf(initial?.isAnnual ?: false) }
         var error by remember { mutableStateOf<String?>(null) }
         AlertDialog(
@@ -548,7 +559,12 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                     OutlinedTextField(title, { title = it.take(120) }, label = { Text(AppLocalization.text("Название")) }, singleLine = true)
                     OutlinedTextField(details, { details = it.take(2000) }, label = { Text(AppLocalization.text("Описание")) }, minLines = 2)
                     OutlinedTextField(dateText, { dateText = it; error = null }, label = { Text(AppLocalization.text("Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ")) }, singleLine = true)
-                    OutlinedTextField(reminder, { reminder = it.filter(Char::isDigit).take(5) }, label = { Text(AppLocalization.text("Напомнить за минут (0 — без напоминания)")) }, singleLine = true)
+                    OutlinedTextField(
+                        reminder,
+                        { value -> reminder = value.filterIndexed { index, char -> char.isDigit() || (index == 0 && char == '-') }.take(6) },
+                        label = { Text(AppLocalization.text("Напомнить за минут до события (0 — в момент события, -1 — без напоминания)")) },
+                        singleLine = true
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(annual, { annual = it })
                         Text(AppLocalization.text("Повторять каждый год"))
@@ -560,7 +576,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     val date = runCatching { LocalDateTime.parse(dateText, formatter).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
                     val minutes = reminder.toIntOrNull()
-                    if (title.isBlank() || date == null || minutes == null || minutes !in 0..43200) {
+                    if (title.isBlank() || date == null || minutes == null || minutes !in -1..43200) {
                         error = "Проверь название, дату и напоминание."
                         return@TextButton
                     }
@@ -572,7 +588,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                         dao.save(event)
                         PersonalCalendarAlarmScheduler.cancel(context, event.id)
                         schedulePersonalCalendarReminder(context, event)
-                        if (event.reminderMinutes > 0) PersonalCalendarAlarmScheduler.requestExactAlarmAccess(context)
+                        if (event.reminderMinutes >= 0) PersonalCalendarAlarmScheduler.requestExactAlarmAccess(context)
                         PersonalAgentScheduler.onDataChanged(context)
                         refreshToken++
                         showEditor = false
@@ -664,6 +680,7 @@ class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : 
         val eventId = inputData.getString("event_id") ?: return Result.failure()
         val event = PersonalCalendarDatabase.get(applicationContext).calendarDao().get(eventId)
             ?: return Result.success()
+        if (event.reminderMinutes < 0) return Result.success()
         val year = inputData.getInt(
             "event_year",
             java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).year
