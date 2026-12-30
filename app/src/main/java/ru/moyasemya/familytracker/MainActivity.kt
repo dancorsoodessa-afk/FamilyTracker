@@ -2067,14 +2067,16 @@ private fun FamilyScreen(
                             val profileId = member.optString("profile_id").ifBlank { member.optString("user_id") }
                             val location = (0 until familyLocations.length()).mapNotNull { familyLocations.optJSONObject(it) }
                                 .firstOrNull { it.optString("profile_id") == profileId }
-                            val locationTimestamp = location?.let { latestLocationTimestamp(it) }.orEmpty()
+                            val locationTimestamp = location?.optString("recorded_at")
+                                ?.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                            val presenceTimestamp = location?.optString("last_seen_at")
+                                ?.takeIf { it.isNotBlank() && it != "null" } ?: locationTimestamp
                             val locationStatus = when {
                                 location == null -> "Местоположение неизвестно"
                                 locationTimestamp.isBlank() -> "Последнее известное местоположение; время неизвестно"
                                 else -> "Последнее известное местоположение: ${formatChatTimestamp(locationTimestamp)}"
                             }
-                            val memberOnline = location != null &&
-                                !isLocationStale(latestLocationTimestamp(location))
+                            val memberOnline = location != null && !isLocationStale(presenceTimestamp)
                             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selectedMemberId = profileId }) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
