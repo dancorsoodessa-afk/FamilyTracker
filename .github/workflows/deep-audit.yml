@@ -134,8 +134,8 @@ jobs:
               matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
-                  with path.open("r", encoding="utf-8", errors="replace") as source:
-                      for line_number, line in enumerate(source, 1):
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  for line_number, line in enumerate(lines, 1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
@@ -161,7 +161,11 @@ jobs:
                                               "entropy": round(entropy(value), 2),
                                               "contains_credential_label": bool(re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value))
                                           }
-                                      safe_context["is_kotlin_metadata_annotation"] = bool(re.match(r"^\s*@(?:kotlin\.jvm\.internal\.)?Metadata\b", line))
+                                      metadata_window = lines[max(0, line_number - 9):line_number]
+                                      safe_context["is_kotlin_metadata_annotation"] = any(
+                                          re.match(r"^\s*@(?:kotlin\.jvm\.internal\.)?Metadata\b", candidate)
+                                          for candidate in metadata_window
+                                      )
                                       matches[value] = {
                                           "source_file": str(path.relative_to(root)),
                                           "source_line": line_number,
