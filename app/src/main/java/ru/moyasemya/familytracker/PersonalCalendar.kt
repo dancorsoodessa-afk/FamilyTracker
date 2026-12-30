@@ -175,8 +175,8 @@ class PersonalAgentWorker(context: Context, params: WorkerParameters) : Coroutin
                 NotificationCompat.Builder(applicationContext, "personal_agent")
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentTitle("Личный помощник")
-                    .setContentText(answer.take(180))
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(answer))
+                    .setContentText("Откройте приложение: есть новые рекомендации по вашим записям.")
+                    .setStyle(NotificationCompat.BigTextStyle().bigText("Личный помощник подготовил обзор задач и событий. Подробности доступны только в приложении."))
                     .setAutoCancel(true).build()
             )
         }
@@ -425,10 +425,16 @@ fun PersonalAgentSummarySection(modifier: Modifier = Modifier) {
             kotlinx.coroutines.delay(5000)
         }
     }
-    if (summary.isNotBlank()) {
-        Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(AppLocalization.text("Подсказки личного помощника"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(AppLocalization.text("Подсказки личного помощника"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (summary.isBlank() && !GeminiPrivateAgent.hasApiKey(context)) {
+                Text(AppLocalization.text("Чтобы агент анализировал записи автоматически, добавьте ключ Gemini во вкладке помощника."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (summary.isBlank()) {
+                Text(AppLocalization.text("Личный помощник готовит первый обзор. Для анализа нужна сеть."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
                 Text(summary, style = MaterialTheme.typography.bodyMedium)
                 Text(AppLocalization.text("Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase."),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
