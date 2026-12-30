@@ -404,18 +404,8 @@ class FamilyBackend(context: Context) {
                 .put("p_conversation_id", conversationId)
                 .put("p_body", body)
                 .put("p_client_message_id", clientMessageId))
-        val messageId = result.optString("value")
-        if (messageId.isNotBlank()) {
-            // The message is already stored. A push failure must never make the
-            // sender see a failed message or retry and create a duplicate.
-            runCatching {
-                request("POST", "/functions/v1/family-push",
-                    deviceArgs()
-                        .put("type", "message")
-                        .put("conversation_id", conversationId)
-                        .put("message_id", messageId))
-            }
-        }
+        // Chat delivery is in-app through Realtime with REST sync fallback.
+        // No Firebase/FCM request is made from the Android client.
         result
     }
 
