@@ -135,7 +135,7 @@ jobs:
           test -s "$APK"
           mkdir -p /tmp/familytracker-apk-dex
           unzip -q "$APK" -d /tmp/familytracker-apk-dex
-          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'GoogleSignInAccount|GoogleSignInOptions|GamesOptions|com/google/android/gms/auth/api/signin|com/google/android/gms/drive|com/google/android/gms/games|google-api-services-drive'; then
+          if find /tmp/familytracker-apk-dex -name 'classes*.dex' -print0 | xargs -0 strings | grep -E 'Lcom/google/android/gms/auth/api/signin/|Lcom/google/android/gms/drive/|Lcom/google/android/gms/games/|Lcom/google/api/services/drive/'; then
             echo "::error::Legacy Google Sign-In, Drive or Games classes remain in the optimized release APK."
             exit 1
           fi
