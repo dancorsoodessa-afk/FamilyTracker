@@ -2,7 +2,7 @@
 -- Realtime SELECT is limited to conversations containing a device profile owned
 -- by auth.uid(); anonymous users and non-members receive no table access.
 
-create or replace function public.device_can_read_conversation(p_conversation_id uuid)
+create or replace function private.device_can_read_conversation(p_conversation_id uuid)
 returns boolean
 language sql
 stable
@@ -18,8 +18,8 @@ as $function$
   );
 $function$;
 
-revoke all on function public.device_can_read_conversation(uuid) from public, anon;
-grant execute on function public.device_can_read_conversation(uuid) to authenticated;
+revoke all on function private.device_can_read_conversation(uuid) from public, anon;
+grant execute on function private.device_can_read_conversation(uuid) to authenticated;
 
 drop policy if exists deny_direct_access on public.device_messages;
 drop policy if exists device_messages_select_conversation_members on public.device_messages;
@@ -28,7 +28,7 @@ create policy device_messages_select_conversation_members
   on public.device_messages
   for select
   to authenticated
-  using (public.device_can_read_conversation(conversation_id));
+  using (private.device_can_read_conversation(conversation_id));
 
 revoke all on public.device_messages from public, anon;
 grant select on public.device_messages to authenticated;
