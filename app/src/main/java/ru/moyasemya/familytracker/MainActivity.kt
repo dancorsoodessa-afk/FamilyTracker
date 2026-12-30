@@ -2876,7 +2876,7 @@ private fun MoreScreen(
         Spacer(Modifier.height(12.dp))
         Text(AppLocalization.text("Крупная клавиатура"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            AppLocalization.text("Включите клавиатуру «Моя семья» в настройках Android. Символы крупные и жирные."),
+            AppLocalization.text("Включите клавиатуру «Моя семья» в настройках Android. Доступны русский, украинский и английский языки. Переключение — кнопкой RU / UK / EN. Символы крупные и жирные."),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
