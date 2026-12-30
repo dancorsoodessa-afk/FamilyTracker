@@ -2158,22 +2158,14 @@ private fun FamilyScreen(
                             fontWeight = FontWeight.Bold)
                         Text(AppLocalization.text(if (memberOnline) "В сети" else "Не в сети"),
                             color = if (memberOnline) FamilyDesign.Success else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(AppLocalization.text(
-                            locationTimestamp?.let { "Последнее местоположение: ${formatChatTimestamp(it)}" }
-                                ?: "Последнее местоположение: нет данных"
-                        ))
-                        Text(AppLocalization.text(
-                            lastSeenTimestamp?.let { "Дата и время последнего получения: ${formatChatTimestamp(it)}" }
-                                ?: "Дата и время последнего получения: нет данных"
-                        ))
-                        Text(AppLocalization.text(
-                            location?.let { "Широта: %.5f".format(it.optDouble("latitude")) }
-                                ?: "Широта: нет данных"
-                        ))
-                        Text(AppLocalization.text(
-                            location?.let { "Долгота: %.5f".format(it.optDouble("longitude")) }
-                                ?: "Долгота: нет данных"
-                        ))
+                        Text(AppLocalization.text("Последнее местоположение"))
+                        Text(locationTimestamp?.let { formatChatTimestamp(it) } ?: AppLocalization.text("Нет данных"))
+                        Text(AppLocalization.text("Дата и время последнего получения"))
+                        Text(lastSeenTimestamp?.let { formatChatTimestamp(it) } ?: AppLocalization.text("Нет данных"))
+                        Text(location?.let { AppLocalization.text("Широта: %.5f").format(it.optDouble("latitude")) }
+                            ?: AppLocalization.text("Широта: нет данных"))
+                        Text(location?.let { AppLocalization.text("Долгота: %.5f").format(it.optDouble("longitude")) }
+                            ?: AppLocalization.text("Долгота: нет данных"))
                         Text(AppLocalization.text(
                             location?.let {
                                 if (it.isNull("battery_percent")) "Заряд батареи: нет данных"
