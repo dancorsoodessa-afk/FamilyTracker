@@ -269,7 +269,24 @@ jobs:
                       and safe_context.get("is_kotlin_metadata_annotation") is True
                       and source_path.startswith(("sources/androidx/", "sources/kotlin/", "sources/kotlinx/", "sources/okhttp3/"))
                   )
-                  benign = is_benign(pattern, value) or dependency_metadata
+                  # Narrow, source-verified dependency literals: these are fixed class/MIME
+                  # identifiers in pinned upstream libraries, not user data or credentials.
+                  dependency_literal = (
+                      pattern == "LinkFinder"
+                      and (
+                          (
+                              source_path == "sources/kotlinx/coroutines/debug/AgentPremain.java"
+                              and int(metadata.get("source_line") or 0) == 31
+                              and value == '"kotlin/coroutines/jvm/internal/DebugProbesKt"'
+                          )
+                          or (
+                              source_path == "sources/okhttp3/FormBody.java"
+                              and int(metadata.get("source_line") or 0) == 174
+                              and value == '"application/x-www-form-urlencoded"'
+                          )
+                      )
+                  )
+                  benign = is_benign(pattern, value) or dependency_metadata or dependency_literal
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
                   location = {
