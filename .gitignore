@@ -6,3 +6,4 @@ local.properties
 /.kotlin/
 *.iml
 /captures/
+/app/google-services.json
