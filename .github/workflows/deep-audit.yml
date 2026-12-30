@@ -54,7 +54,7 @@ jobs:
             echo "::error::A removed regional offline-map downloader is still referenced."
             exit 1
           fi
-          echo "Dependency check passed: no Google Sign-In, Drive or Games Android SDK; legacy Sign-In APIs removed from Play Services Base."
+          echo "Dependency check passed: no Google Sign-In, Drive or Games Android SDK; standalone Google Sign-In SDK absent; shared Play Services Base runtime is current."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
@@ -96,7 +96,7 @@ jobs:
           gradle :app:dependencyInsight --dependency play-services-basement --configuration releaseRuntimeClasspath --no-daemon
           gradle :app:dependencyInsight --dependency play-services-base --configuration releaseRuntimeClasspath --no-daemon
           gradle :app:dependencyInsight --dependency org.maplibre --configuration releaseRuntimeClasspath --no-daemon
-          echo '=== Transformed consumer rules containing legacy Sign-In or MapLibre references ==='
+          echo '=== Transformed Play Services consumer rules used by the release build ==='
           python3 - <<'PY'
           import glob
           from pathlib import Path
