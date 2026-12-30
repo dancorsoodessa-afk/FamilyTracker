@@ -371,12 +371,25 @@ private fun FamilyApp(
     stopTracking: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val backend = remember { FamilyBackend(context) }
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
     LaunchedEffect(signedIn, hasProfile) {
-        if (signedIn && hasProfile) runCatching { FirebasePushRegistrar.sync(context, backend) }
+        if (signedIn && hasProfile) {
+            runCatching { FirebasePushRegistrar.sync(context, backend) }
+            PersonalAgentScheduler.onAppOpened(context)
+        }
+    }
+    DisposableEffect(lifecycleOwner, signedIn, hasProfile) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && signedIn && hasProfile) {
+                PersonalAgentScheduler.onAppOpened(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     Box(Modifier.fillMaxSize()) {
         if (!signedIn) {
@@ -2135,6 +2148,10 @@ private fun FamilyScreen(
             }
             Spacer(Modifier.height(16.dp))
             NotebookSection(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            PersonalCalendarSection(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            PersonalAgentSummarySection(Modifier.fillMaxWidth())
         }
         if (error != null) Text(AppLocalization.text(error), color = MaterialTheme.colorScheme.error)
     }
@@ -3068,7 +3085,7 @@ private fun GeminiScreen(
     var attachmentError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { backend.isGeminiConfigured() }
+        runCatching { backend.isGeminiConfigured() || GeminiPrivateAgent.hasApiKey(context) }
             .onSuccess { geminiConfigured = it }
             .onFailure { keyError = it.message ?: "Не удалось проверить настройки Gemini." }
         checkingGemini = false
@@ -3326,9 +3343,13 @@ private fun GeminiScreen(
                     scope.launch {
                         keyBusy = true
                         keyError = null
-                        runCatching { backend.configureGeminiKey(keyDraft) }
+                        runCatching {
+                            GeminiPrivateAgent.saveApiKey(context, keyDraft)
+                            backend.configureGeminiKey(keyDraft)
+                        }
                             .onSuccess {
                                 geminiConfigured = true
+                                PersonalAgentScheduler.onAppOpened(context)
                                 keyDialog = false
                                 keyDraft = ""
                                 keyError = null
