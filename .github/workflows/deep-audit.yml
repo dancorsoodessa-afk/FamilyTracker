@@ -426,6 +426,7 @@ jobs:
           import base64, hashlib, json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
+          import xml.etree.ElementTree as ET
 
           exit_code = int(sys.argv[1])
           jadx_exit = int(sys.argv[2])
@@ -492,7 +493,6 @@ jobs:
               try:
                   firebase_data = json.loads(firebase_config.read_text(encoding="utf-8"))
                   firebase_api_key = firebase_data["client"][0]["api_key"][0]["current_key"]
-                  import xml.etree.ElementTree as ET
                   strings_root = ET.parse(firebase_strings).getroot()
                   embedded_keys = {
                       (element.text or "").strip()
@@ -500,7 +500,7 @@ jobs:
                       if element.attrib.get("name") == "google_api_key"
                   }
                   firebase_api_key_verified = bool(firebase_api_key) and firebase_api_key in embedded_keys
-              except (OSError, ValueError, KeyError, IndexError, TypeError):
+              except (OSError, ValueError, KeyError, IndexError, TypeError, ET.ParseError):
                   firebase_api_key_verified = False
 
           def is_benign(pattern_name, value, file_path=None, line_number=None):
