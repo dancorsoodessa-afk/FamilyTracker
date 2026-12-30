@@ -303,5 +303,13 @@
   "Новое событие": "Eveniment nou",
   "Изменить событие": "Editează evenimentul",
   "Подсказки личного помощника": "Sugestiile asistentului personal",
-  "Повторять каждый год": "Repetă în fiecare an"
+  "Повторять каждый год": "Repetă în fiecare an",
+  "Описание": "Descriere",
+  "Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ": "Data și ora: ZZ.LL.AAAA HH:MM",
+  "Напомнить за минут (0 — без напоминания)": "Amintește cu minute înainte (0 — fără memento)",
+  "Проверь название, дату и напоминание.": "Verifică titlul, data și mementoul.",
+  "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analizează notele personale. Conținutul este trimis direct la Google, nu la Supabase.",
+  "ежегодно": "anual",
+  "Удалить событие?": "Ștergi evenimentul?",
+  "Подключить личного агента": "Conectează asistentul personal"
 }
