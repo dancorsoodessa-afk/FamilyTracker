@@ -6,24 +6,30 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.net.Uri
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.util.Log
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import java.util.LinkedHashSet
+import java.util.Locale
 
 class SosAlertForegroundService : Service() {
     private val activeAlertIds = LinkedHashSet<String>()
     private val mutedAlertIds = LinkedHashSet<String>()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var preferences: SharedPreferences
-    private var sosPlayer: MediaPlayer? = null
-    private var missingSoundLogged = false
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
     private var foregroundStarted = false
     private var foregroundAlertId: String? = null
     private var languageTag = "ru"
+    private var utteranceSequence = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -50,7 +56,7 @@ class SosAlertForegroundService : Service() {
         }
 
         if (activeAlertIds.isEmpty()) {
-            stopSosSound()
+            stopSosSpeech()
             if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
             foregroundStarted = false
             foregroundAlertId = null
@@ -59,7 +65,7 @@ class SosAlertForegroundService : Service() {
         }
 
         updateNotifications()
-        ensureSosSound()
+        ensureSosSpeech()
         return START_STICKY
     }
 
@@ -116,7 +122,7 @@ class SosAlertForegroundService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(AppLocalization.text("Сигнал SOS"))
-    .setContentText(AppLocalization.text("Сигнал SOS! Нужна помощь."))
+            .setContentText(AppLocalization.text("Сигнал SOS! Нужна помощь."))
             .setContentIntent(openIntent)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -126,63 +132,109 @@ class SosAlertForegroundService : Service() {
             .build()
     }
 
-    private fun ensureSosSound() {
-        if (activeAlertIds.isEmpty() || sosPlayer != null) return
-        val soundResource = resources.getIdentifier("mayday_sos", "raw", packageName)
-        if (soundResource == 0) {
-            if (!missingSoundLogged) {
-                Log.e("FamilyTrackerSOS", "Bundled MayDay SOS audio resource is unavailable")
-                missingSoundLogged = true
-            }
-            return
-        }
-
-        val player = MediaPlayer()
-        sosPlayer = player
-        runCatching {
-            // Configure alarm audio before preparing the player. The original
-            // MayDay MP3 is bundled as a raw Android resource and loops locally.
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            player.setDataSource(
-                applicationContext,
-                Uri.parse("android.resource://$packageName/$soundResource")
-            )
-            player.isLooping = true
-            player.setVolume(1.0f, 1.0f)
-            player.setOnPreparedListener { prepared ->
-                if (sosPlayer === prepared && activeAlertIds.isNotEmpty()) {
-                    runCatching { prepared.start() }.onFailure {
-                        if (sosPlayer === prepared) sosPlayer = null
-                        runCatching { prepared.release() }
+    private fun ensureSosSpeech() {
+        if (activeAlertIds.isEmpty() || textToSpeech != null) return
+        val engine = runCatching {
+            TextToSpeech(applicationContext) { status ->
+                mainHandler.post {
+                    val current = textToSpeech ?: return@post
+                    if (current !== engineReference.get()) return@post
+                    if (status != TextToSpeech.SUCCESS) {
+                        Log.e(TAG, "Android TextToSpeech initialization failed")
+                        stopSosSpeech()
+                        return@post
                     }
-                } else {
-                    runCatching { prepared.release() }
+
+                    val russian = Locale.forLanguageTag("ru-RU")
+                    var languageStatus = runCatching { current.setLanguage(russian) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        languageStatus = runCatching { current.setLanguage(Locale.getDefault()) }
+                            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    }
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        Log.e(TAG, "No supported TextToSpeech voice is installed")
+                        stopSosSpeech()
+                        return@post
+                    }
+
+                    runCatching {
+                        current.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ALARM)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        current.setSpeechRate(0.9f)
+                        current.setPitch(1.0f)
+                    }
+                    current.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post {
+                                if (textToSpeech === current && activeAlertIds.isNotEmpty()) {
+                                    speakNext(current)
+                                }
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post {
+                                if (textToSpeech === current) {
+                                    Log.e(TAG, "TextToSpeech failed while speaking SOS alert")
+                                    stopSosSpeech()
+                                }
+                            }
+                        }
+                    })
+                    ttsReady = true
+                    speakNext(current)
                 }
             }
-            player.setOnErrorListener { failedPlayer, what, extra ->
-                Log.e("FamilyTrackerSOS", "MayDay audio playback failed: $what/$extra")
-                if (sosPlayer === failedPlayer) sosPlayer = null
-                runCatching { failedPlayer.release() }
-                true
-            }
-            player.prepareAsync()
-        }.onFailure {
-            if (sosPlayer === player) sosPlayer = null
-            runCatching { player.release() }
-            Log.e("FamilyTrackerSOS", "Unable to prepare bundled MayDay SOS audio", it)
+        }.getOrNull()
+        if (engine == null) {
+            Log.e(TAG, "Unable to create Android TextToSpeech engine")
+            return
+        }
+        engineReference.set(engine)
+        textToSpeech = engine
+    }
+
+    private val engineReference = java.util.concurrent.atomic.AtomicReference<TextToSpeech?>()
+
+    private fun speakNext(engine: TextToSpeech) {
+        if (textToSpeech !== engine || !ttsReady || activeAlertIds.isEmpty()) return
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+        }
+        val result = runCatching {
+            engine.speak(
+                SOS_PHRASE,
+                TextToSpeech.QUEUE_FLUSH,
+                params,
+                "family-sos-${++utteranceSequence}"
+            )
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) {
+            Log.e(TAG, "TextToSpeech rejected SOS speech request")
+            stopSosSpeech()
         }
     }
 
-    private fun stopSosSound() {
-        val player = sosPlayer ?: return
-        sosPlayer = null
-        runCatching { if (player.isPlaying) player.stop() }
-        runCatching { player.release() }
+    private fun stopSosSpeech() {
+        val engine = textToSpeech
+        textToSpeech = null
+        engineReference.set(null)
+        ttsReady = false
+        if (engine != null) {
+            runCatching { engine.stop() }
+            runCatching { engine.shutdown() }
+        }
     }
 
     private fun persistState() {
@@ -200,7 +252,7 @@ class SosAlertForegroundService : Service() {
                 AppLocalization.text("Голосовые предупреждения SOS"),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = AppLocalization.text("Повторяющийся сигнал SOS из встроенного аудиофайла")
+                description = AppLocalization.text("Повторяющееся голосовое предупреждение SOS")
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 800)
                 setSound(null, null)
@@ -210,7 +262,7 @@ class SosAlertForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        stopSosSound()
+        stopSosSpeech()
         super.onDestroy()
     }
 
@@ -220,6 +272,8 @@ class SosAlertForegroundService : Service() {
         1000 + (alertId.hashCode() and 0x000FFFFF)
 
     companion object {
+        private const val TAG = "FamilyTrackerSOS"
+        private const val SOS_PHRASE = "Внимание, внимание"
         private const val PREFERENCES = "family_sos_alerts"
         private const val ACTIVE_IDS = "active_alert_ids"
         private const val MUTED_IDS = "muted_alert_ids"
