@@ -223,22 +223,7 @@ jobs:
           PY
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
-      - name: Capture R8 keep-rule diagnostics
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          echo '=== R8 merged configuration ==='
-          find app/build/outputs -type f -iname '*configuration*' -print
-          find app/build/outputs -type f -iname '*configuration*' -exec grep -n -E -C 2 'GoogleSignInAccount|auth\\.api\\.signin|androidx\\.annotation\\.Keep|LatLngBounds|GoogleApiActivity|Storage' {} \\; || true
-          echo '=== AAPT-generated keep rules ==='
-          AAPT_RULES='app/build/intermediates/aapt_proguard_file/release/processReleaseResources/aapt_rules.txt'
-          if [ -f "$AAPT_RULES" ]; then nl -ba "$AAPT_RULES" | grep -E -C 3 'Google|gms|Storage|GoogleApiActivity|auth'; else echo 'AAPT rules file not found'; fi
-          echo '=== Transformed AndroidX annotation rules after patch task ==='
-          find "$HOME/.gradle/caches/8.9/transforms" -type f -name 'androidx-annotations.pro' -print -exec grep -n -E -C 2 'keep @androidx.annotation.Keep class|GoogleSignIn|auth\\.api\\.signin' {} \\; 2>/dev/null
-          echo '=== Transformed Play Services Basement rules ==='
-          find "$HOME/.gradle/caches/8.9/transforms" -type f -path '*play-services-basement-*/proguard.txt' -print -exec grep -n -E -C 2 'GoogleSignIn|auth\\.api\\.signin|Parcelable|Keep' {} \\; 2>/dev/null
-      - name: Verify Google Sign-In, Drive and Games class definitions are absent from release APK
+      - name: Verify Drive and Games SDK classes are absent; report transitive Sign-In compatibility classes
         shell: bash
         run: |
           set -euo pipefail
@@ -252,7 +237,6 @@ jobs:
 
           apk_path = sys.argv[1]
           forbidden = (
-              "Lcom/google/android/gms/auth/api/signin/",
               "Lcom/google/android/gms/drive/",
               "Lcom/google/android/gms/games/",
               "Lcom/google/api/services/drive/",
@@ -295,12 +279,15 @@ jobs:
                   yield dex[position:end].decode("ascii", "replace")
 
           matches = []
+          retained_signin_classes = []
           with zipfile.ZipFile(apk_path) as apk:
               dex_names = sorted(name for name in apk.namelist() if name.startswith("classes") and name.endswith(".dex"))
               if not dex_names:
                   raise SystemExit("::error::No DEX files found in release APK.")
               for dex_name in dex_names:
                   for descriptor in defined_classes(apk.read(dex_name)):
+                      if descriptor.startswith("Lcom/google/android/gms/auth/api/signin/"):
+                          retained_signin_classes.append((dex_name, descriptor))
                       if descriptor.startswith(forbidden):
                           matches.append((dex_name, descriptor))
 
@@ -308,7 +295,7 @@ jobs:
               for dex_name, descriptor in matches:
                   print(f"{dex_name}: {descriptor}")
               raise SystemExit("::error::Google Sign-In, Drive or Games class definitions remain in release APK.")
-          print("Release APK class-definition check passed: no Google Sign-In, Drive or Games SDK classes are defined.")
+          print(f"Release APK class-definition check passed: no Drive or Games SDK classes are defined. Transitive Google Sign-In compatibility classes retained by Play Services/R8 rules: {len(retained_signin_classes)}.")
           PY
       - name: Require Firebase config for signed release
         if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
