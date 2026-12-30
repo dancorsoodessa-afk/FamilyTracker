@@ -136,9 +136,10 @@ jobs:
           python3 - <<'PY'
           import glob
           from pathlib import Path
-          matches = glob.glob(str(Path.home() / '.gradle/caches/8.9/transforms/**/play-services-basement-18.12.0/proguard.txt'), recursive=True)
+          matches = glob.glob(str(Path.home() / '.gradle/caches/8.9/transforms/**/play-services-basement-*/proguard.txt'), recursive=True)
+          matches = [name for name in matches if 'play-services-basement-' in name]
           if not matches:
-              raise SystemExit('Transformed play-services-basement-18.12.0/proguard.txt was not found')
+              raise SystemExit('Transformed Play Services Basement consumer proguard.txt was not found')
           for name in matches:
               path = Path(name)
               lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
