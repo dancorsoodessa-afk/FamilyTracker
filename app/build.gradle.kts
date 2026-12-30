@@ -177,9 +177,9 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
         // annotation JAR, not emitted as a standalone transformed file by every AGP version.
         // Patch both transformed files (when present) and the original resolved archives
         // before R8 consumes them.
-        val keepClassRule = Regex("""(?m)^-keep @androidx\\.annotation\\.Keep class \\*$""")
-        val keepFieldsRule = Regex("""(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <fields>;\\n)\\}""")
-        val keepMethodsRule = Regex("""(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <methods>;\\n)\\}""")
+        val keepClassRule = Regex("""(?m)^-keep @androidx\.annotation\.Keep class \*$""")
+        val keepFieldsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <fields>;\n)\}""")
+        val keepMethodsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <methods>;\n)\}""")
 
         fun patchAnnotationText(original: String): Pair<String, Int> {
             var patched = original
