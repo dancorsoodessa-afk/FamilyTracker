@@ -28,6 +28,9 @@ class GeofenceRegistration(private val context: Context) {
         // The service reads the current zone list from Room on every location fix.
 
         if (!FamilyBackend(context).isSharingEnabled()) {
+            // Do not emit transitions for movement that occurred while sharing was disabled.
+            context.getSharedPreferences("local_geofence_state", Context.MODE_PRIVATE)
+                .edit().clear().apply()
             context.stopService(Intent(context, LocationForegroundService::class.java))
             return
         }
