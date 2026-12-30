@@ -161,6 +161,47 @@ jobs:
                       print('---')
           PY
 
+      - name: Locate legacy Google Sign-In class and keep rule in dependency AARs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import io
+          import zipfile
+          from pathlib import Path
+
+          target = 'com/google/android/gms/auth/api/signin/GoogleSignInAccount.class'
+          roots = [
+              Path.home() / '.gradle/caches/modules-2/files-2.1/com.google.android.gms',
+              Path.home() / '.gradle/caches/modules-2/files-2.1/com.google.firebase',
+          ]
+          found = False
+          for root in roots:
+              for name in glob.glob(str(root / '**/*.aar'), recursive=True):
+                  aar = Path(name)
+                  try:
+                      with zipfile.ZipFile(aar) as outer:
+                          for member in outer.namelist():
+                              if member.endswith(('proguard.txt', 'consumer-rules.pro')):
+                                  text = outer.read(member).decode('utf-8', 'replace')
+                                  matching = [(i, line) for i, line in enumerate(text.splitlines(), 1)
+                                              if 'GoogleSignInAccount' in line or 'auth.api.signin' in line]
+                                  for number, line in matching:
+                                      print(f'KEEP_RULE {aar.name}!{member}:{number}: {line}')
+                              if member.endswith('classes.jar'):
+                                  try:
+                                      with zipfile.ZipFile(io.BytesIO(outer.read(member))) as jar:
+                                          if target in jar.namelist():
+                                              found = True
+                                              print(f'CLASS_ORIGIN {aar}')
+                                  except zipfile.BadZipFile:
+                                      pass
+                  except zipfile.BadZipFile:
+                      continue
+          if not found:
+              print('CLASS_ORIGIN not found in cached Google AARs; inspect merged release DEX references.')
+          PY
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Verify Google Sign-In, Drive and Games class definitions are absent from release APK
