@@ -126,7 +126,12 @@ internal class FamilyChatRealtime(
                             "phx_reply" -> {
                                 val payload = envelope.optJSONObject("payload") ?: return
                                 when (payload.optString("status")) {
-                                    "ok" -> reconnectAttempt = 0
+                                    "ok" -> {
+                                        reconnectAttempt = 0
+                                        mainHandler.post {
+                                            if (!stopped.get()) onMessageChange()
+                                        }
+                                    }
                                     "error" -> {
                                         heartbeat?.cancel(false)
                                         webSocket.close(1011, "chat join rejected")
