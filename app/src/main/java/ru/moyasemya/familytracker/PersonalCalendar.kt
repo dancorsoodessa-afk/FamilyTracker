@@ -264,11 +264,13 @@ private suspend fun seedUkrainianHistoricalDates(
     prefs.edit().putBoolean("ukraine_dates_seeded_v1", true).apply()
 }
 
-private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent) {
+private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent, targetYear: Int? = null) {
     if (event.reminderMinutes <= 0) return
     val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
-    val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now())
-        else original.toLocalDate()
+    val eventDate = if (event.isAnnual) {
+        if (targetYear != null) LocalDate.of(targetYear, original.month, original.day)
+        else nextAnnualOccurrence(event.eventAt, LocalDate.now())
+    } else original.toLocalDate()
     val eventTime = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val delay = eventTime - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
     if (delay <= 0) return
@@ -474,7 +476,10 @@ class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : 
                     .setAutoCancel(true).build()
             )
         }
-        if (event.isAnnual) schedulePersonalCalendarReminder(applicationContext, event)
+        if (event.isAnnual) {
+            val thisOccurrence = nextAnnualOccurrence(event.eventAt, LocalDate.now())
+            schedulePersonalCalendarReminder(applicationContext, event, thisOccurrence.year + 1)
+        }
         return Result.success()
     }
 }
