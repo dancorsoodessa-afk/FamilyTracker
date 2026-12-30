@@ -151,7 +151,7 @@ internal object GeminiPrivateAgent {
                 org.json.JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject().put("temperature", 0.35).put("maxOutputTokens", 900))
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
             .header("x-goog-api-key", key)
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
