@@ -14,6 +14,21 @@ internal data class DoveFlight(
     val sentAt: Long = System.currentTimeMillis()
 )
 
+internal fun calculateDoveBearingDegrees(
+    fromLatitude: Double,
+    fromLongitude: Double,
+    toLatitude: Double,
+    toLongitude: Double
+): Float {
+    val startLat = Math.toRadians(fromLatitude)
+    val endLat = Math.toRadians(toLatitude)
+    val deltaLongitude = Math.toRadians(toLongitude - fromLongitude)
+    val y = kotlin.math.sin(deltaLongitude) * kotlin.math.cos(endLat)
+    val x = kotlin.math.cos(startLat) * kotlin.math.sin(endLat) -
+        kotlin.math.sin(startLat) * kotlin.math.cos(endLat) * kotlin.math.cos(deltaLongitude)
+    return ((Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0).toFloat()
+}
+
 internal fun parseDoveFlightRecord(
     record: JSONObject,
     senderName: String,
