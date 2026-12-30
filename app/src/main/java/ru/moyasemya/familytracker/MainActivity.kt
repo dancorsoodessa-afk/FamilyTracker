@@ -1089,6 +1089,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
+    var showMapMemberDetails by remember { mutableStateOf(false) }
+    var mapRecipientMembers by remember { mutableStateOf(JSONArray()) }
+    var showMapRecipientPicker by remember { mutableStateOf(false) }
+    var mapRecipientLoading by remember { mutableStateOf(false) }
+    var mapAttachmentUri by remember { mutableStateOf<Uri?>(null) }
+    var mapAttachmentName by remember { mutableStateOf<String?>(null) }
     val mapAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -1097,12 +1104,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "Файл"
         }
     }
-    var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
-    var mapRecipientMembers by remember { mutableStateOf(JSONArray()) }
-    var showMapRecipientPicker by remember { mutableStateOf(false) }
-    var mapRecipientLoading by remember { mutableStateOf(false) }
-    var mapAttachmentUri by remember { mutableStateOf<Uri?>(null) }
-    var mapAttachmentName by remember { mutableStateOf<String?>(null) }
     var locateMeRequest by remember { mutableIntStateOf(0) }
     var mapMessageDraft by remember { mutableStateOf("") }
     var mapMessageSending by remember { mutableStateOf(false) }
@@ -1531,7 +1532,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
                                 .edit().putBoolean("map_3d", is3D).apply()
                         },
-                        onMemberTap = { selectedMapMember = it },
+                        onMemberTap = { selectedMapMember = it; showMapMemberDetails = true },
                         locateMeRequest = locateMeRequest,
                         onLocateMe = {
                             if (!granted) {
@@ -1788,9 +1789,9 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
             }
         )
     }
-    selectedMapMember?.let { member ->
+    if (showMapMemberDetails) selectedMapMember?.let { member ->
         AlertDialog(
-            onDismissRequest = { selectedMapMember = null },
+            onDismissRequest = { showMapMemberDetails = false },
             title = { Text(AppLocalization.text(member.displayName)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1800,7 +1801,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedMapMember = null }) { Text(AppLocalization.text("Закрыть")) }
+                TextButton(onClick = { showMapMemberDetails = false }) { Text(AppLocalization.text("Закрыть")) }
             }
         )
     }
