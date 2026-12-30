@@ -33,6 +33,9 @@ class SosAlertForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        languageTag = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            .getString("app_language", "ru") ?: "ru"
+        AppLocalization.initialize(this, languageTag)
         activeAlertIds.addAll(preferences.getStringSet(ACTIVE_IDS, emptySet()).orEmpty())
         mutedAlertIds.addAll(preferences.getStringSet(MUTED_IDS, emptySet()).orEmpty())
         activeAlertIds.removeAll(mutedAlertIds)
