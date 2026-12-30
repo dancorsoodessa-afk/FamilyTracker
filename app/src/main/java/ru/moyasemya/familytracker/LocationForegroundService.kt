@@ -27,6 +27,12 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 class LocationForegroundService : Service() {
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var locationManager: LocationManager
     private val registeredProviders = mutableSetOf<String>()
@@ -50,6 +56,7 @@ class LocationForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         val language = getSharedPreferences("family_preferences", MODE_PRIVATE)
             .getString("app_language", "ru") ?: "ru"
         AppLocalization.initialize(this, language)
@@ -241,6 +248,7 @@ class LocationForegroundService : Service() {
     override fun onDestroy() {
         if (::locationManager.isInitialized) locationManager.removeUpdates(locationListener)
         registeredProviders.clear()
+        isRunning = false
         scope.cancel()
         super.onDestroy()
     }
