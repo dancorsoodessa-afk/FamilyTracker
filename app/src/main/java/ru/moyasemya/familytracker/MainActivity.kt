@@ -2612,7 +2612,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             }
                         )
                     }
-                    if (!message.isSending) {
+                    if (!message.isSending && (message.isSystem || (message.senderProfileId != ownProfileId && message.readAt != null))) {
                         IconButton(enabled = !clearing, onClick = {
                             scope.launch {
                                 runCatching {
