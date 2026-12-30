@@ -328,11 +328,12 @@ internal object PersonalCalendarAlarmScheduler {
         return eventAt - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
     }
 
-    private fun pendingIntent(context: Context, eventId: String): PendingIntent {
+    private fun pendingIntent(context: Context, eventId: String, year: Int? = null): PendingIntent {
         val intent = Intent(context, PersonalEventAlarmReceiver::class.java).apply {
             action = ACTION_REMINDER
             data = Uri.parse("familytracker://personal-calendar-reminder/$eventId")
             putExtra("event_id", eventId)
+            if (year != null) putExtra("event_year", year)
         }
         return PendingIntent.getBroadcast(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -364,7 +365,7 @@ internal object PersonalCalendarAlarmScheduler {
 
         WorkManager.getInstance(context).cancelAllWorkByTag(WORK_TAG_PREFIX + event.id)
         val alarm = context.getSystemService(AlarmManager::class.java)
-        val pending = pendingIntent(context, event.id)
+        val pending = pendingIntent(context, event.id, year)
         if (canScheduleExact(context)) {
             runCatching {
                 alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
@@ -663,8 +664,6 @@ class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : 
         val eventId = inputData.getString("event_id") ?: return Result.failure()
         val event = PersonalCalendarDatabase.get(applicationContext).calendarDao().get(eventId)
             ?: return Result.success()
-        // A permission granted after scheduling causes exact alarms to be restored on app resume.
-        if (PersonalCalendarAlarmScheduler.canScheduleExact(applicationContext)) return Result.success()
         val year = inputData.getInt(
             "event_year",
             java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).year
