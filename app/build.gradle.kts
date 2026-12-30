@@ -181,22 +181,40 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
         }
         var patchedAnnotationRuleCount = 0
         annotationRuleFiles.forEach { ruleFile ->
-            val original = ruleFile.readText(Charsets.UTF_8).replace("\\r\\n", "\\n")
+            val original = ruleFile.readText(Charsets.UTF_8)
             var patched = original
-            val rules = listOf(
-                Regex("(?m)^-keep @androidx\\\\.annotation\\\\.Keep class \\\\*$"),
-                Regex("(?m)^-keepclasseswithmembers class \\\\* \\\\{\\\\n([ \\\\t]*@androidx\\\\.annotation\\\\.Keep <fields>;\\\\n)\\\\}"),
-                Regex("(?m)^-keepclasseswithmembers class \\\\* \\\\{\\\\n([ \\\\t]*@androidx\\\\.annotation\\\\.Keep <methods>;\\\\n)\\\\}")
-            )
-            rules.forEach { pattern ->
-                val matches = pattern.findAll(patched).count()
-                if (matches > 0) {
-                    patched = pattern.replace(patched, "-keep @androidx.annotation.Keep class !$excludedPackage")
-                        .takeIf { pattern == rules[0] }
-                        ?: pattern.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
-                    patchedAnnotationRuleCount += matches
-                }
+
+            val keepClassRule = Regex("""(?m)^-keep @androidx\.annotation\.Keep class \*$""")
+            val keepFieldsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <fields>;\n)\}""")
+            val keepMethodsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <methods>;\n)\}""")
+
+            val classMatches = keepClassRule.findAll(patched).count()
+            if (classMatches > 0) {
+                patched = keepClassRule.replace(
+                    patched,
+                    "-keep @androidx.annotation.Keep class !$excludedPackage"
+                )
+                patchedAnnotationRuleCount += classMatches
             }
+
+            val fieldMatches = keepFieldsRule.findAll(patched).count()
+            if (fieldMatches > 0) {
+                patched = keepFieldsRule.replace(
+                    patched,
+                    "-keepclasseswithmembers class !$excludedPackage {\n\$1}"
+                )
+                patchedAnnotationRuleCount += fieldMatches
+            }
+
+            val methodMatches = keepMethodsRule.findAll(patched).count()
+            if (methodMatches > 0) {
+                patched = keepMethodsRule.replace(
+                    patched,
+                    "-keepclasseswithmembers class !$excludedPackage {\n\$1}"
+                )
+                patchedAnnotationRuleCount += methodMatches
+            }
+
             if (patched != original) ruleFile.writeText(patched, Charsets.UTF_8)
         }
         if (patchedAnnotationRuleCount == 0) {
