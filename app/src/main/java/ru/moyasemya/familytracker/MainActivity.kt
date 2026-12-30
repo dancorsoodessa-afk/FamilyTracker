@@ -212,6 +212,7 @@ class MainActivity : ComponentActivity() {
         pendingPushConversationId = intent.getStringExtra("push_conversation_id")
             ?.takeIf { it.isNotBlank() }
         FamilyAppUpdateWorker.schedule(this)
+        PendingSosDeliveryWorker.enqueue(this)
         notificationsGranted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
