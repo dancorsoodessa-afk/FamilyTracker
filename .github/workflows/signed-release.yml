@@ -44,41 +44,6 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: "8.9"
-      - name: Configure Firebase Android app
-        env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${FIREBASE_API_KEY:-}" || -z "${FIREBASE_APP_ID:-}" || -z "${FIREBASE_PROJECT_ID:-}" || -z "${FIREBASE_SENDER_ID:-}" ]]; then
-            echo "::error::Missing Firebase configuration. Expected the four existing Firebase settings: FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_PROJECT_ID and FIREBASE_SENDER_ID."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import json, os
-          config = {
-              "project_info": {
-                  "project_number": os.environ["FIREBASE_SENDER_ID"],
-                  "project_id": os.environ["FIREBASE_PROJECT_ID"]
-              },
-              "client": [{
-                  "client_info": {
-                      "mobilesdk_app_id": os.environ["FIREBASE_APP_ID"],
-                      "android_client_info": {"package_name": "ru.moyasemya.familytracker"}
-                  },
-                  "api_key": [{"current_key": os.environ["FIREBASE_API_KEY"]}]
-              }],
-              "configuration_version": "1"
-          }
-          with open("app/google-services.json", "w", encoding="utf-8") as output:
-              json.dump(config, output, ensure_ascii=False, indent=2)
-              output.write("\n")
-          PY
-          echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
-          echo "Firebase Android config generated from the four existing settings."
       - name: Validate signing secrets and decode keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
