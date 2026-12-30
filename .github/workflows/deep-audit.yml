@@ -40,9 +40,9 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\.google\\.android\\.gms|com\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
+          if grep -Eiq 'com\.google\.android\.gms|com\.google\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
             echo "::error::Firebase or Google Play Services dependency/reference remains in the Android app."
-            grep -Ein 'com\.google\\.android\\.gms|com\.google\\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
+            grep -Ein 'com\.google\.android\.gms|com\.google\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
             exit 1
           fi
           if git ls-files | grep -Eiq '(^|/)google-services\.json$'; then
