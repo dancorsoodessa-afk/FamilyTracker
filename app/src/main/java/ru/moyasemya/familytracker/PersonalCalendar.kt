@@ -125,7 +125,10 @@ internal object GeminiPrivateAgent {
         }.ifBlank { "Событий календаря нет." }
         val prompt = """
             Текущая дата и время: ${now.format(dateFormat)}.
-            Язык ответа: ${AppLocalization.languageCode}.
+            Язык ответа: ${AppLocalization.languageName(
+                context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
+                    .getString("app_language", "ru") ?: "ru"
+            )}.
             Ниже личные данные владельца этого телефона. Они переданы напрямую Google Gemini для анализа по его согласию.
             БЛОКНОТ:
             $noteText
