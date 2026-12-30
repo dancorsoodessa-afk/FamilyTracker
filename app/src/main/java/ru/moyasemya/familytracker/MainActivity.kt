@@ -775,18 +775,32 @@ private fun FamilyHome(
                                 val fromLat = ownRow.optDouble("latitude", Double.NaN)
                                 val fromLon = ownRow.optDouble("longitude", Double.NaN)
                                 if (fromLat.isFinite() && fromLon.isFinite()) {
-                                    pendingDoveFlights = (0 until rows.length()).mapNotNull { index ->
-                                        val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                                    val flights = mutableListOf<DoveFlight>()
+                                    for (index in 0 until rows.length()) {
+                                        val row = rows.optJSONObject(index) ?: continue
                                         val recipientId = row.optString("profile_id")
-                                        if (recipientId !in recipientIds) return@mapNotNull null
+                                        if (recipientId !in recipientIds) continue
                                         val toLat = row.optDouble("latitude", Double.NaN)
                                         val toLon = row.optDouble("longitude", Double.NaN)
-                                        if (!toLat.isFinite() || !toLon.isFinite()) return@mapNotNull null
-                                        DoveFlight(
-                                            "${System.currentTimeMillis()}-$recipientId",
-                                            fromLat, fromLon, toLat, toLon
+                                        if (!toLat.isFinite() || !toLon.isFinite()) continue
+                                        val sentAt = System.currentTimeMillis()
+                                        val flightId = runCatching {
+                                            backend.addDoveFlight(
+                                                conversationId, recipientId,
+                                                fromLat, fromLon, toLat, toLon
+                                            )
+                                        }.getOrElse {
+                                            error = it.message ?: "Полёт не синхронизирован с другими телефонами"
+                                            "local-$sentAt-$recipientId"
+                                        }
+                                        flights += DoveFlight(
+                                            flightId, fromLat, fromLon, toLat, toLon,
+                                            sender = backend.deviceProfileName().orEmpty(),
+                                            recipient = row.optString("display_name", "Участник"),
+                                            sentAt = sentAt
                                         )
                                     }
+                                    pendingDoveFlights = flights
                                 }
                             }
                         }.onFailure { error = it.message ?: "Не удалось подготовить анимацию доставки" }
