@@ -1088,6 +1088,13 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
+    LaunchedEffect(Unit) {
+        if (context.getSharedPreferences("offline_maps", Context.MODE_PRIVATE)
+                .getBoolean("odesa_downloaded", false)
+        ) {
+            offlineMapStatus = "Карта Одессы уже сохранена на этом телефоне."
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
     var showMapMemberDetails by remember { mutableStateOf(false) }
