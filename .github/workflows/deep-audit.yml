@@ -159,9 +159,9 @@ jobs:
                                               "kind": "literal",
                                               "length": len(value),
                                               "entropy": round(entropy(value), 2),
-                                              "contains_credential_label": bool(re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\\s*[:=]", value))
+                                              "contains_credential_label": bool(re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value))
                                           }
-                                      safe_context["is_kotlin_metadata_annotation"] = bool(re.match(r"^\\s*@(?:kotlin\\.jvm\\.internal\\.)?Metadata\\b", line))
+                                      safe_context["is_kotlin_metadata_annotation"] = bool(re.match(r"^\s*@(?:kotlin\.jvm\.internal\.)?Metadata\b", line))
                                       matches[value] = {
                                           "source_file": str(path.relative_to(root)),
                                           "source_line": line_number,
