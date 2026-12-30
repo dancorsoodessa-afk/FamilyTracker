@@ -24,8 +24,17 @@ class PendingSosDeliveryWorker(
             if (pending.isEmpty()) return@withContext Result.success()
             for (alert in pending) {
                 try {
-                    backend.sendQueuedSos(alert)
-                    dao.deletePendingSos(alert.clientEventId)
+                    val result = backend.sendQueuedSos(alert)
+                    when (result.optString("push_status")) {
+                        "accepted", "no_recipients" -> dao.deletePendingSos(alert.clientEventId)
+                        else -> {
+                            dao.recordSosFailure(
+                                alert.clientEventId,
+                                "Ожидается доставка SOS: ${result.optString("push_status")}"
+                            )
+                            return@withContext Result.retry()
+                        }
+                    }
                 } catch (error: Exception) {
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     dao.recordSosFailure(alert.clientEventId, error.message?.take(300) ?: "Ошибка отправки")
