@@ -2296,6 +2296,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
     var flyingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var observedOutgoingMessageIds by remember { mutableStateOf(emptySet<String>()) }
     var initialMessagesLoaded by remember { mutableStateOf(false) }
+    var realtimeRevision by remember { mutableIntStateOf(0) }
     var showFamilyMemberPicker by remember { mutableStateOf(false) }
     var familyMembersForChat by remember { mutableStateOf(JSONArray()) }
     var openingSelectedMember by remember { mutableStateOf(false) }
@@ -2407,6 +2408,18 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId, lifecycleOwner) {
+        val id = conversationId ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val realtime = FamilyChatRealtime(backend, id) { realtimeRevision++ }
+            realtime.connect()
+            try {
+                awaitCancellation()
+            } finally {
+                realtime.close()
+            }
+        }
+    }
     LaunchedEffect(conversationId) {
         val id = conversationId ?: return@LaunchedEffect
         initialMessagesLoaded = false
@@ -2415,7 +2428,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
         pendingChatMessages = localDao.pendingChatMessages(id)
         if (pendingChatMessages.isNotEmpty()) schedulePendingChatMessageDelivery(context)
     }
-    LaunchedEffect(conversationId, lifecycleOwner) {
+    LaunchedEffect(conversationId, lifecycleOwner, realtimeRevision) {
         val id = conversationId ?: return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
