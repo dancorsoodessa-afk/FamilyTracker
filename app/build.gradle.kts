@@ -1,3 +1,9 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -100,13 +106,13 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
 
         val temporaryAar = File(aar.parentFile, aar.name + ".patched")
         var foundConsumerRules = false
-        java.util.zip.ZipFile(aar).use { input ->
-            java.util.zip.ZipOutputStream(temporaryAar.outputStream().buffered()).use { output ->
+        ZipFile(aar).use { input ->
+            ZipOutputStream(temporaryAar.outputStream().buffered()).use { output ->
                 val entries = input.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     val bytes = input.getInputStream(entry).use { it.readBytes() }
-                    val outputEntry = java.util.zip.ZipEntry(entry.name).apply {
+                    val outputEntry = ZipEntry(entry.name).apply {
                         if (entry.time >= 0L) time = entry.time
                     }
                     output.putNextEntry(outputEntry)
@@ -126,10 +132,10 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
             temporaryAar.delete()
             throw GradleException("play-services-basement AAR has no proguard.txt consumer rules.")
         }
-        java.nio.file.Files.move(
+        Files.move(
             temporaryAar.toPath(),
             aar.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            StandardCopyOption.REPLACE_EXISTING
         )
 
         val transformedRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
