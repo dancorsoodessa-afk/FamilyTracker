@@ -497,6 +497,7 @@ class FamilyBackend(context: Context) {
             }.onFailure { cleanupError ->
                 android.util.Log.w("FamilyBackend", "Chat messages were cleared, but attachment cleanup failed", cleanupError)
             }
+            Unit
         }
 
     suspend fun uploadChatAttachment(conversationId: String, uri: android.net.Uri): JSONObject =
