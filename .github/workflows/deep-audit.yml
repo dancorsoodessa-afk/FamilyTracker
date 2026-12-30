@@ -86,9 +86,9 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\.google\.android\.gms:play-services-(auth|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
+          if grep -REiq 'com\.google\.android\.gms:play-services-(auth|location|games|drive)([:-]|$)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java; then
             echo "::error::Unused Google Sign-In, Play Services Location, Drive or Games dependencies/references were found."
-            grep -Ein 'play-services-(auth|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
+            grep -REin 'play-services-(auth|location|games|drive)|google-api-services-drive|com\.google\.android\.gms\.location' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts app/src/main/java || true
             exit 1
           fi
           if ! grep -q 'LocationManager' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
