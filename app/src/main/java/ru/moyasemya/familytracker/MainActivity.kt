@@ -3085,7 +3085,7 @@ private fun GeminiScreen(
     var attachmentError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { backend.isGeminiConfigured() || GeminiPrivateAgent.hasApiKey(context) }
+        runCatching { GeminiPrivateAgent.hasApiKey(context) || backend.isGeminiConfigured() }
             .onSuccess { geminiConfigured = it }
             .onFailure { keyError = it.message ?: "Не удалось проверить настройки Gemini." }
         checkingGemini = false
@@ -3343,18 +3343,15 @@ private fun GeminiScreen(
                     scope.launch {
                         keyBusy = true
                         keyError = null
-                        runCatching {
-                            GeminiPrivateAgent.saveApiKey(context, keyDraft)
-                            backend.configureGeminiKey(keyDraft)
+                        GeminiPrivateAgent.saveApiKey(context, keyDraft)
+                        PersonalAgentScheduler.onAppOpened(context)
+                        scope.launch {
+                            runCatching { backend.configureGeminiKey(keyDraft) }
+                                .onFailure { keyError = "Личный агент настроен. Семейный чат Gemini пока не подключён: ${it.message ?: "ошибка"}" }
+                            geminiConfigured = true
+                            keyDialog = false
+                            keyDraft = ""
                         }
-                            .onSuccess {
-                                geminiConfigured = true
-                                PersonalAgentScheduler.onAppOpened(context)
-                                keyDialog = false
-                                keyDraft = ""
-                                keyError = null
-                            }
-                            .onFailure { keyError = it.message ?: "Не удалось сохранить ключ Gemini." }
                         keyBusy = false
                     }
                 }) { Text(AppLocalization.text(if (keyBusy) "Сохраняем…" else "Сохранить ключ")) }
