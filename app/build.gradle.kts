@@ -69,3 +69,24 @@ dependencies {
     testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+val verifyMaydaySosAudio by tasks.registering {
+    val sourceFile = layout.projectDirectory.file("src/main/res/raw/mayday_sos.mp3")
+    doLast {
+        val audio = sourceFile.asFile
+        check(audio.isFile) {
+            "Required original SOS audio is missing: app/src/main/res/raw/mayday_sos.mp3"
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(audio.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(digest == "3ea6c0c9b3931b107342bf0333f8d37c07441708103d58dc91a72c079de5ab37") {
+            "SOS audio is not the approved MayDay meloboom.mp3 file"
+        }
+    }
+}
+
+// Never produce a release APK with a missing or substituted SOS sound.
+tasks.named("preReleaseBuild").configure {
+    dependsOn(verifyMaydaySosAudio)
+}
