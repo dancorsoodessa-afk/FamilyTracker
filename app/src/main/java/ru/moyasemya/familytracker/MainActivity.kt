@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -19,6 +21,7 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.MotionEvent
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +69,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
@@ -90,7 +94,6 @@ private val Muted = FamilyDesign.LightOnSurfaceVariant
 private val Coral = FamilyDesign.LightTertiary
 
 private data class LocationPin(val displayName: String, val latitude: Double, val longitude: Double, val battery: Int?, val recordedAt: String? = null, val profileId: String? = null, val lastSeenAt: String? = null)
-private data class DoveFlight(val id: String, val fromLatitude: Double, val fromLongitude: Double, val toLatitude: Double, val toLongitude: Double)
 private data class ChatLine(val id: String, val senderName: String, val body: String, val attachmentPath: String?, val attachmentName: String?, val attachmentMime: String?, val createdAt: String, val deliveredAt: String? = null, val readAt: String? = null, val senderProfileId: String? = null, val isSending: Boolean = false, val clientMessageId: String? = null, val isSystem: Boolean = false)
 private data class FamilyNotification(val id: String, val message: String, val createdAt: String)
 private data class GeminiLine(val text: String, val fromAssistant: Boolean)
@@ -1085,10 +1088,85 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
     var mapMessageDraft by remember { mutableStateOf("") }
     var mapMessageSending by remember { mutableStateOf(false) }
-    var mapDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
+    var activeDoveFlight by remember { mutableStateOf<DoveFlight?>(null) }
+    var queuedDoveFlights by remember { mutableStateOf(emptyList<DoveFlight>()) }
+    val dovePrefs = remember { context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE) }
+    var playedDoveFlightIds by remember {
+        mutableStateOf(dovePrefs.getStringSet("played_dove_flight_ids", emptySet()).orEmpty().toSet())
+    }
+    val currentFamilyLocations by rememberUpdatedState(familyLocations)
+
+    fun startDoveFlight(flight: DoveFlight) {
+        val updated = (playedDoveFlightIds + flight.id).toList().takeLast(100).toSet()
+        playedDoveFlightIds = updated
+        dovePrefs.edit().putStringSet("played_dove_flight_ids", updated).apply()
+        activeDoveFlight = flight.copy(sentAt = System.currentTimeMillis())
+    }
+
+    fun enqueueDoveFlight(flight: DoveFlight) {
+        if (flight.id.isBlank() || flight.id in playedDoveFlightIds ||
+            flight.id == activeDoveFlight?.id || queuedDoveFlights.any { it.id == flight.id }) return
+        if (activeDoveFlight == null) startDoveFlight(flight)
+        else queuedDoveFlights = (queuedDoveFlights + flight).distinctBy { it.id }.takeLast(8)
+    }
+
     var is3D by remember {
         mutableStateOf(context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE).getBoolean("map_3d", false))
     }
+    LaunchedEffect(doveFlights) {
+        if (doveFlights.isNotEmpty()) {
+            doveFlights.forEach(::enqueueDoveFlight)
+            onDoveFlightsFinished()
+        }
+    }
+
+    LaunchedEffect(activeDoveFlight?.id) {
+        val current = activeDoveFlight ?: return@LaunchedEffect
+        delay((current.sentAt + 6500L - System.currentTimeMillis()).coerceAtLeast(0L))
+        if (activeDoveFlight?.id == current.id) {
+            val next = queuedDoveFlights.firstOrNull()
+            queuedDoveFlights = queuedDoveFlights.drop(1)
+            if (next == null) activeDoveFlight = null else startDoveFlight(next)
+        }
+    }
+
+    LaunchedEffect(familyId, lifecycleOwner) {
+        val currentFamilyId = familyId ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            runCatching { backend.listDoveFlights() }.getOrNull()?.let { rows ->
+                val now = System.currentTimeMillis()
+                val recent = (0 until rows.length()).mapNotNull { index ->
+                    val record = rows.optJSONObject(index) ?: return@mapNotNull null
+                    val senderId = record.optString("sender_profile_id")
+                    val recipientId = record.optString("recipient_profile_id")
+                    parseDoveFlightRecord(
+                        record,
+                        currentFamilyLocations.firstOrNull { it.profileId == senderId }?.displayName ?: "Участник",
+                        currentFamilyLocations.firstOrNull { it.profileId == recipientId }?.displayName ?: "Участник"
+                    )
+                }.filter { now - it.sentAt in 0L..86_400_000L }.takeLast(3)
+                recent.forEach(::enqueueDoveFlight)
+            }
+
+            val realtime = FamilyMessageRealtime(backend, currentFamilyId) { record ->
+                val senderId = record.optString("sender_profile_id")
+                val recipientId = record.optString("recipient_profile_id")
+                val flight = parseDoveFlightRecord(
+                    record,
+                    currentFamilyLocations.firstOrNull { it.profileId == senderId }?.displayName ?: "Участник",
+                    currentFamilyLocations.firstOrNull { it.profileId == recipientId }?.displayName ?: "Участник"
+                ) ?: return@FamilyMessageRealtime
+                enqueueDoveFlight(flight)
+            }
+            realtime.connect()
+            try {
+                awaitCancellation()
+            } finally {
+                realtime.close()
+            }
+        }
+    }
+
     LaunchedEffect(startZoneSelection) {
         if (startZoneSelection) {
             when {
@@ -1428,16 +1506,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         familyLocations.filterNot { it.displayName == "Я (этот телефон)" } + listOfNotNull(ownLocation),
                         safeZones,
                         routes = familyRoutes,
-                        doveFlights = doveFlights + mapDoveFlights,
+                        activeFlight = activeDoveFlight,
                         is3D = is3D,
                         onToggle3D = {
                             is3D = !is3D
                             context.getSharedPreferences("family_preferences", Context.MODE_PRIVATE)
                                 .edit().putBoolean("map_3d", is3D).apply()
-                        },
-                        onDoveFlightsFinished = {
-                            mapDoveFlights = emptyList()
-                            onDoveFlightsFinished()
                         },
                         onMemberTap = { selectedMapMember = it },
                         onMapTap = { point ->
@@ -1479,10 +1553,26 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                                 row.optString("recorded_at"), ownId
                                             ) }
                                     }.getOrNull()
-                                    if (origin != null) mapDoveFlights = listOf(DoveFlight(
-                                        "map-${System.currentTimeMillis()}", origin.latitude, origin.longitude,
-                                        recipient.latitude, recipient.longitude
-                                    ))
+                                    if (origin != null) {
+                                        val sentAt = System.currentTimeMillis()
+                                        val flightId = runCatching {
+                                            backend.addDoveFlight(
+                                                conversation, recipientId,
+                                                origin.latitude, origin.longitude,
+                                                recipient.latitude, recipient.longitude
+                                            )
+                                        }.getOrElse {
+                                            mapStatus = "Сообщение отправлено, но полёт не синхронизирован: ${it.message ?: "нет связи"}"
+                                            "local-map-$sentAt"
+                                        }
+                                        enqueueDoveFlight(DoveFlight(
+                                            flightId, origin.latitude, origin.longitude,
+                                            recipient.latitude, recipient.longitude,
+                                            sender = backend.deviceProfileName().orEmpty(),
+                                            recipient = recipient.displayName,
+                                            sentAt = sentAt
+                                        ))
+                                    }
                                     mapMessageDraft = ""
                                 }.onFailure { mapStatus = it.message ?: "Не удалось отправить сообщение" }
                                 mapMessageSending = false
@@ -3157,10 +3247,9 @@ private fun MapLibreMap(
     locations: List<LocationPin> = emptyList(),
     zones: List<SafeZoneEntity> = emptyList(),
     routes: List<FamilyRoutePin> = emptyList(),
-    doveFlights: List<DoveFlight> = emptyList(),
+    activeFlight: DoveFlight? = null,
     is3D: Boolean = false,
     onToggle3D: () -> Unit = {},
-    onDoveFlightsFinished: () -> Unit = {},
     onMemberTap: (LocationPin) -> Unit = {},
     onMapTap: (LatLng) -> Unit = {}
 ) {
@@ -3169,37 +3258,55 @@ private fun MapLibreMap(
     val currentOnMapTap by rememberUpdatedState(onMapTap)
     val currentLocations by rememberUpdatedState(locations)
     val currentOnMemberTap by rememberUpdatedState(onMemberTap)
-    val currentOnDoveFlightsFinished by rememberUpdatedState(onDoveFlightsFinished)
     val mapView = remember { mutableStateOf<MapView?>(null) }
     val nativeMap = remember { mutableStateOf<org.maplibre.android.maps.MapLibreMap?>(null) }
     // Keep base map annotations separate so refreshing family data never erases flying doves.
     val baseMarkers = remember { mutableListOf<org.maplibre.android.annotations.Marker>() }
     val basePolylines = remember { mutableListOf<org.maplibre.android.annotations.Polyline>() }
     val basePolygons = remember { mutableListOf<org.maplibre.android.annotations.Polygon>() }
-    LaunchedEffect(doveFlights, nativeMap.value) {
+    LaunchedEffect(activeFlight?.id, nativeMap.value, is3D) {
+        val flight = activeFlight ?: return@LaunchedEffect
         val map = nativeMap.value ?: return@LaunchedEffect
-        if (doveFlights.isEmpty()) return@LaunchedEffect
-        val factory = IconFactory.getInstance(context)
-        doveFlights.forEach { flight ->
-            val marker = map.addMarker(
-                MarkerOptions()
-                    .position(LatLng(flight.fromLatitude, flight.fromLongitude))
-                    .icon(factory.fromBitmap(createDoveMarkerBitmap(context)))
-                    .title("Голубь доставляет сообщение")
-            )
-            val frames = 72
-            for (frame in 0..frames) {
-                val t = frame.toDouble() / frames
-                val eased = t * t * (3.0 - 2.0 * t)
+        val marker = map.addMarker(
+            MarkerOptions()
+                .position(LatLng(flight.fromLatitude, flight.fromLongitude))
+                .icon(IconFactory.getInstance(context).fromBitmap(createDoveMarkerBitmap(context)))
+                .title("Голубь доставляет сообщение")
+        )
+        try {
+            val durationMs = 5200L
+            val startedAt = System.currentTimeMillis()
+            while (true) {
+                val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                val progress = (elapsed.toDouble() / durationMs).coerceIn(0.0, 1.0)
+                val eased = (1.0 - kotlin.math.cos(progress * Math.PI)) / 2.0
                 val latitude = flight.fromLatitude + (flight.toLatitude - flight.fromLatitude) * eased
                 val longitude = flight.fromLongitude + (flight.toLongitude - flight.fromLongitude) * eased
-                val arc = kotlin.math.sin(Math.PI * t) * 0.0018
-                marker.position = LatLng(latitude + arc, longitude)
-                delay(35)
+                val arc = kotlin.math.sin(Math.PI * progress) * 0.0018
+                val target = LatLng(latitude + arc, longitude)
+                marker.position = target
+                map.cameraPosition = CameraPosition.Builder()
+                    .target(target)
+                    .zoom(15.5)
+                    .tilt(if (is3D) 55.0 else 0.0)
+                    .build()
+                if (progress >= 1.0) break
+                delay(60)
             }
+            map.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(flight.toLatitude, flight.toLongitude))
+                .zoom(16.0)
+                .tilt(if (is3D) 55.0 else 0.0)
+                .build()
+            delay(900)
+            map.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(flight.toLatitude, flight.toLongitude))
+                .zoom(if (is3D) 16.5 else 12.0)
+                .tilt(if (is3D) 60.0 else 0.0)
+                .build()
+        } finally {
             map.removeMarker(marker)
         }
-        currentOnDoveFlightsFinished()
     }
     LaunchedEffect(locations, zones, routes, nativeMap.value) {
         val map = nativeMap.value ?: return@LaunchedEffect
@@ -3296,6 +3403,24 @@ private fun MapLibreMap(
                 }
             }
         } })
+        if (activeFlight != null) {
+            AndroidView(
+                modifier = Modifier.align(Alignment.Center).size(118.dp),
+                factory = { viewContext ->
+                    val drawable = ImageDecoder.decodeDrawable(
+                        ImageDecoder.createSource(viewContext.resources, R.drawable.dove_flight)
+                    )
+                    (drawable as? AnimatedImageDrawable)?.start()
+                    ImageView(viewContext).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageDrawable(drawable)
+                    }
+                },
+                update = { imageView ->
+                    (imageView.drawable as? AnimatedImageDrawable)?.start()
+                }
+            )
+        }
         Button(
             onClick = onToggle3D,
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
