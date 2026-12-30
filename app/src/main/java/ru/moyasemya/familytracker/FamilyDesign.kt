@@ -30,6 +30,9 @@ internal object FamilyDesign {
     private val JetBrainsMono = FontFamily(
         Font(R.font.jetbrains_mono_variable, FontWeight.Medium)
     )
+    // RAL 5003 is reserved for the five explicitly approved controls/surfaces only.
+    val Ral5003 = Color(0xFF1F3855)
+
     // Semantic state colors used by the dove message indicator and safety surfaces.
     val DoveDelivered = Color(0xFF2563EB)
     val DoveRead = Color(0xFF16A34A)
