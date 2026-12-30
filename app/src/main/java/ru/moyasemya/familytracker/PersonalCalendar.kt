@@ -54,6 +54,8 @@ data class PersonalCalendarEvent(
 interface PersonalCalendarDao {
     @Query("SELECT * FROM personal_calendar_events ORDER BY eventAt ASC")
     suspend fun all(): List<PersonalCalendarEvent>
+    @Query("SELECT * FROM personal_calendar_events WHERE id = :id LIMIT 1")
+    suspend fun get(id: String): PersonalCalendarEvent?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(event: PersonalCalendarEvent)
     @Query("DELETE FROM personal_calendar_events WHERE id = :id")
@@ -262,6 +264,24 @@ private suspend fun seedUkrainianHistoricalDates(
     prefs.edit().putBoolean("ukraine_dates_seeded_v1", true).apply()
 }
 
+private fun schedulePersonalCalendarReminder(context: Context, event: PersonalCalendarEvent) {
+    WorkManager.getInstance(context).cancelUniqueWork("personal-event-${event.id}")
+    if (event.reminderMinutes <= 0) return
+    val original = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault())
+    val eventDate = if (event.isAnnual) nextAnnualOccurrence(event.eventAt, LocalDate.now())
+        else original.toLocalDate()
+    val eventTime = eventDate.atTime(original.toLocalTime()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val delay = eventTime - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(event.reminderMinutes.toLong())
+    if (delay <= 0) return
+    val request = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
+        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+        .setInputData(workDataOf("event_id" to event.id))
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork(
+        "personal-event-${event.id}", ExistingWorkPolicy.REPLACE, request
+    )
+}
+
 @Composable
 fun PersonalCalendarSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -378,16 +398,7 @@ fun PersonalCalendarSection(modifier: Modifier = Modifier) {
                             minutes, annual, "event", initial?.createdAt ?: System.currentTimeMillis()
                         )
                         dao.save(event)
-                        if (minutes > 0) {
-                            val delay = date - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(minutes.toLong())
-                            if (delay > 0) {
-                                val work = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
-                                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                                    .setInputData(workDataOf("event_id" to event.id, "title" to event.title, "details" to event.details))
-                                    .build()
-                                WorkManager.getInstance(context).enqueueUniqueWork("personal-event-${event.id}", ExistingWorkPolicy.REPLACE, work)
-                            }
-                        }
+                        schedulePersonalCalendarReminder(context, event)
                         refreshToken++
                         showEditor = false
                     }
@@ -443,23 +454,26 @@ fun PersonalAgentSummarySection(modifier: Modifier = Modifier) {
     }
 }
 
-class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result {
-        val title = inputData.getString("title") ?: "Событие"
-        val details = inputData.getString("details").orEmpty()
+class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val eventId = inputData.getString("event_id") ?: return Result.failure()
+        val event = PersonalCalendarDatabase.get(applicationContext).calendarDao().get(eventId)
+            ?: return Result.success()
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel("personal_calendar", "Личный календарь", NotificationManager.IMPORTANCE_DEFAULT))
         }
         runCatching {
             NotificationManagerCompat.from(applicationContext).notify(
-                inputData.getString("event_id").hashCode(),
+                event.id.hashCode(),
                 NotificationCompat.Builder(applicationContext, "personal_calendar")
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title).setContentText(details.ifBlank { "Скоро событие" })
+                    .setContentTitle(event.title)
+                    .setContentText(event.details.ifBlank { "Скоро событие" })
                     .setAutoCancel(true).build()
             )
         }
+        if (event.isAnnual) schedulePersonalCalendarReminder(applicationContext, event)
         return Result.success()
     }
 }
