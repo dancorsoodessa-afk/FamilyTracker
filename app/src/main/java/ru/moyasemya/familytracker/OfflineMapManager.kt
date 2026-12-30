@@ -45,6 +45,12 @@ object OfflineMapManager {
 
     suspend fun downloadOdesa(context: Context, onProgress: (String) -> Unit) =
         suspendCancellableCoroutine<Unit> { continuation ->
+            val preferences = context.getSharedPreferences("offline_maps", Context.MODE_PRIVATE)
+            if (preferences.getBoolean("odesa_downloaded", false)) {
+                onProgress("Карта Одессы уже сохранена на этом телефоне.")
+                continuation.resume(Unit)
+                return@suspendCancellableCoroutine
+            }
             var createdRegion: OfflineRegion? = null
             continuation.invokeOnCancellation {
                 createdRegion?.setDownloadState(OfflineRegion.STATE_INACTIVE)
@@ -84,6 +90,7 @@ object OfflineMapManager {
                                     }
                                     if (status.isComplete) {
                                         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                        preferences.edit().putBoolean("odesa_downloaded", true).apply()
                                         if (continuation.isActive) continuation.resume(Unit)
                                     }
                                 }
