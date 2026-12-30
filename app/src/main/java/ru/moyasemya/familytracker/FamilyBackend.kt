@@ -781,7 +781,7 @@ class FamilyBackend(context: Context) {
             "Некорректный идентификатор сигнала SOS"
         }
         val payload = deviceArgs()
-            .put("p_client_sos_id", clientSosId)
+            .put("p_client_event_id", clientSosId)
             .put("p_message", message)
         (latitude ?: readSecret("last_latitude")?.toDoubleOrNull())?.let { payload.put("p_latitude", it) }
             ?: payload.put("p_latitude", JSONObject.NULL)
