@@ -11,4 +11,16 @@ create policy deny_direct_access
 revoke all on public.device_messages from public, anon, authenticated;
 drop function if exists private.device_can_read_conversation(uuid);
 alter table public.device_messages replica identity default;
-alter publication supabase_realtime drop table public.device_messages;
+
+do $migration$
+begin
+  if exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'device_messages'
+  ) then
+    alter publication supabase_realtime drop table public.device_messages;
+  end if;
+end
+$migration$;
