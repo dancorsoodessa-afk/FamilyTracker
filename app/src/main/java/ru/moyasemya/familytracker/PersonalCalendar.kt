@@ -191,6 +191,25 @@ internal object LocalPersonalAgent {
 
         val today = now.toLocalDate()
         val explicitDate = Regex("""\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b""").find(normalized)
+        val weekdayNames = listOf(
+            "понедельник" to java.time.DayOfWeek.MONDAY,
+            "вторник" to java.time.DayOfWeek.TUESDAY,
+            "среда" to java.time.DayOfWeek.WEDNESDAY,
+            "среду" to java.time.DayOfWeek.WEDNESDAY,
+            "четверг" to java.time.DayOfWeek.THURSDAY,
+            "пятница" to java.time.DayOfWeek.FRIDAY,
+            "пятницу" to java.time.DayOfWeek.FRIDAY,
+            "суббота" to java.time.DayOfWeek.SATURDAY,
+            "субботу" to java.time.DayOfWeek.SATURDAY,
+            "воскресенье" to java.time.DayOfWeek.SUNDAY,
+            "понеділок" to java.time.DayOfWeek.MONDAY,
+            "вівторок" to java.time.DayOfWeek.TUESDAY,
+            "середу" to java.time.DayOfWeek.WEDNESDAY,
+            "четвер" to java.time.DayOfWeek.THURSDAY,
+            "п'ятницю" to java.time.DayOfWeek.FRIDAY,
+            "суботу" to java.time.DayOfWeek.SATURDAY,
+            "неділю" to java.time.DayOfWeek.SUNDAY
+        )
         val targetDate: LocalDate = when {
             normalized.contains("послезавтра") -> today.plusDays(2)
             normalized.contains("завтра") -> today.plusDays(1)
@@ -204,19 +223,13 @@ internal object LocalPersonalAgent {
                 }
             }
             else -> {
-                val weekdayNames = listOf(
-                    "понедельник" to java.time.DayOfWeek.MONDAY,
-                    "вторник" to java.time.DayOfWeek.TUESDAY,
-                    "среда" to java.time.DayOfWeek.WEDNESDAY,
-                    "четверг" to java.time.DayOfWeek.THURSDAY,
-                    "пятница" to java.time.DayOfWeek.FRIDAY,
-                    "суббота" to java.time.DayOfWeek.SATURDAY,
-                    "воскресенье" to java.time.DayOfWeek.SUNDAY
-                )
                 val weekday = weekdayNames.firstOrNull { normalized.contains(it.first) }?.second
                 if (weekday != null) {
                     val days = (weekday.value - today.dayOfWeek.value + 7) % 7
-                    today.plusDays(if (days == 0) 7 else days.toLong())
+                    val explicitlyNextWeek = normalized.contains("следующ") || normalized.contains("через неделю")
+                    val sameDayAlreadyPassed = days == 0 && !today.atTime(time).isAfter(now)
+                    val daysToAdd = if (explicitlyNextWeek) days + 7 else if (sameDayAlreadyPassed) 7 else days
+                    today.plusDays(daysToAdd.toLong())
                 } else {
                     Regex("""через\s+(\d+)\s+дн""").find(normalized)?.groupValues?.getOrNull(1)
                         ?.toLongOrNull()?.let { today.plusDays(it) } ?: today
@@ -227,7 +240,7 @@ internal object LocalPersonalAgent {
         var candidate = targetDate.atTime(time)
         val hasExplicitDay = explicitDate != null || normalized.contains("сегодня") ||
             normalized.contains("завтра") || normalized.contains("послезавтра") ||
-            listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье").any(normalized::contains)
+            weekdayNames.any { normalized.contains(it.first) }
         if (!candidate.isAfter(now)) {
             if (hasExplicitDay) return null
             candidate = candidate.plusDays(1)

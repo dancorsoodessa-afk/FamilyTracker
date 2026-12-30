@@ -61,6 +61,21 @@ class PersonalAgentParserTest {
     }
 
     @Test
+    fun parsesAccusativeSaturday() {
+        assertEquals(LocalDateTime.of(2027, 1, 2, 14, 0), parse("Встреча в субботу в 14:00"))
+    }
+
+    @Test
+    fun usesTodayForSameWeekdayWhenTimeIsStillAhead() {
+        assertEquals(LocalDateTime.of(2026, 12, 30, 12, 0), parse("Встреча в среду в 12:00"))
+    }
+
+    @Test
+    fun movesSameWeekdayToNextWeekWhenTimeHasPassed() {
+        assertEquals(LocalDateTime.of(2027, 1, 6, 8, 0), parse("Встреча в среду в 08:00"))
+    }
+
+    @Test
     fun parsesNextWeekday() {
         assertEquals(LocalDateTime.of(2027, 1, 1, 12, 0), parse("Встреча в пятницу в 12:00"))
     }
