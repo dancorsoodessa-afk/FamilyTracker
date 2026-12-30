@@ -173,52 +173,88 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
         // AndroidX annotation consumer rules are packaged separately from Play Services Basement.
         // Patch the actual transformed rule file consumed by R8 as well; otherwise its broad
         // @Keep rule can retain legacy Google Sign-In classes despite the Basement patch.
+        // AndroidX annotation consumer rules are commonly packaged inside the resolved
+        // annotation JAR, not emitted as a standalone transformed file by every AGP version.
+        // Patch both transformed files (when present) and the original resolved archives
+        // before R8 consumes them.
+        val keepClassRule = Regex("""(?m)^-keep @androidx\\.annotation\\.Keep class \\*$""")
+        val keepFieldsRule = Regex("""(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <fields>;\\n)\\}""")
+        val keepMethodsRule = Regex("""(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <methods>;\\n)\\}""")
+
+        fun patchAnnotationText(original: String): Pair<String, Int> {
+            var patched = original
+            var count = 0
+            val classMatches = keepClassRule.findAll(patched).count()
+            if (classMatches > 0) {
+                patched = keepClassRule.replace(patched, "-keep @androidx.annotation.Keep class !$excludedPackage")
+                count += classMatches
+            }
+            val fieldMatches = keepFieldsRule.findAll(patched).count()
+            if (fieldMatches > 0) {
+                patched = keepFieldsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
+                count += fieldMatches
+            }
+            val methodMatches = keepMethodsRule.findAll(patched).count()
+            if (methodMatches > 0) {
+                patched = keepMethodsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
+                count += methodMatches
+            }
+            return patched to count
+        }
+
+        fun patchZipArchive(archive: File): Int {
+            if (!archive.isFile || archive.extension !in setOf("jar", "aar", "zip")) return 0
+            val temporary = File(archive.parentFile, archive.name + ".androidx-patched")
+            var count = 0
+            ZipFile(archive).use { input ->
+                ZipOutputStream(temporary.outputStream().buffered()).use { output ->
+                    val entries = input.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        val bytes = input.getInputStream(entry).use { it.readBytes() }
+                        val result = if (entry.name.endsWith("androidx-annotations.pro")) {
+                            val (patched, changed) = patchAnnotationText(String(bytes, Charsets.UTF_8))
+                            count += changed
+                            patched.toByteArray(Charsets.UTF_8)
+                        } else {
+                            bytes
+                        }
+                        val outputEntry = ZipEntry(entry.name).apply {
+                            if (entry.time >= 0L) time = entry.time
+                        }
+                        output.putNextEntry(outputEntry)
+                        output.write(result)
+                        output.closeEntry()
+                    }
+                }
+            }
+            if (count > 0) Files.move(temporary.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            else temporary.delete()
+            return count
+        }
+
+        var patchedAnnotationRuleCount = 0
         val annotationRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
             include("**/androidx-annotations.pro")
         }.files
-        if (annotationRuleFiles.isEmpty()) {
-            throw GradleException("Transformed AndroidX annotation consumer rules were not found.")
-        }
-        var patchedAnnotationRuleCount = 0
         annotationRuleFiles.forEach { ruleFile ->
-            val original = ruleFile.readText(Charsets.UTF_8)
-            var patched = original
-
-            val keepClassRule = Regex("""(?m)^-keep @androidx\.annotation\.Keep class \*$""")
-            val keepFieldsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <fields>;\n)\}""")
-            val keepMethodsRule = Regex("""(?m)^-keepclasseswithmembers class \* \{\n([ \t]*@androidx\.annotation\.Keep <methods>;\n)\}""")
-
-            val classMatches = keepClassRule.findAll(patched).count()
-            if (classMatches > 0) {
-                patched = keepClassRule.replace(
-                    patched,
-                    "-keep @androidx.annotation.Keep class !$excludedPackage"
-                )
-                patchedAnnotationRuleCount += classMatches
+            val (patched, changed) = patchAnnotationText(ruleFile.readText(Charsets.UTF_8))
+            if (changed > 0) {
+                ruleFile.writeText(patched, Charsets.UTF_8)
+                patchedAnnotationRuleCount += changed
             }
-
-            val fieldMatches = keepFieldsRule.findAll(patched).count()
-            if (fieldMatches > 0) {
-                patched = keepFieldsRule.replace(
-                    patched,
-                    "-keepclasseswithmembers class !$excludedPackage {\n\$1}"
-                )
-                patchedAnnotationRuleCount += fieldMatches
-            }
-
-            val methodMatches = keepMethodsRule.findAll(patched).count()
-            if (methodMatches > 0) {
-                patched = keepMethodsRule.replace(
-                    patched,
-                    "-keepclasseswithmembers class !$excludedPackage {\n\$1}"
-                )
-                patchedAnnotationRuleCount += methodMatches
-            }
-
-            if (patched != original) ruleFile.writeText(patched, Charsets.UTF_8)
         }
+
+        configurations.getByName("releaseRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+            .forEach { artifact ->
+                patchedAnnotationRuleCount += patchZipArchive(artifact.file)
+            }
+
         if (patchedAnnotationRuleCount == 0) {
-            throw GradleException("AndroidX annotation consumer rules did not contain the expected broad @Keep rules.")
+            throw GradleException(
+                "No broad AndroidX @Keep consumer rules were found in transformed files or resolved JAR/AAR archives. " +
+                    "Refusing to continue without verifying the Google Sign-In exclusion."
+            )
         }
 
         logger.lifecycle(
