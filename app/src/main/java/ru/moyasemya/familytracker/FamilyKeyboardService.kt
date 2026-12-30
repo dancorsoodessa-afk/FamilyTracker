@@ -13,6 +13,7 @@ import android.widget.TextView
 class FamilyKeyboardService : InputMethodService() {
     private var upperCase = false
     private var symbols = false
+    private var latin = false
     private var root: LinearLayout? = null
 
     override fun onCreateInputView(): View {
