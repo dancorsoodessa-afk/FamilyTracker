@@ -1537,15 +1537,17 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                             if (!granted) {
                                 mapStatus = "Разрешите доступ к местоположению, чтобы найти этот телефон."
                             } else {
-                                val fused = LocationServices.getFusedLocationProviderClient(context)
-                                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
-                                    .addOnSuccessListener { location ->
+                                scope.launch {
+                                    try {
+                                        val location = requestCurrentPlatformLocation(context)
                                         if (location != null) {
                                             ownLocation = LocationPin(
                                                 backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон",
-                                                location.latitude, location.longitude,
+                                                location.latitude,
+                                                location.longitude,
                                                 (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                                                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 },
+                                                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                                    .takeIf { it >= 0 },
                                                 java.time.Instant.ofEpochMilli(location.time).toString()
                                             )
                                             locateMeRequest++
@@ -1553,8 +1555,12 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                                         } else {
                                             mapStatus = "Не удалось определить местоположение. Проверьте GPS."
                                         }
+                                    } catch (_: SecurityException) {
+                                        mapStatus = "Нет разрешения на определение местоположения."
+                                    } catch (_: Exception) {
+                                        mapStatus = "Не удалось определить местоположение. Проверьте GPS."
                                     }
-                                    .addOnFailureListener { mapStatus = "Не удалось определить местоположение: ${it.message ?: "ошибка GPS"}" }
+                                }
                             }
                         },
                         onMapTap = { point ->
