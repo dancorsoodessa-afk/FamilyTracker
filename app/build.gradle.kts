@@ -191,12 +191,12 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
             }
             val fieldMatches = keepFieldsRule.findAll(patched).count()
             if (fieldMatches > 0) {
-                patched = keepFieldsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
+                patched = keepFieldsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\n\$1}")
                 count += fieldMatches
             }
             val methodMatches = keepMethodsRule.findAll(patched).count()
             if (methodMatches > 0) {
-                patched = keepMethodsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
+                patched = keepMethodsRule.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\n\$1}")
                 count += methodMatches
             }
             return patched to count
