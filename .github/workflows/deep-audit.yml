@@ -223,6 +223,21 @@ jobs:
           PY
       - name: Build optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Capture R8 keep-rule diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          echo '=== R8 merged configuration ==='
+          find app/build/outputs -type f -iname '*configuration*' -print
+          find app/build/outputs -type f -iname '*configuration*' -exec grep -n -E -C 2 'GoogleSignInAccount|auth\\.api\\.signin|androidx\\.annotation\\.Keep|LatLngBounds|GoogleApiActivity|Storage' {} \\; || true
+          echo '=== AAPT-generated keep rules ==='
+          AAPT_RULES='app/build/intermediates/aapt_proguard_file/release/processReleaseResources/aapt_rules.txt'
+          if [ -f "$AAPT_RULES" ]; then nl -ba "$AAPT_RULES" | grep -E -C 3 'Google|gms|Storage|GoogleApiActivity|auth'; else echo 'AAPT rules file not found'; fi
+          echo '=== Transformed AndroidX annotation rules after patch task ==='
+          find "$HOME/.gradle/caches/8.9/transforms" -type f -name 'androidx-annotations.pro' -print -exec grep -n -E -C 2 'keep @androidx.annotation.Keep class|GoogleSignIn|auth\\.api\\.signin' {} \\; 2>/dev/null
+          echo '=== Transformed Play Services Basement rules ==='
+          find "$HOME/.gradle/caches/8.9/transforms" -type f -path '*play-services-basement-*/proguard.txt' -print -exec grep -n -E -C 2 'GoogleSignIn|auth\\.api\\.signin|Parcelable|Keep' {} \\; 2>/dev/null
       - name: Verify Google Sign-In, Drive and Games class definitions are absent from release APK
         shell: bash
         run: |
