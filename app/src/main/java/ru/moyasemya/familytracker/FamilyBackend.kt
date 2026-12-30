@@ -33,6 +33,12 @@ class FamilyBackend(context: Context) {
 
     fun hasSession(): Boolean = !accessToken().isNullOrBlank()
     fun accessToken(): String? = readSecret("access_token")
+
+    /** Refresh the session before opening a Realtime socket. */
+    fun realtimeAccessToken(): String? = runCatching {
+        refreshSessionIfNeeded()
+        accessToken()
+    }.getOrNull()
     fun userId(): String? = prefs.getString("user_id", null)
     fun familyId(): String? = prefs.getString("family_id", null)
     fun isSharingEnabled(): Boolean = prefs.getBoolean("sharing_enabled", false)
@@ -276,6 +282,39 @@ class FamilyBackend(context: Context) {
 
     suspend fun familyConversationId(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         rpc("device_family_conversation_id", deviceArgs()).optString("value")
+    }
+
+    suspend fun addDoveFlight(
+        conversationId: String,
+        recipientProfileId: String,
+        fromLatitude: Double,
+        fromLongitude: Double,
+        toLatitude: Double,
+        toLongitude: Double
+    ): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(conversationId.isNotBlank() && recipientProfileId.isNotBlank()) {
+            "Не выбран получатель полёта"
+        }
+        require(InputValidation.areCoordinatesValid(fromLatitude, fromLongitude) &&
+            InputValidation.areCoordinatesValid(toLatitude, toLongitude)) {
+            "Координаты полёта некорректны"
+        }
+        val result = rpc(
+            "device_add_dove_flight",
+            deviceArgs()
+                .put("p_conversation_id", conversationId)
+                .put("p_recipient_profile_id", recipientProfileId)
+                .put("p_from_latitude", fromLatitude)
+                .put("p_from_longitude", fromLongitude)
+                .put("p_to_latitude", toLatitude)
+                .put("p_to_longitude", toLongitude)
+        )
+        result.optString("value").ifBlank { result.optString("id") }
+            .also { if (it.isBlank()) error("Сервер не подтвердил отправку голубя") }
+    }
+
+    suspend fun listDoveFlights(): JSONArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        rpc("device_list_dove_flights", deviceArgs()).optJSONArrayOrSelf() ?: JSONArray()
     }
 
     suspend fun loadConversationMembers(conversationId: String): JSONArray =
