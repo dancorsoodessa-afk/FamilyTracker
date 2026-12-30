@@ -62,10 +62,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
-import com.google.android.gms.location.LocationServices
 import com.google.firebase.FirebaseApp
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
@@ -1236,20 +1233,20 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                 ownLocation = null
                 return@repeatOnLifecycle
             }
-            val fused = LocationServices.getFusedLocationProviderClient(context)
             while (true) {
                 try {
-                    fused.lastLocation.addOnSuccessListener { cached ->
-                        if (cached != null) {
-                            ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", cached.latitude, cached.longitude, (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 }, java.time.Instant.ofEpochMilli(cached.time).toString())
-                        }
+                    val location = requestCurrentPlatformLocation(context)
+                    if (location != null) {
+                        ownLocation = LocationPin(
+                            backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон",
+                            location.latitude,
+                            location.longitude,
+                            (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+                                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                .takeIf { it >= 0 },
+                            java.time.Instant.ofEpochMilli(location.time).toString()
+                        )
                     }
-                    fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
-                        .addOnSuccessListener { location ->
-                            if (location != null) {
-                                ownLocation = LocationPin(backend.deviceProfileName()?.takeIf { it.isNotBlank() } ?: "Мой телефон", location.latitude, location.longitude, (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it >= 0 }, java.time.Instant.ofEpochMilli(location.time).toString())
-                            }
-                        }
                 } catch (_: SecurityException) {
                     ownLocation = null
                 }
