@@ -3163,13 +3163,16 @@ private fun GeminiScreen(
             }
         }
 
-        if (!geminiConfigured) {
+        if (!geminiConfigured || !GeminiPrivateAgent.hasApiKey(context)) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         AppLocalization.text(
-                            if (checkingGemini) "Проверяем подключение к Gemini."
-                            else "Для запуска помощника подключите ключ Gemini. Он будет храниться в защищённом хранилище семьи."
+                            when {
+                                checkingGemini -> "Проверяем подключение к Gemini."
+                                !GeminiPrivateAgent.hasApiKey(context) -> "Для автоматического анализа личного блокнота и календаря добавьте ключ Gemini на этот телефон."
+                                else -> "Для запуска помощника подключите ключ Gemini. Он будет храниться в защищённом хранилище семьи."
+                            }
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3179,7 +3182,7 @@ private fun GeminiScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(enabled = !checkingGemini, onClick = { keyDialog = true }) {
-                            Text(AppLocalization.text("Настроить Gemini"))
+                            Text(AppLocalization.text(if (GeminiPrivateAgent.hasApiKey(context)) "Настроить Gemini" else "Подключить личного агента"))
                         }
                         TextButton(onClick = {
                             runCatching {
