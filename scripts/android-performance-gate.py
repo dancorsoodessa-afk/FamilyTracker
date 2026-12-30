@@ -31,8 +31,8 @@ require("Карточка участника" in main,
 require("translateChatMessages" in backend and "family-translate" in backend and
         "auto_translate_chat" in main,
         "Automatic chat translation must remain available.")
-require("Доброе утро, моя семья!" in greeting,
-        "The morning family greeting must remain in the app.")
+require("Доброе утро, моя семья!" in greeting and "Доброе утро, моя семья" in main,
+        "The morning family greeting must remain visible and available in the app.")
 
 require("LocationManager.GPS_PROVIDER" in service and "LocationManager.NETWORK_PROVIDER" in service,
         "Background location must use Android platform GPS/network providers.")

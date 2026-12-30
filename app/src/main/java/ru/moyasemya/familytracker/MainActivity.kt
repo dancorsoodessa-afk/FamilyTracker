@@ -1484,6 +1484,11 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
+                        Text(
+                            AppLocalization.text("Доброе утро, моя семья"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text(familyName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         val onlineCount = familyLocations.count { !isLocationStale(it.lastSeenAt ?: it.recordedAt) } +
                             if (ownLocation != null) 1 else 0
