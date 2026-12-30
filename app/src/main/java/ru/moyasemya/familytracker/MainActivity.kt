@@ -2449,7 +2449,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(AppLocalization.text("Очистить диалог?")) },
-            text = { Text(AppLocalization.text("Вся переписка и вложения этого чата будут удалены у всех участников. Восстановить их нельзя.")) },
+            text = { Text(AppLocalization.text("Переписка будет скрыта только на этом телефоне. У остальных участников сообщения и вложения останутся доступны.")) },
             confirmButton = {
                 TextButton(enabled = !uploading && !clearing, onClick = {
                     showClearDialog = false
@@ -2467,7 +2467,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             clearing = false
                         }
                     }
-                }) { Text(AppLocalization.text(if (clearing) "Очищаем…" else "Очистить у всех")) }
+                }) { Text(AppLocalization.text(if (clearing) "Очищаем…" else "Очистить у меня")) }
             },
             dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text(AppLocalization.text("Отмена")) } }
         )
@@ -2625,7 +2625,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, familyId: Str
                             }
                         }) {
                             Icon(Icons.Default.Delete, contentDescription = AppLocalization.text(
-                                if (message.isSystem) "Скрыть уведомление" else "Удалить сообщение"))
+                                if (message.isSystem) "Скрыть уведомление" else "Скрыть сообщение у меня"))
                         }
                     }
                 }
