@@ -17,7 +17,14 @@ import kotlin.coroutines.resume
  * A cached fix is preferred when it is recent; otherwise a one-shot listener is removed
  * on the first fix, timeout, or coroutine cancellation.
  */
-suspend fun requestCurrentPlatformLocation(context: Context): Location? {
+suspend fun requestCurrentPlatformLocation(
+    context: Context,
+    timeoutMillis: Long = 20_000L,
+    maxCacheAgeMillis: Long = 60_000L,
+    allowStaleFallback: Boolean = true
+): Location? {
+    require(timeoutMillis in 1_000L..60_000L) { "Location timeout must be between 1 and 60 seconds" }
+    require(maxCacheAgeMillis >= 0L) { "Maximum cache age cannot be negative" }
     val appContext = context.applicationContext
     val manager = appContext.getSystemService(LocationManager::class.java)
     val hasFine = ContextCompat.checkSelfPermission(
@@ -41,9 +48,9 @@ suspend fun requestCurrentPlatformLocation(context: Context): Location? {
     val cached = providers.mapNotNull { provider ->
         runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
     }.maxByOrNull { it.time }
-    if (cached != null && System.currentTimeMillis() - cached.time <= 60_000L) return cached
+    if (cached != null && System.currentTimeMillis() - cached.time <= maxCacheAgeMillis) return cached
 
-    return withTimeoutOrNull(20_000L) {
+    val fresh = withTimeoutOrNull(timeoutMillis) {
         suspendCancellableCoroutine { continuation ->
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
@@ -84,5 +91,6 @@ suspend fun requestCurrentPlatformLocation(context: Context): Location? {
                 continuation.resume(cached)
             }
         }
-    } ?: cached
+    }
+    return fresh ?: if (allowStaleFallback) cached else null
 }
