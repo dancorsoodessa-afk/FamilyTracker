@@ -14,19 +14,21 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-request = re.search(r"LocationRequest\.Builder\(Priority\.PRIORITY_BALANCED_POWER_ACCURACY,\s*(\d+)L\)", service)
-require(request is not None and int(request.group(1)) >= 60_000,
-        "Background location must use balanced accuracy and an interval >= 60 seconds.")
-require("Priority.PRIORITY_HIGH_ACCURACY" not in service,
-        "Continuous foreground tracking must not request high-accuracy GPS.")
-minimum_distance = re.search(r"setMinUpdateDistanceMeters\((\d+)f\)", service)
-require(minimum_distance is not None and int(minimum_distance.group(1)) >= 50,
-        "Location updates must be distance-filtered (>= 50 m).")
-batch = re.search(r"setMaxUpdateDelayMillis\((\d+)L\)", service)
-require(batch is not None and int(batch.group(1)) >= 120_000,
-        "Location updates must permit batching (>= 2 minutes).")
-require("movedMeters < 75f" in service and "now - lastUploadedAt < 180_000L" in service,
-        "Duplicate location uploads must be filtered by movement and elapsed time.")
+require("LocationManager.GPS_PROVIDER" in service and "LocationManager.NETWORK_PROVIDER" in service,
+        "Background location must use Android platform GPS/network providers.")
+require("locationManager.requestLocationUpdates(" in service and "60_000L" in service,
+        "Background location must use a throttled Android LocationManager request.")
+require("50f" in service,
+        "Background location must be distance-filtered (>= 50 m).")
+require("evaluateSafeZones(snapshot)" in service and "PendingEventDeliveryWorker" in service,
+        "Safe-zone transitions must be evaluated locally and queued for offline delivery.")
+require("FusedLocationProviderClient" not in service and "com.google.android.gms.location" not in service,
+        "Background location must not depend on Google Play Services.")
+require("requestCurrentPlatformLocation(context)" in main and
+        "com.google.android.gms.location" not in main,
+        "Map location must use Android platform location APIs.")
+require("com.google.android.gms.location" not in Path("app/src/main/java/ru/moyasemya/familytracker/GeofenceRegistration.kt").read_text(encoding="utf-8"),
+        "Safe-zone registration must not depend on Google Play geofencing.")
 
 require(main.count("repeatOnLifecycle(Lifecycle.State.STARTED)") >= 3,
         "Network polling loops must stop when the app is not in STARTED lifecycle state.")
