@@ -35,12 +35,21 @@ internal class FamilyChatRealtime(
     private val stopped = AtomicBoolean(false)
     private val reconnectScheduled = AtomicBoolean(false)
     private val refs = AtomicLong(1L)
+    private val refreshPending = AtomicBoolean(false)
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var heartbeat: ScheduledFuture<*>? = null
     @Volatile private var reconnectAttempt = 0
 
     fun connect() = scheduleConnect(0L)
+
+    private fun scheduleRefresh() {
+        if (stopped.get() || !refreshPending.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            refreshPending.set(false)
+            if (!stopped.get()) onMessageChange()
+        }, 250L)
+    }
 
     private fun scheduleConnect(delaySeconds: Long) {
         if (stopped.get() || !reconnectScheduled.compareAndSet(false, true)) return
@@ -121,9 +130,7 @@ internal class FamilyChatRealtime(
                             "broadcast" -> {
                                 val payload = envelope.optJSONObject("payload")
                                 if (payload?.optString("event") == "message_changed") {
-                                    mainHandler.post {
-                                        if (!stopped.get()) onMessageChange()
-                                    }
+                                    scheduleRefresh()
                                 }
                             }
                             "phx_error", "phx_close" -> {
@@ -136,9 +143,7 @@ internal class FamilyChatRealtime(
                                 when (payload.optString("status")) {
                                     "ok" -> {
                                         reconnectAttempt = 0
-                                        mainHandler.post {
-                                            if (!stopped.get()) onMessageChange()
-                                        }
+                                        scheduleRefresh()
                                     }
                                     "error" -> {
                                         heartbeat?.cancel(false)
