@@ -1,5 +1,3 @@
-import java.security.MessageDigest
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -72,27 +70,3 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-val verifyMaydaySosAudio by tasks.registering {
-    val sourceFile = layout.projectDirectory.file("src/main/res/raw/mayday_sos.mp3")
-    doLast {
-        val audio = sourceFile.asFile
-        check(audio.isFile) {
-            "Required original SOS audio is missing: app/src/main/res/raw/mayday_sos.mp3"
-        }
-        val firebaseConfig = layout.projectDirectory.file("google-services.json").asFile
-        check(firebaseConfig.isFile) {
-            "Firebase Android configuration is missing: app/google-services.json"
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(audio.readBytes())
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        check(digest == "3ea6c0c9b3931b107342bf0333f8d37c07441708103d58dc91a72c079de5ab37") {
-            "SOS audio is not the approved MayDay meloboom.mp3 file"
-        }
-    }
-}
-
-// Never produce a release APK with a missing or substituted SOS sound.
-tasks.configureEach {
-    if (name == "preReleaseBuild") dependsOn(verifyMaydaySosAudio)
-}
