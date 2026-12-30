@@ -3040,7 +3040,7 @@ private fun GeminiScreen(
             draft = ""
             attachment = null
             messages = messages + GeminiLine(
-                if (file == null) prompt else "$prompt\\n[Вложение: ${file.name}]",
+                if (file == null) prompt else "$prompt\n[Вложение: ${file.name}]",
                 false
             )
             busy = true
