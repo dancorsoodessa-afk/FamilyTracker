@@ -93,7 +93,7 @@ internal class FamilyChatRealtime(
                         .put("presence", JSONObject().put("key", ""))
                     val joined = webSocket.send(
                         JSONObject()
-                            .put("topic", topic)
+                            .put("topic", "realtime:$topic")
                             .put("event", "phx_join")
                             .put(
                                 "payload",
