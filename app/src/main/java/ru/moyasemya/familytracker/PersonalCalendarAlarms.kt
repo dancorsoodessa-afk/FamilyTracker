@@ -70,7 +70,7 @@ internal object PersonalCalendarAlarms {
     suspend fun restoreAll(context: Context) {
         val events = PersonalCalendarDatabase.get(context).calendarDao().all()
         events.forEach { event ->
-            if (event.reminderMinutes > 0) schedule(context, event)
+            if (event.reminderMinutes > 0) schedulePersonalCalendarReminder(context, event)
         }
     }
 
