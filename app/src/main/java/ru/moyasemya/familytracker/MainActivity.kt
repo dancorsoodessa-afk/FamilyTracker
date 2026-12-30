@@ -3613,7 +3613,7 @@ private fun MapLibreMap(
             )
         }
     }
-    LaunchedEffect(locateMeRequest, nativeMap.value, locations) {
+    LaunchedEffect(locateMeRequest, nativeMap.value) {
         if (locateMeRequest <= 0) return@LaunchedEffect
         val own = locations.firstOrNull { it.profileId == null } ?: return@LaunchedEffect
         nativeMap.value?.animateCamera(
