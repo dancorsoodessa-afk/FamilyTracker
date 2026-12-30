@@ -1,0 +1,405 @@
+package ru.moyasemya.familytracker
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.room.*
+import androidx.work.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+@Entity(tableName = "personal_calendar_events", indices = [Index("eventAt")])
+data class PersonalCalendarEvent(
+    @PrimaryKey val id: String,
+    val title: String,
+    val details: String = "",
+    val eventAt: Long,
+    val reminderMinutes: Int = 0,
+    val isAnnual: Boolean = false,
+    val category: String = "event",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface PersonalCalendarDao {
+    @Query("SELECT * FROM personal_calendar_events ORDER BY eventAt ASC")
+    suspend fun all(): List<PersonalCalendarEvent>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(event: PersonalCalendarEvent)
+    @Query("DELETE FROM personal_calendar_events WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Database(entities = [PersonalCalendarEvent::class], version = 1, exportSchema = false)
+abstract class PersonalCalendarDatabase : RoomDatabase() {
+    abstract fun calendarDao(): PersonalCalendarDao
+    companion object {
+        @Volatile private var instance: PersonalCalendarDatabase? = null
+        fun get(context: Context): PersonalCalendarDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(
+                context.applicationContext,
+                PersonalCalendarDatabase::class.java,
+                "personal-calendar.db"
+            ).build().also { instance = it }
+        }
+    }
+}
+
+/** The API key is encrypted by the per-installation Android Keystore key. */
+internal object GeminiPrivateAgent {
+    private const val PREFS = "personal_ai_agent"
+    private const val KEY = "gemini_api_key"
+    private val client = OkHttpClient.Builder()
+        .callTimeout(java.time.Duration.ofSeconds(40))
+        .build()
+
+    fun saveApiKey(context: Context, value: String) {
+        require(value.trim().length in 20..512)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, LocalDataCipher.encrypt(value.trim())).apply()
+    }
+
+    fun hasApiKey(context: Context): Boolean = !apiKey(context).isNullOrBlank()
+
+    private fun apiKey(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(KEY, null)?.let { runCatching { LocalDataCipher.decrypt(it) }.getOrNull() }
+
+    fun latestSummary(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("latest_summary", "").orEmpty()
+
+    fun saveSummary(context: Context, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("latest_summary", LocalDataCipher.encrypt(value)).apply()
+    }
+
+    fun readSummary(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("latest_summary", "")
+            ?.let { runCatching { LocalDataCipher.decrypt(it) }.getOrNull() }.orEmpty()
+
+    suspend fun analyze(context: Context): String = withContext(Dispatchers.IO) {
+        val key = apiKey(context) ?: error("Добавьте ключ Gemini в настройках помощника, чтобы включить личного агента.")
+        val notes = NotebookDatabase.get(context).notebookDao().all()
+        val events = PersonalCalendarDatabase.get(context).calendarDao().all()
+        val zone = ZoneId.systemDefault()
+        val now = LocalDateTime.now(zone)
+        val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+        val noteText = notes.filterNot { it.completed }.take(100).joinToString("\n") { entry ->
+            val due = entry.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).format(dateFormat) } ?: "без срока"
+            "- ${entry.title}: ${entry.body}; задача=${entry.isTask}; срок=$due"
+        }.ifBlank { "Активных заметок и задач нет." }
+        val eventText = events.take(150).joinToString("\n") { event ->
+            val at = java.time.Instant.ofEpochMilli(event.eventAt).atZone(zone).format(dateFormat)
+            "- ${event.title}; дата=$at; ежегодно=${event.isAnnual}; категория=${event.category}; напоминание за ${event.reminderMinutes} минут"
+        }.ifBlank { "Событий календаря нет." }
+        val prompt = """
+            Текущая дата и время: ${now.format(dateFormat)}.
+            Язык ответа: ${AppLocalization.languageCode}.
+            Ниже личные данные владельца этого телефона. Они переданы напрямую Google Gemini для анализа по его согласию.
+            БЛОКНОТ:
+            $noteText
+            ЛИЧНЫЙ КАЛЕНДАРЬ:
+            $eventText
+            Составь короткую сводку на сегодня и ближайшие 7 дней. Найди задачи, встречи, дни рождения и просрочки.
+            Предложи конкретные варианты напоминаний с подходящим временем (например, за день и за час).
+            Если есть задача вроде звонка человеку в указанное время, предложи напомнить заранее.
+            Не создавай события, не меняй записи и не утверждай, что напоминания уже поставлены.
+            Если записей нет, скажи об этом и предложи добавить важные события.
+            Ответ — краткий, понятный, списком. Не повторяй личные данные без необходимости.
+        """.trimIndent()
+        val body = JSONObject()
+            .put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts",
+                org.json.JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("generationConfig", JSONObject().put("temperature", 0.35).put("maxOutputTokens", 900))
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+            .header("x-goog-api-key", key)
+            .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error("Gemini вернул ошибку ${response.code}. Проверьте ключ и лимит запросов.")
+            val json = JSONObject(payload)
+            val parts = json.optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts")
+            val answer = (0 until (parts?.length() ?: 0)).mapNotNull { parts?.optJSONObject(it)?.optString("text") }
+                .joinToString("\n").trim()
+            require(answer.isNotBlank()) { "Gemini не вернул анализ." }
+            saveSummary(context, answer)
+            answer
+        }
+    }
+}
+
+class PersonalAgentWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = runCatching {
+        val answer = GeminiPrivateAgent.analyze(applicationContext)
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(
+                "personal_agent", "Личный помощник", NotificationManager.IMPORTANCE_DEFAULT
+            ))
+        }
+        runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(
+                7301,
+                NotificationCompat.Builder(applicationContext, "personal_agent")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Личный помощник")
+                    .setContentText(answer.take(180))
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(answer))
+                    .setAutoCancel(true).build()
+            )
+        }
+        Result.success()
+    }.getOrElse { failure ->
+        if (failure.message?.contains("лимит", true) == true) Result.retry()
+        else Result.failure(workDataOf("error" to (failure.message ?: "Не удалось выполнить анализ.")))
+    }
+}
+
+internal object PersonalAgentScheduler {
+    fun onAppOpened(context: Context) {
+        if (!GeminiPrivateAgent.hasApiKey(context)) return
+        val request = OneTimeWorkRequestBuilder<PersonalAgentWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "personal-agent-open", ExistingWorkPolicy.REPLACE, request
+        )
+        scheduleDaily(context)
+    }
+
+    fun scheduleDaily(context: Context) {
+        if (!GeminiPrivateAgent.hasApiKey(context)) return
+        val now = LocalDateTime.now()
+        val nextRun = now.toLocalDate().plusDays(if (now.hour < 8) 0 else 1).atTime(8, 0)
+        val delay = java.time.Duration.between(now, nextRun).toMillis().coerceAtLeast(0)
+        val request = PeriodicWorkRequestBuilder<PersonalAgentWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "personal-agent-daily", ExistingPeriodicWorkPolicy.UPDATE, request
+        )
+    }
+}
+
+private fun seedUkrainianHistoricalDates(context: Context, dao: PersonalCalendarDao, events: List<PersonalCalendarEvent>) {
+    val prefs = context.getSharedPreferences("personal_calendar", Context.MODE_PRIVATE)
+    if (prefs.getBoolean("ukraine_dates_seeded_v1", false)) return
+    val fixed = listOf(
+        Triple(1, 1, "Новый год"), Triple(1, 7, "Рождество Христово (старый календарный стиль)"),
+        Triple(1, 19, "Крещение Господне"), Triple(3, 8, "Международный женский день"),
+        Triple(5, 1, "Праздник труда"), Triple(5, 9, "День Победы"),
+        Triple(6, 28, "День Конституции Украины"), Triple(7, 7, "Ивана Купала"),
+        Triple(8, 24, "День независимости Украины"), Triple(12, 19, "День святого Николая"),
+        Triple(12, 25, "Рождество Христово (новый календарный стиль)")
+    )
+    val existing = events.map { it.title }.toSet()
+    fixed.filterNot { it.third in existing }.forEach { (month, day, title) ->
+        val date = LocalDate.of(2026, month, day).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        kotlinx.coroutines.runBlocking { dao.save(PersonalCalendarEvent(
+            UUID.randomUUID().toString(), title, "Историческая и памятная дата Украины. Дата повторяется ежегодно.",
+            date, 0, true, "holiday"
+        )) }
+    }
+    prefs.edit().putBoolean("ukraine_dates_seeded_v1", true).apply()
+}
+
+@Composable
+fun PersonalCalendarSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val dao = remember { PersonalCalendarDatabase.get(context).calendarDao() }
+    val scope = rememberCoroutineScope()
+    var events by remember { mutableStateOf(emptyList<PersonalCalendarEvent>()) }
+    var mode by remember { mutableStateOf("Месяц") }
+    var editing by remember { mutableStateOf<PersonalCalendarEvent?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<PersonalCalendarEvent?>(null) }
+    var refreshToken by remember { mutableIntStateOf(0) }
+    val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    suspend fun refresh() {
+        events = dao.all()
+        seedUkrainianHistoricalDates(context, dao, events)
+        events = dao.all()
+    }
+    LaunchedEffect(refreshToken) { refresh() }
+    val now = LocalDate.now()
+    val visible = events.filter { event ->
+        val date = java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).toLocalDate()
+        when (mode) {
+            "Неделя" -> !date.isBefore(now.minusDays(1)) && !date.isAfter(now.plusDays(7)) || event.isAnnual
+            "Год" -> date.year == now.year || event.isAnnual
+            else -> (date.year == now.year && date.month == now.month) || event.isAnnual
+        }
+    }.sortedBy { it.eventAt }
+
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(AppLocalization.text("Личный календарь"), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { editing = null; showEditor = true }) {
+                    Icon(Icons.Default.Add, contentDescription = AppLocalization.text("Добавить событие"))
+                }
+            }
+            Text(AppLocalization.text("События и праздники хранятся только на этом телефоне."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Неделя", "Месяц", "Год").forEach { value ->
+                    FilterChip(selected = mode == value, onClick = { mode = value }, label = { Text(AppLocalization.text(value)) })
+                }
+            }
+            if (visible.isEmpty()) {
+                Text(AppLocalization.text("На этот период событий нет."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                visible.forEach { event ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { editing = event; showEditor = true }) {
+                            Text(event.title, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                java.time.Instant.ofEpochMilli(event.eventAt).atZone(ZoneId.systemDefault()).format(formatter) +
+                                    if (event.isAnnual) " · " + AppLocalization.text("ежегодно") else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (event.details.isNotBlank()) Text(event.details, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { confirmDelete = event }) {
+                            Icon(Icons.Default.Delete, contentDescription = AppLocalization.text("Удалить"))
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        val initial = editing
+        var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+        var details by remember(initial?.id) { mutableStateOf(initial?.details.orEmpty()) }
+        var dateText by remember(initial?.id) {
+            mutableStateOf(initial?.eventAt?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(formatter) }.orEmpty())
+        }
+        var reminder by remember(initial?.id) { mutableStateOf(initial?.reminderMinutes?.toString() ?: "60") }
+        var annual by remember(initial?.id) { mutableStateOf(initial?.isAnnual ?: false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showEditor = false },
+            title = { Text(AppLocalization.text(if (initial == null) "Новое событие" else "Изменить событие")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(title, { title = it.take(120) }, label = { Text(AppLocalization.text("Название")) }, singleLine = true)
+                    OutlinedTextField(details, { details = it.take(2000) }, label = { Text(AppLocalization.text("Описание")) }, minLines = 2)
+                    OutlinedTextField(dateText, { dateText = it; error = null }, label = { Text(AppLocalization.text("Дата и время: ДД.ММ.ГГГГ ЧЧ:ММ")) }, singleLine = true)
+                    OutlinedTextField(reminder, { reminder = it.filter(Char::isDigit).take(5) }, label = { Text(AppLocalization.text("Напомнить за минут (0 — без напоминания)")) }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(annual, { annual = it })
+                        Text(AppLocalization.text("Повторять каждый год"))
+                    }
+                    error?.let { Text(AppLocalization.text(it), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val date = runCatching { LocalDateTime.parse(dateText, formatter).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+                    val minutes = reminder.toIntOrNull()
+                    if (title.isBlank() || date == null || minutes == null || minutes !in 0..43200) {
+                        error = "Проверь название, дату и напоминание."
+                        return@TextButton
+                    }
+                    scope.launch {
+                        val event = PersonalCalendarEvent(
+                            initial?.id ?: UUID.randomUUID().toString(), title.trim(), details.trim(), date,
+                            minutes, annual, "event", initial?.createdAt ?: System.currentTimeMillis()
+                        )
+                        dao.save(event)
+                        if (minutes > 0) {
+                            val delay = date - System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(minutes.toLong())
+                            if (delay > 0) {
+                                val work = OneTimeWorkRequestBuilder<PersonalEventReminderWorker>()
+                                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                                    .setInputData(workDataOf("event_id" to event.id, "title" to event.title, "details" to event.details))
+                                    .build()
+                                WorkManager.getInstance(context).enqueueUniqueWork("personal-event-${event.id}", ExistingWorkPolicy.REPLACE, work)
+                            }
+                        }
+                        refreshToken++
+                        showEditor = false
+                    }
+                }) { Text(AppLocalization.text("Сохранить")) }
+            },
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text(AppLocalization.text("Отмена")) } }
+        )
+    }
+    confirmDelete?.let { event ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(AppLocalization.text("Удалить событие?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        dao.delete(event.id)
+                        WorkManager.getInstance(context).cancelUniqueWork("personal-event-${event.id}")
+                        refreshToken++
+                    }
+                    confirmDelete = null
+                }) { Text(AppLocalization.text("Удалить")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(AppLocalization.text("Отмена")) } }
+        )
+    }
+}
+
+class PersonalEventReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val title = inputData.getString("title") ?: "Событие"
+        val details = inputData.getString("details").orEmpty()
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel("personal_calendar", "Личный календарь", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(
+                inputData.getString("event_id").hashCode(),
+                NotificationCompat.Builder(applicationContext, "personal_calendar")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title).setContentText(details.ifBlank { "Скоро событие" })
+                    .setAutoCancel(true).build()
+            )
+        }
+        return Result.success()
+    }
+}
