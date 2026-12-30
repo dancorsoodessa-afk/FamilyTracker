@@ -52,9 +52,17 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build_mode }}
 
+      - name: Diagnose debug compile dependency resolution
+        if: matrix.language == 'java-kotlin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration debugCompileClasspath --no-daemon --console=plain | tee debug-compile-dependencies.txt
+          echo '=== Unresolved debug compile dependencies (if any) ==='
+          grep -n -B 3 -A 5 'FAILED' debug-compile-dependencies.txt || true
       - name: Build Android for Kotlin analysis
         if: matrix.language == 'java-kotlin'
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace --info
 
       - name: Run CodeQL analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
