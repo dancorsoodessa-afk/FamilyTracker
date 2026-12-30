@@ -92,7 +92,11 @@ data class ChatMessageEntity(
     val deliveredAt: String?,
     val readAt: String?,
     val clientMessageId: String?,
-    val isSystem: Boolean = false
+    val isSystem: Boolean = false,
+    val deliveryStatus: String? = null,
+    val recipientCount: Int = 0,
+    val deliveredCount: Int = 0,
+    val readCount: Int = 0
 )
 
 @Dao
@@ -237,7 +241,9 @@ abstract class LocalFamilyDatabase : RoomDatabase() {
                         "body TEXT NOT NULL, attachmentPath TEXT, " +
                         "attachmentName TEXT, attachmentMime TEXT, " +
                         "createdAt TEXT NOT NULL, deliveredAt TEXT, readAt TEXT, " +
-                        "clientMessageId TEXT, isSystem INTEGER NOT NULL)"
+                        "clientMessageId TEXT, isSystem INTEGER NOT NULL, " +
+                        "deliveryStatus TEXT, recipientCount INTEGER NOT NULL, " +
+                        "deliveredCount INTEGER NOT NULL, readCount INTEGER NOT NULL)"
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_chat_messages_conversationId_createdAt_messageId " +
