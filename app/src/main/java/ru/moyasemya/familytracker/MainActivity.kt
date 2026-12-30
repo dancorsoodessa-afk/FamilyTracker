@@ -1067,8 +1067,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     var confirmSos by remember { mutableStateOf(false) }
     var sosAlerts by remember { mutableStateOf(emptyList<SosAlert>()) }
     var mapStatus by remember { mutableStateOf<String?>(null) }
-    var offlineMapBusy by remember { mutableStateOf(false) }
-    var offlineMapStatus by remember { mutableStateOf<String?>(null) }
     var familyLocations by remember { mutableStateOf(emptyList<LocationPin>()) }
     var familyRoutes by remember { mutableStateOf(emptyList<FamilyRoutePin>()) }
     var ownLocation by remember { mutableStateOf<LocationPin?>(null) }
@@ -1085,13 +1083,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localDao = remember { LocalFamilyDatabase.get(context).familyDao() }
-    LaunchedEffect(Unit) {
-        if (context.getSharedPreferences("offline_maps", Context.MODE_PRIVATE)
-                .getBoolean("odesa_downloaded", false)
-        ) {
-            offlineMapStatus = "Карта Одессы уже сохранена на этом телефоне."
-        }
-    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedMapMember by remember { mutableStateOf<LocationPin?>(null) }
     var showMapMemberDetails by remember { mutableStateOf(false) }
@@ -1502,27 +1493,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                     IconButton(onClick = onOpenRoute) {
                         Icon(Icons.Default.Route, contentDescription = AppLocalization.text("Маршрут"))
                     }
-                    IconButton(
-                        enabled = !offlineMapBusy,
-                        onClick = {
-                            scope.launch {
-                                offlineMapBusy = true
-                                offlineMapStatus = "Подготовка карты Одессы…"
-                                runCatching {
-                                    OfflineMapManager.downloadOdesa(context) { progress ->
-                                        scope.launch { offlineMapStatus = progress }
-                                    }
-                                }.onSuccess {
-                                    offlineMapStatus = "Карта Одессы сохранена на телефоне для работы без интернета."
-                                }.onFailure {
-                                    offlineMapStatus = "Не удалось загрузить карту: ${it.message ?: "ошибка"}"
-                                }
-                                offlineMapBusy = false
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Default.Map, contentDescription = AppLocalization.text("Скачать карту Одессы для работы без интернета"))
-                    }
                     IconButton(onClick = { onDarkThemeChange(!darkTheme) }) {
                         Icon(
                             if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
@@ -1534,14 +1504,6 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     ) { Text(AppLocalization.text("SOS"), color = Color.White) }
-                }
-                if (offlineMapStatus != null) {
-                    Text(
-                        AppLocalization.text(offlineMapStatus!!),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
             if (securityOnly) {
