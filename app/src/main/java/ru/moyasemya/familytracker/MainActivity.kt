@@ -2360,7 +2360,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
                         .map { it.clientMessageId ?: it.id }
-                    localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
+                    localDao.replaceChatMessages(id, loadedMessages.map { it.toStoredMessage(id) })
                     initialMessagesLoaded = true
                     messages = localDao.chatMessages(id).map { it.toChatLine() }
                 }.onFailure { onError(it.message ?: "Не удалось отправить файл") }
@@ -2496,7 +2496,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                     observedOutgoingMessageIds = observedOutgoingMessageIds + loadedMessages
                         .filter { it.senderProfileId == ownProfileId }
                         .map { it.clientMessageId ?: it.id }
-                    localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
+                    localDao.replaceChatMessages(id, loadedMessages.map { it.toStoredMessage(id) })
                     initialMessagesLoaded = true
                     messages = localDao.chatMessages(id).map { it.toChatLine() }
                 }.onFailure { onError(it.message ?: "Не удалось загрузить чат") }
@@ -2746,8 +2746,12 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                     if (message.isSystem) backend.dismissFamilyNotification(message.id)
                                     else backend.dismissMessage(message.id)
                                 }.onSuccess {
-                                    if (message.isSystem) zoneNotifications = zoneNotifications.filterNot { it.id == message.id }
-                                    else messages = messages.filterNot { it.id == message.id }
+                                    if (message.isSystem) {
+                                        zoneNotifications = zoneNotifications.filterNot { it.id == message.id }
+                                    } else {
+                                        localDao.deleteChatMessage(message.id)
+                                        messages = messages.filterNot { it.id == message.id }
+                                    }
                                 }.onFailure { onError(it.message ?: "Не удалось удалить сообщение") }
                             }
                         }) {
@@ -2852,7 +2856,7 @@ private fun ChatScreen(modifier: Modifier, backend: FamilyBackend, languageCode:
                                 )
                             }
                         }
-                        localDao.upsertChatMessages(loadedMessages.map { it.toStoredMessage(id) })
+                        localDao.replaceChatMessages(id, loadedMessages.map { it.toStoredMessage(id) })
                         messages = localDao.chatMessages(id).map { it.toChatLine() }
                     }.onFailure { sendError ->
                         if (!hasValidatedInternetConnection(context) || sendError is java.io.IOException) {
