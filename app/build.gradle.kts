@@ -170,8 +170,42 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
             ruleFile.writeText(patchRuleText(ruleFile.readText(Charsets.UTF_8)), Charsets.UTF_8)
         }
 
+        // AndroidX annotation consumer rules are packaged separately from Play Services Basement.
+        // Patch the actual transformed rule file consumed by R8 as well; otherwise its broad
+        // @Keep rule can retain legacy Google Sign-In classes despite the Basement patch.
+        val annotationRuleFiles = fileTree(gradle.gradleUserHomeDir.resolve("caches")) {
+            include("**/rules/lib/META-INF/proguard/androidx-annotations.pro")
+        }.files
+        if (annotationRuleFiles.isEmpty()) {
+            throw GradleException("Transformed AndroidX annotation consumer rules were not found.")
+        }
+        var patchedAnnotationRuleCount = 0
+        annotationRuleFiles.forEach { ruleFile ->
+            val original = ruleFile.readText(Charsets.UTF_8).replace("\\r\\n", "\\n")
+            var patched = original
+            val rules = listOf(
+                Regex("(?m)^-keep @androidx\\\\.annotation\\\\.Keep class \\\\*$"),
+                Regex("(?m)^-keepclasseswithmembers class \\\\* \\\\{\\\\n([ \\\\t]*@androidx\\\\.annotation\\\\.Keep <fields>;\\\\n)\\\\}"),
+                Regex("(?m)^-keepclasseswithmembers class \\\\* \\\\{\\\\n([ \\\\t]*@androidx\\\\.annotation\\\\.Keep <methods>;\\\\n)\\\\}")
+            )
+            rules.forEach { pattern ->
+                val matches = pattern.findAll(patched).count()
+                if (matches > 0) {
+                    patched = pattern.replace(patched, "-keep @androidx.annotation.Keep class !$excludedPackage")
+                        .takeIf { pattern == rules[0] }
+                        ?: pattern.replace(patched, "-keepclasseswithmembers class !$excludedPackage {\\n\\$1}")
+                    patchedAnnotationRuleCount += matches
+                }
+            }
+            if (patched != original) ruleFile.writeText(patched, Charsets.UTF_8)
+        }
+        if (patchedAnnotationRuleCount == 0) {
+            throw GradleException("AndroidX annotation consumer rules did not contain the expected broad @Keep rules.")
+        }
+
         logger.lifecycle(
-            "Excluded only com.google.android.gms.auth.api.signin from broad AndroidX @Keep rules. " +
+            "Excluded only com.google.android.gms.auth.api.signin from broad AndroidX @Keep rules " +
+                "in Play Services Basement and AndroidX annotation consumer rules. " +
                 "All other @Keep rules remain; R8 -checkdiscard remains enabled."
         )
     }
