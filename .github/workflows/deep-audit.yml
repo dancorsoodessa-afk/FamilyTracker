@@ -42,8 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
-            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is not configured; FCM cannot register this Android build."
-            exit 0
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 is not configured; this build cannot register FCM and cannot pass the notification release gate."
+            exit 1
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           python3 - <<'PY'
