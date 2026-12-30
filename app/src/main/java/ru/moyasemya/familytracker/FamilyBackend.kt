@@ -747,13 +747,47 @@ class FamilyBackend(context: Context) {
             request("POST", "/functions/v1/family-push", deviceArgs().put("type", "health"))
         }
 
-    suspend fun sendSos(message: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val payload = deviceArgs().put("p_message", message)
-        readSecret("last_latitude")?.toDoubleOrNull()?.let { payload.put("p_latitude", it) }
+    suspend fun queueSos(message: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(InputValidation.isMessageValid(message)) { "Некорректный текст сигнала SOS" }
+            val profileId = deviceProfileId()
+                ?: error("Сначала настройте профиль этого телефона")
+            val accountId = userId()
+                ?: error("Сначала войдите в семейный аккаунт")
+            val requestId = UUID.randomUUID().toString()
+            val latitude = readSecret("last_latitude")?.toDoubleOrNull()
+            val longitude = readSecret("last_longitude")?.toDoubleOrNull()
+            LocalFamilyDatabase.get(context).familyDao().enqueueSos(
+                PendingSosAlertEntity(
+                    clientSosId = requestId,
+                    authUserId = accountId,
+                    profileId = profileId,
+                    messageCiphertext = LocalDataCipher.encrypt(message),
+                    latitudeCiphertext = latitude?.toString()?.let(LocalDataCipher::encrypt),
+                    longitudeCiphertext = longitude?.toString()?.let(LocalDataCipher::encrypt)
+                )
+            )
+            schedulePendingSosDelivery(context)
+            requestId
+        }
+
+    suspend fun sendSos(
+        message: String,
+        clientSosId: String = UUID.randomUUID().toString(),
+        latitude: Double? = null,
+        longitude: Double? = null
+    ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(runCatching { UUID.fromString(clientSosId) }.isSuccess) {
+            "Некорректный идентификатор сигнала SOS"
+        }
+        val payload = deviceArgs()
+            .put("p_client_sos_id", clientSosId)
+            .put("p_message", message)
+        (latitude ?: readSecret("last_latitude")?.toDoubleOrNull())?.let { payload.put("p_latitude", it) }
             ?: payload.put("p_latitude", JSONObject.NULL)
-        readSecret("last_longitude")?.toDoubleOrNull()?.let { payload.put("p_longitude", it) }
+        (longitude ?: readSecret("last_longitude")?.toDoubleOrNull())?.let { payload.put("p_longitude", it) }
             ?: payload.put("p_longitude", JSONObject.NULL)
-        val result = rpc("device_send_sos", payload)
+        val result = rpc("device_send_sos_idempotent", payload)
         val alertId = result.optString("value")
         if (alertId.isNotBlank()) {
             try {
