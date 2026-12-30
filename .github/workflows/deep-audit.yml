@@ -166,7 +166,8 @@ jobs:
           matches = glob.glob(str(Path.home() / '.gradle/caches/8.9/transforms/**/play-services-basement-*/proguard.txt'), recursive=True)
           matches = [name for name in matches if 'play-services-basement-' in name]
           if not matches:
-              raise SystemExit('Transformed Play Services Basement consumer proguard.txt was not found')
+              print('No Play Services Basement consumer rules are present; location/geofencing now use Android platform APIs.')
+              raise SystemExit(0)
           for name in matches:
               path = Path(name)
               lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
