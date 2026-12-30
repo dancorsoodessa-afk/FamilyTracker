@@ -65,6 +65,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.location.LocationServices
+import com.google.firebase.FirebaseApp
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
@@ -377,8 +378,26 @@ private fun FamilyApp(
     val scope = rememberCoroutineScope()
     var signedIn by remember { mutableStateOf(backend.hasSession()) }
     var hasProfile by remember { mutableStateOf(backend.hasDeviceProfile()) }
+    var pushWarning by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(signedIn, hasProfile) {
-        if (signedIn && hasProfile) runCatching { FirebasePushRegistrar.sync(context, backend) }
+        if (signedIn && hasProfile) {
+            val firebaseReady = FirebaseApp.getApps(context).isNotEmpty()
+            val tokenResult = if (firebaseReady) {
+                runCatching { FirebasePushRegistrar.sync(context, backend) }
+            } else {
+                Result.failure(IllegalStateException("Firebase Android config is missing"))
+            }
+            val health = runCatching { backend.checkPushHealth() }.getOrNull()
+            pushWarning = when {
+                !firebaseReady -> "Уведомления SOS не подключены: Firebase не настроен в Android-приложении."
+                health?.optBoolean("serverConfigured") != true -> "Уведомления SOS не подключены: сервер Firebase не настроен."
+                tokenResult.isFailure -> "Не удалось зарегистрировать push-токен этого телефона."
+                health.optBoolean("deviceRegistered").not() -> "Телефон ещё не зарегистрировал push-токен."
+                else -> null
+            }
+        } else {
+            pushWarning = null
+        }
     }
     Box(Modifier.fillMaxSize()) {
         if (!signedIn) {
@@ -386,7 +405,7 @@ private fun FamilyApp(
         } else if (!hasProfile) {
             DeviceProfileScreen(backend) { hasProfile = true }
         } else {
-            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange) {
+            FamilyHome(backend, trackingGranted, backgroundLocationGranted, notificationsGranted, requestNotifications, requestLocation, requestBackgroundLocation, startTracking, stopTracking, darkTheme, onDarkThemeChange, playSosWarning, pushConversationId, onPushConversationHandled, languageCode, onLanguageChange, pushWarning = pushWarning) {
                 scope.launch {
                     runCatching { backend.setSharing(false) }
                     stopTracking()
@@ -589,6 +608,7 @@ private fun FamilyHome(
     onPushConversationHandled: () -> Unit,
     languageCode: String,
     onLanguageChange: (String) -> Unit,
+    pushWarning: String?,
     onSignOut: () -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -611,6 +631,9 @@ private fun FamilyHome(
     var pendingEnableSharing by remember { mutableStateOf(false) }
     var familyLoaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pushWarning) {
+        if (!pushWarning.isNullOrBlank()) error = pushWarning
+    }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
