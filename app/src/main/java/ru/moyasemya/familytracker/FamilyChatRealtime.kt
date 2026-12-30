@@ -17,10 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Conversation-scoped Supabase Realtime listener.
- * The database RLS policy limits SELECT/Realtime rows to authenticated members.
- * REST remains the source for full message payloads and the periodic sync is the
- * fallback for missed events or an unavailable WebSocket.
+ * Device-scoped Supabase Realtime Broadcast listener.
+ * The private channel topic is bound to the installation key hash and membership.
+ * REST remains the source for message payloads; periodic sync repairs missed events.
  */
 internal class FamilyChatRealtime(
     private val backend: FamilyBackend,
