@@ -37,36 +37,40 @@ jobs:
           gradle-version: '8.9'
       - name: Configure Firebase Android app
         env:
-          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
+          if [[ -z "${FIREBASE_API_KEY:-}" || -z "${FIREBASE_APP_ID:-}" || -z "${FIREBASE_PROJECT_ID:-}" || -z "${FIREBASE_SENDER_ID:-}" ]]; then
             echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
-            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is missing. Debug, unit, static and APK audit checks will continue; signed release and real FCM delivery remain blocked."
+            echo "::warning::The four existing Firebase settings are incomplete; Android build and static checks continue, but FCM and signed release remain blocked."
             exit 0
           fi
-          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > /tmp/google-services.json
-          if python3 - <<'PY'
-          import json
-          with open("/tmp/google-services.json", encoding="utf-8") as source:
-              config = json.load(source)
-          valid = any(
-              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
-              == "ru.moyasemya.familytracker"
-              for client in config.get("client", [])
-          )
-          raise SystemExit(0 if valid else 1)
+          python3 - <<'PY'
+          import json, os
+          config = {
+              "project_info": {
+                  "project_number": os.environ["FIREBASE_SENDER_ID"],
+                  "project_id": os.environ["FIREBASE_PROJECT_ID"]
+              },
+              "client": [{
+                  "client_info": {
+                      "mobilesdk_app_id": os.environ["FIREBASE_APP_ID"],
+                      "android_client_info": {"package_name": "ru.moyasemya.familytracker"}
+                  },
+                  "api_key": [{"current_key": os.environ["FIREBASE_API_KEY"]}]
+              }],
+              "configuration_version": "1"
+          }
+          with open("app/google-services.json", "w", encoding="utf-8") as output:
+              json.dump(config, output, ensure_ascii=False, indent=2)
+              output.write("\n")
           PY
-          then
-            cp /tmp/google-services.json app/google-services.json
-            echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
-            echo "Firebase Android config matches ru.moyasemya.familytracker"
-          else
-            rm -f app/google-services.json
-            echo "FCM_CONFIG_PRESENT=false" >> "$GITHUB_ENV"
-            echo "::warning::Firebase config is invalid or belongs to another Android package. Tests continue; signed release is blocked."
-          fi
+          echo "FCM_CONFIG_PRESENT=true" >> "$GITHUB_ENV"
+          echo "Firebase Android config generated from the four existing settings."
       - name: Verify unused Google account, Drive and Games SDKs are absent
         shell: bash
         run: |
