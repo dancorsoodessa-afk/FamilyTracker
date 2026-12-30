@@ -30,7 +30,7 @@ android {
         isMinifyEnabled = true
         isShrinkResources = true
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         if (!releaseStoreFile.isNullOrBlank() && !releaseStorePassword.isNullOrBlank() && !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
     } }
     buildFeatures { compose = true; buildConfig = true }
@@ -58,7 +58,6 @@ dependencies {
     // 18.11.0+ removes legacy Google Sign-In classes bundled by older Play Services Base.
     implementation("com.google.android.gms:play-services-base:18.11.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
-    implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
