@@ -131,35 +131,48 @@ class SosAlertForegroundService : Service() {
         if (textToSpeech != null || activeAlertIds.isEmpty()) return
         textToSpeech = runCatching {
             TextToSpeech(applicationContext) { status ->
-                if (status != TextToSpeech.SUCCESS) return@TextToSpeech
-                val engine = textToSpeech ?: return@TextToSpeech
-                val requestedLocale = Locale.forLanguageTag(languageTag)
-                val statusForLanguage = runCatching { engine.setLanguage(requestedLocale) }
-                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                if (statusForLanguage == TextToSpeech.LANG_MISSING_DATA ||
-                    statusForLanguage == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    engine.setLanguage(Locale.getDefault())
+                handler.post {
+                    val engine = textToSpeech ?: return@post
+                    if (status != TextToSpeech.SUCCESS) {
+                        stopSpeech()
+                        return@post
+                    }
+                    var requestedLocale = Locale.forLanguageTag(languageTag)
+                    var languageStatus = runCatching { engine.setLanguage(requestedLocale) }
+                        .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        requestedLocale = Locale.getDefault()
+                        languageStatus = runCatching { engine.setLanguage(requestedLocale) }
+                            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                    }
+                    if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                        languageStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                    ) {
+                        stopSpeech()
+                        return@post
+                    }
+                    engine.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    engine.setPitch(1.0f)
+                    engine.setSpeechRate(0.92f)
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) {
+                            handler.postDelayed({ speakAgain() }, REPEAT_DELAY_MS)
+                        }
+                        override fun onError(utteranceId: String?) {
+                            handler.postDelayed({ speakAgain() }, REPEAT_DELAY_MS)
+                        }
+                    })
+                    ttsReady = true
+                    speakAgain()
                 }
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                engine.setPitch(1.0f)
-                engine.setSpeechRate(0.92f)
-                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) {
-                        handler.postDelayed({ speakAgain() }, REPEAT_DELAY_MS)
-                    }
-                    override fun onError(utteranceId: String?) {
-                        handler.postDelayed({ speakAgain() }, REPEAT_DELAY_MS)
-                    }
-                })
-                ttsReady = true
-                speakAgain()
             }
         }.getOrNull()
     }
