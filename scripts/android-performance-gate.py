@@ -27,6 +27,11 @@ require("FusedLocationProviderClient" not in service and "com.google.android.gms
 require("requestCurrentPlatformLocation(context)" in main and
         "com.google.android.gms.location" not in main,
         "Map location must use Android platform location APIs.")
+route = Path("app/src/main/java/ru/moyasemya/familytracker/RoutePlanner.kt").read_text(encoding="utf-8")
+require("requestCurrentPlatformLocation(" in route and
+        "com.google.android.gms.location" not in route and
+        "FusedLocationProviderClient" not in route,
+        "Route planning and active navigation must use Android platform location APIs.")
 require("com.google.android.gms.location" not in Path("app/src/main/java/ru/moyasemya/familytracker/GeofenceRegistration.kt").read_text(encoding="utf-8"),
         "Safe-zone registration must not depend on Google Play geofencing.")
 
