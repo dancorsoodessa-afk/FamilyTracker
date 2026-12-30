@@ -62,7 +62,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
-import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
@@ -372,21 +371,9 @@ private fun FamilyApp(
         if (signedIn && hasProfile) {
             PersonalAgentScheduler.onAppOpened(context)
             schedulePendingSosDelivery(context)
-            val firebaseReady = FirebaseApp.getApps(context).isNotEmpty()
-            val tokenResult = if (firebaseReady) {
-                runCatching { FirebasePushRegistrar.sync(context, backend) }
-            } else {
-                Result.failure<Unit>(IllegalStateException("Firebase Android config is missing"))
-            }
-            val health = runCatching { backend.checkPushHealth() }.getOrNull()
-            pushWarning = when {
-                !firebaseReady -> "Уведомления SOS не подключены: Firebase не настроен в Android-приложении."
-                health == null -> "Не удалось проверить настройку уведомлений на сервере."
-                !health.optBoolean("serverConfigured") -> "Уведомления SOS не подключены: сервер Firebase не настроен."
-                tokenResult.isFailure -> "Не удалось зарегистрировать push-токен этого телефона."
-                !health.optBoolean("deviceRegistered") -> "Телефон ещё не зарегистрировал push-токен."
-                else -> null
-            }
+            // Cloud push is disabled while removing the Google-dependent FCM client.
+            // SOS and chat data remain available through the backend and local notifications.
+            pushWarning = "Облачные push-уведомления временно отключены.";
         } else {
             pushWarning = null
         }
