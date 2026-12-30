@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
-          if grep -Eiq 'com\\.google\\.android\\.gms:play-services-auth([:-]|$)|com\\.google\\.android\\.gms:play-services-games([:-]|$)|com\\.google\\.android\\.gms:play-services-drive([:-]|$)|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts; then
+          if grep -Eiq 'com\.google\.android\.gms:play-services-auth([:-]|$)|com\.google\.android\.gms:play-services-games([:-]|$)|com\.google\.android\.gms:play-services-drive([:-]|$)|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts; then
             echo "::error::An unused Google Sign-In, Drive or Games dependency was found."
             grep -Ein 'play-services-auth|play-services-games|play-services-drive|google-api-services-drive' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts || true
             exit 1
