@@ -100,6 +100,12 @@ val patchLegacyGoogleSignInConsumerRule by tasks.registering {
             )
             content = replaceAllRequired(
                 content,
+                Regex("(?m)^-keepclassmembers class \\* implements android\\.os\\.Parcelable \\{$"),
+                "-keepclassmembers class !$excludedPackage implements android.os.Parcelable {",
+                "Parcelable CREATOR member"
+            )
+            content = replaceAllRequired(
+                content,
                 Regex("(?m)^-keepclasseswithmembers class \\* \\{\\n([ \\t]*@androidx\\.annotation\\.Keep <fields>;\\n)\\}"),
                 "-keepclasseswithmembers class !$excludedPackage {\n\$1}",
                 "AndroidX @Keep fields"
