@@ -1,9 +1,9 @@
 name: Android CI
 on:
   push:
-    branches: [ main, device-profiles, offline-first-geofencing-ui, build/customer-accounts ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, device-profiles, build/customer-accounts ]
+    branches: [ main ]
   workflow_dispatch:
 
 
@@ -27,6 +27,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
+      - name: Verify all 20 offline languages
+        run: python3 scripts/verify_localization.py
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK

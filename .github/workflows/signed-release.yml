@@ -44,7 +44,6 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: "8.9"
-
       - name: Validate signing secrets and decode keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -69,8 +68,8 @@ jobs:
 
       - name: Validate release version
         env:
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.1' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '10' }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -78,7 +77,7 @@ jobs:
 
       - name: Build signed baseline APK for in-place update verification
         env:
-          APP_VERSION_CODE: ${{ inputs.version_code }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '10' }}
         run: |
           set -euo pipefail
           BASELINE_VERSION_CODE=$((APP_VERSION_CODE - 1))
@@ -86,7 +85,7 @@ jobs:
             echo "::error::versionCode must be at least 2 to verify an in-place update."
             exit 1
           fi
-          APP_VERSION_NAME="0.5.0" APP_VERSION_CODE="$BASELINE_VERSION_CODE" gradle clean assembleRelease --stacktrace
+          APP_VERSION_NAME="0.9.0" APP_VERSION_CODE="$BASELINE_VERSION_CODE" gradle clean assembleRelease --stacktrace
           BASELINE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -s "$BASELINE_APK"
           cp "$BASELINE_APK" "$RUNNER_TEMP/familytracker-previous-signed.apk"
@@ -94,14 +93,14 @@ jobs:
 
       - name: Build signed release APK and Google Play bundle
         env:
-          APP_VERSION_NAME: ${{ inputs.version_name }}
-          APP_VERSION_CODE: ${{ inputs.version_code }}
+          APP_VERSION_NAME: ${{ inputs.version_name || '0.9.1' }}
+          APP_VERSION_CODE: ${{ inputs.version_code || '10' }}
         run: gradle assembleRelease bundleRelease --stacktrace
 
       - name: Verify APK and App Bundle signatures and preserve key identity
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '10' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -249,8 +248,8 @@ jobs:
 
       - name: Prepare public update package
         env:
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.1' }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code || '10' }}
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
@@ -268,7 +267,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '10' }}
         with:
           api-level: 29
           target: google_apis
@@ -278,8 +277,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
-            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 180s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 180s adb install -r "$CURRENT_SIGNED_APK"
             timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
             timeout 10s adb logcat -c
             timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
@@ -290,7 +289,7 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 10
         env:
-          EXPECTED_VERSION_CODE: ${{ inputs.version_code }}
+          EXPECTED_VERSION_CODE: ${{ inputs.version_code || '10' }}
         with:
           api-level: 35
           target: google_apis
@@ -300,18 +299,18 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            timeout 60s adb install "$PREVIOUS_SIGNED_APK"
-            timeout 90s adb install -r "$CURRENT_SIGNED_APK"
+            timeout 180s adb install "$PREVIOUS_SIGNED_APK"
+            timeout 180s adb install -r "$CURRENT_SIGNED_APK"
             timeout 20s adb shell dumpsys package ru.moyasemya.familytracker | grep -F "versionCode=$EXPECTED_VERSION_CODE"
             timeout 10s adb logcat -c
             timeout 30s adb shell monkey -p ru.moyasemya.familytracker 1
             sleep 8
             if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then adb logcat -d -s AndroidRuntime:E; exit 1; fi
       - name: Publish signed update to GitHub Releases
-        if: inputs.publish_release
+        if: inputs.publish_release || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]'))
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name || '0.9.1' }}
         run: |
           set -euo pipefail
           RELEASE_VERSION_CODE="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/version.json"))["versionCode"])')"

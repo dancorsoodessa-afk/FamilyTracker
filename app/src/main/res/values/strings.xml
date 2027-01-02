@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyboard_language_russian">Русский</string>
+    <string name="keyboard_language_ukrainian">Українська</string>
+    <string name="keyboard_language_english">English</string>
+</resources>

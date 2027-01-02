@@ -19,7 +19,6 @@ BEGIN
     'hex'
   );
 
-  -- Lock the invite row and reject expired or previously consumed codes.
   SELECT family_id
     INTO v_family
   FROM public.family_invites

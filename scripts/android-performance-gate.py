@@ -7,6 +7,10 @@ import sys
 service = Path("app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt").read_text(encoding="utf-8")
 main = Path("app/src/main/java/ru/moyasemya/familytracker/MainActivity.kt").read_text(encoding="utf-8")
 manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+sos = Path("app/src/main/java/ru/moyasemya/familytracker/SosAlertForegroundService.kt").read_text(encoding="utf-8")
+sos_monitor = Path("app/src/main/java/ru/moyasemya/familytracker/SosMonitorService.kt").read_text(encoding="utf-8")
+backend = Path("app/src/main/java/ru/moyasemya/familytracker/FamilyBackend.kt").read_text(encoding="utf-8")
+greeting = Path("app/src/main/java/ru/moyasemya/familytracker/FamilyGreeting.kt").read_text(encoding="utf-8")
 
 errors = []
 
@@ -14,19 +18,46 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-request = re.search(r"LocationRequest\.Builder\(Priority\.PRIORITY_BALANCED_POWER_ACCURACY,\s*(\d+)L\)", service)
-require(request is not None and int(request.group(1)) >= 60_000,
-        "Background location must use balanced accuracy and an interval >= 60 seconds.")
-require("Priority.PRIORITY_HIGH_ACCURACY" not in service,
-        "Continuous foreground tracking must not request high-accuracy GPS.")
-minimum_distance = re.search(r"setMinUpdateDistanceMeters\((\d+)f\)", service)
-require(minimum_distance is not None and int(minimum_distance.group(1)) >= 50,
-        "Location updates must be distance-filtered (>= 50 m).")
-batch = re.search(r"setMaxUpdateDelayMillis\((\d+)L\)", service)
-require(batch is not None and int(batch.group(1)) >= 120_000,
-        "Location updates must permit batching (>= 2 minutes).")
-require("movedMeters < 75f" in service and "now - lastUploadedAt < 180_000L" in service,
-        "Duplicate location uploads must be filtered by movement and elapsed time.")
+require('"Внимание, внимание"' in sos and "TextToSpeech" in sos and
+        "MediaPlayer" not in sos and "GeminiSosAudioClient" not in sos,
+        "SOS voice must use Android TextToSpeech and must not depend on Gemini, cached audio, or network access.")
+require('android:name=".SosMonitorService"' in manifest and
+        'android:foregroundServiceType="remoteMessaging"' in manifest and
+        "FOREGROUND_SERVICE_REMOTE_MESSAGING" in manifest and
+        "START_STICKY" in sos_monitor and "loadSosAlerts()" in sos_monitor,
+        "Incoming SOS must use the declared remote-messaging foreground service and keep polling while active.")
+require("SosAlertForegroundService.isMuted" in sos_monitor,
+        "Locally muted SOS alerts must not restart the alert service on every poll.")
+require("familyConversationId" in main and "createDirectConversation" in main,
+        "Both the shared family chat and private member chats must remain available.")
+require("showMapMemberDetails" in main and "selectedMapMember" in main,
+        "The separate participant details card must remain available.")
+require("translateChatMessages" in backend and "family-translate" in backend and
+        "auto_translate_chat" in main,
+        "Automatic chat translation must remain available.")
+require("Доброе утро, моя семья!" in greeting and "Доброе утро, моя семья" in main,
+        "The morning family greeting must remain visible and available in the app.")
+
+require("LocationManager.GPS_PROVIDER" in service and "LocationManager.NETWORK_PROVIDER" in service,
+        "Background location must use Android platform GPS/network providers.")
+require("locationManager.requestLocationUpdates(" in service and "60_000L" in service,
+        "Background location must use a throttled Android LocationManager request.")
+require("50f" in service,
+        "Background location must be distance-filtered (>= 50 m).")
+require("evaluateSafeZones(snapshot)" in service and "PendingEventDeliveryWorker" in service,
+        "Safe-zone transitions must be evaluated locally and queued for offline delivery.")
+require("FusedLocationProviderClient" not in service and "com.google.android.gms.location" not in service,
+        "Background location must not depend on Google Play Services.")
+require("requestCurrentPlatformLocation(context)" in main and
+        "com.google.android.gms.location" not in main,
+        "Map location must use Android platform location APIs.")
+route = Path("app/src/main/java/ru/moyasemya/familytracker/RoutePlanner.kt").read_text(encoding="utf-8")
+require("requestCurrentPlatformLocation(" in route and
+        "com.google.android.gms.location" not in route and
+        "FusedLocationProviderClient" not in route,
+        "Route planning and active navigation must use Android platform location APIs.")
+require("com.google.android.gms.location" not in Path("app/src/main/java/ru/moyasemya/familytracker/GeofenceRegistration.kt").read_text(encoding="utf-8"),
+        "Safe-zone registration must not depend on Google Play geofencing.")
 
 require(main.count("repeatOnLifecycle(Lifecycle.State.STARTED)") >= 3,
         "Network polling loops must stop when the app is not in STARTED lifecycle state.")
@@ -61,7 +92,7 @@ if errors:
     sys.exit(1)
 
 print("ANDROID PERFORMANCE/PRIVACY GATE: PASSED")
-print(" - balanced, batched, distance-filtered background location")
-print(" - no continuous high-accuracy GPS request")
+print(" - native Android location with 60-second interval and 50 m distance filter")
+print(" - local safe-zone transitions are queued for offline delivery")
 print(" - UI/network polling is lifecycle-aware")
 print(" - privacy-sensitive manifest defaults verified")

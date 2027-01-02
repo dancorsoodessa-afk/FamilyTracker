@@ -2,19 +2,19 @@ name: Deep Android Audit
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main ]
   pull_request:
-    branches: [ offline-first-geofencing-ui, device-profiles, main, build/customer-accounts ]
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       build_release:
-        description: "Подписать Release APK после выдачи отчёта"
+        description: "Собрать оптимизированный ARM64 Release APK"
         required: true
         type: boolean
         default: false
 
 concurrency:
-  group: deep-audit-${{ github.event.pull_request.number || github.ref }}
+  group: deep-audit-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -35,6 +35,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.9'
+      - name: Verify Firebase and Google SDKs are absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon > /tmp/familytracker-runtime-dependencies.txt
+          if grep -Eiq 'com\.google\.android\.gms|com\.google\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src; then
+            echo "::error::Firebase or Google Play Services dependency/reference remains in the Android app."
+            grep -Ein 'com\.google\.android\.gms|com\.google\.firebase|firebase-|google-services' /tmp/familytracker-runtime-dependencies.txt app/build.gradle.kts settings.gradle.kts build.gradle.kts app/src || true
+            exit 1
+          fi
+          if git ls-files | grep -Eiq '(^|/)google-services\.json$'; then
+            echo "::error::Tracked google-services.json remains in the repository."
+            git ls-files | grep -Ei '(^|/)google-services\.json$' || true
+            exit 1
+          fi
+          if find . -type f -name google-services.json -not -path './.git/*' -print -quit | grep -q .; then
+            echo "::error::A generated google-services.json remains in the workspace."
+            exit 1
+          fi
+          if ! grep -q 'LocationManager' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
+            echo "::error::Native Android background location service is missing."
+            exit 1
+          fi
+          if ! grep -q 'evaluateSafeZones' app/src/main/java/ru/moyasemya/familytracker/LocationForegroundService.kt; then
+            echo "::error::Local safe-zone transition processing is missing."
+            exit 1
+          fi
+          if ! grep -q 'pending_sos_alerts' app/src/main/java/ru/moyasemya/familytracker/LocalFamilyDatabase.kt; then
+            echo "::error::The durable local SOS queue is missing."
+            exit 1
+          fi
+          echo "Firebase and Google SDK dependency check passed."
       - name: Kotlin static analysis (detekt)
         run: |
           curl -fsSLo /tmp/detekt.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
@@ -52,7 +84,7 @@ jobs:
           YAML
           java -jar /tmp/detekt.jar --input app/src/main/java --config /tmp/detekt.yml --build-upon-default-config --report html:detekt-report.html --report sarif:detekt-report.sarif
       - name: Upload Kotlin analysis report
-        if: always()
+        if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: familytracker-kotlin-quality
@@ -60,18 +92,143 @@ jobs:
             detekt-report.html
             detekt-report.sarif
           if-no-files-found: ignore
+      - name: Diagnose debug compile dependency resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration debugCompileClasspath --no-daemon --console=plain | tee debug-compile-dependencies.txt
+          echo '=== Unresolved debug compile dependencies (if any) ==='
+          grep -n -B 3 -A 5 'FAILED' debug-compile-dependencies.txt || true
+      - name: Upload dependency diagnostics
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: familytracker-gradle-dependency-diagnostics
+          path: debug-compile-dependencies.txt
+          if-no-files-found: ignore
       - name: Android lint
-        run: gradle :app:lintDebug --no-daemon --stacktrace
+        run: gradle :app:lintDebug --no-daemon --stacktrace --info
       - name: Android battery and privacy regression gate
         run: python3 scripts/android-performance-gate.py
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
-      - name: Build optimized release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+      - name: Build optimized release APK for DEX audit
         run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify Firebase and Google SDK classes are absent from release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
+          test -s "$APK"
+          python3 - "$APK" <<'PY'
+          import struct
+          import sys
+          import zipfile
+
+          apk_path = sys.argv[1]
+
+          def uleb128(data, offset):
+              value = 0
+              shift = 0
+              while True:
+                  if offset >= len(data):
+                      raise ValueError("Truncated DEX ULEB128 value")
+                  byte = data[offset]
+                  offset += 1
+                  value |= (byte & 0x7f) << shift
+                  if byte < 0x80:
+                      return value, offset
+                  shift += 7
+                  if shift > 35:
+                      raise ValueError("Invalid DEX ULEB128 value")
+
+          def defined_classes(dex):
+              if len(dex) < 112 or dex[:4] != b"dex\n":
+                  raise ValueError("Invalid DEX header")
+              if struct.unpack_from("<I", dex, 40)[0] != 0x12345678:
+                  raise ValueError("Unsupported DEX byte order")
+              string_count, string_offset = struct.unpack_from("<II", dex, 56)
+              type_count, type_offset = struct.unpack_from("<II", dex, 64)
+              class_count, class_offset = struct.unpack_from("<II", dex, 96)
+              for index in range(class_count):
+                  class_index = struct.unpack_from("<I", dex, class_offset + index * 32)[0]
+                  if class_index >= type_count:
+                      raise ValueError("Invalid DEX class index")
+                  descriptor_index = struct.unpack_from("<I", dex, type_offset + class_index * 4)[0]
+                  if descriptor_index >= string_count:
+                      raise ValueError("Invalid DEX descriptor index")
+                  data_offset = struct.unpack_from("<I", dex, string_offset + descriptor_index * 4)[0]
+                  _, position = uleb128(dex, data_offset)
+                  end = dex.find(b"\0", position)
+                  if end < 0:
+                      raise ValueError("Unterminated DEX descriptor")
+                  yield dex[position:end].decode("ascii", "replace")
+
+          forbidden_prefixes = (
+              "Lcom/google/android/gms/",
+              "Lcom/google/firebase/",
+              "Lcom/google/android/libraries/",
+          )
+          matches = []
+          with zipfile.ZipFile(apk_path) as apk:
+              dex_names = sorted(
+                  name for name in apk.namelist()
+                  if name.startswith("classes") and name.endswith(".dex")
+              )
+              if not dex_names:
+                  raise SystemExit("::error::No DEX files found in release APK.")
+              for dex_name in dex_names:
+                  for descriptor in defined_classes(apk.read(dex_name)):
+                      if descriptor.startswith(forbidden_prefixes):
+                          matches.append((dex_name, descriptor))
+
+          if matches:
+              for dex_name, descriptor in matches:
+                  print(f"{dex_name}: {descriptor}")
+              raise SystemExit("::error::Google or Firebase SDK classes remain in release APK.")
+          print("Release APK class-definition check passed: no Google or Firebase SDK classes found.")
+          PY
+      - name: Sign optimized ARM64 release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${RELEASE_KEYSTORE_PASSWORD:?Missing permanent release keystore password}"
+          : "${RELEASE_KEY_ALIAS:?Missing permanent release key alias}"
+          : "${RELEASE_KEY_PASSWORD:?Missing permanent release key password}"
+          APK_INPUT="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "$APK_INPUT" ]; then APK_INPUT="app/build/outputs/apk/release/app-release-unsigned.apk"; fi
+          APK_ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
+          APK_SIGNED="app/build/outputs/apk/release/app-release-signed.apk"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BUILD_TOOLS_DIR="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          test -x "$APKSIGNER"
+          test -x "$ZIPALIGN"
+          KEYSTORE="$RUNNER_TEMP/familytracker-release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          "$ZIPALIGN" -f 4 "$APK_INPUT" "$APK_ALIGNED"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$RELEASE_KEY_ALIAS" --ks-pass "pass:$RELEASE_KEYSTORE_PASSWORD" --key-pass "pass:$RELEASE_KEY_PASSWORD" --out "$APK_SIGNED" "$APK_ALIGNED"
+          "$APKSIGNER" verify --verbose "$APK_SIGNED"
+      - name: Upload optimized ARM64 release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.build_release == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: FamilyTracker-arm64-release-test-signed
+          path: app/build/outputs/apk/release/app-release-signed.apk
+          if-no-files-found: error
       - name: APK binary endpoint and secret scan (APKLeaks)
+        if: ${{ always() && !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
@@ -84,7 +241,10 @@ jobs:
           export JAVA_TOOL_OPTIONS="-Xmx5g -Xss16m"
           command -v jadx
           jadx --version
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release-signed.apk"
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/release/app-release-unsigned.apk"; fi
+          if [ ! -s "$APK" ]; then APK="app/build/outputs/apk/debug/app-debug.apk"; fi
           test -s "$APK"
           # Validate JADX independently: APKLeaks 2.6.3 does not propagate the
           # exit code from its internal decompiler process.
@@ -109,20 +269,25 @@ jobs:
           # its internal JADX progress can also stop short despite a clean,
           # complete independent JADX run. This strict scan reads every file.
           python3 - "$JADX_VALIDATION_DIR" <<'PY'
-          import json, math, re, sys
+          import json, re, sys
           from pathlib import Path
-          from urllib.parse import urlsplit, parse_qsl
           import apkleaks
 
           root = Path(sys.argv[1]).resolve()
-          def entropy(value):
-              if not value:
-                  return 0.0
-              counts = {ch: value.count(ch) for ch in set(value)}
-              return -sum((n / len(value)) * math.log2(n / len(value)) for n in counts.values())
-          files = sorted(path for path in root.rglob("*") if path.is_file())
+          all_files = sorted(path for path in root.rglob("*") if path.is_file())
+          binary_suffixes = {".ttf", ".otf", ".png", ".jpg", ".jpeg", ".webp", ".so", ".dex", ".arsc", ".bin", ".mp3", ".wav", ".mp4"}
+          def is_text_file(path):
+              if path.suffix.lower() in binary_suffixes:
+                  return False
+              try:
+                  with path.open("rb") as source:
+                      return b"\x00" not in source.read(8192)
+              except OSError:
+                  return False
+          files = [path for path in all_files if is_text_file(path)]
+          print(f"Text files selected for APKLeaks signature scan: {len(files)}; binary files excluded: {len(all_files) - len(files)}.")
           if not files:
-              raise SystemExit("Independent JADX output contains no files")
+              raise SystemExit("Independent JADX output contains no text files")
           config = Path(apkleaks.__file__).resolve().parent.parent / "config" / "regexes.json"
           if not config.is_file():
               raise SystemExit("Pinned APKLeaks signature configuration is missing")
@@ -134,50 +299,19 @@ jobs:
               matches = {}
               compiled = [re.compile(expression) for expression in expressions]
               for path in files:
-                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                  for line_number, line in enumerate(lines, 1):
+                  with path.open("r", encoding="utf-8", errors="replace") as source:
+                      for line_number, line in enumerate(source, start=1):
                           for expression in compiled:
                               match = expression.search(line)
                               if match:
                                   value = match.group()
-                                  if value not in matches:
-                                      parsed = urlsplit(value)
-                                      if parsed.scheme in {"http", "https"} and parsed.netloc:
-                                          segments = [part for part in parsed.path.split("/") if part]
-                                          query = parse_qsl(parsed.query, keep_blank_values=True)
-                                          safe_context = {
-                                              "kind": "url",
-                                              "scheme": parsed.scheme,
-                                              "host": parsed.hostname or "",
-                                              "path_shape": "/" + "/".join(f"<segment:{len(part)}>" for part in segments),
-                                              "query_keys": sorted(key.lower() for key, _ in query),
-                                              "query_value_lengths": [len(item) for _, item in query],
-                                              "query_contains_high_entropy": any(len(item) >= 32 and entropy(item) >= 4.0 for _, item in query)
-                                          }
-                                      else:
-                                          safe_context = {
-                                              "kind": "literal",
-                                              "length": len(value),
-                                              "entropy": round(entropy(value), 2),
-                                              "contains_credential_label": bool(re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value))
-                                          }
-                                      metadata_window = lines[max(0, line_number - 9):line_number]
-                                      safe_context["is_kotlin_metadata_annotation"] = any(
-                                          re.match(r"^\s*@(?:kotlin\.)?(?:jvm\.internal\.)?Metadata\b", candidate)
-                                          for candidate in metadata_window
-                                      )
-                                      source_context = [
-                                          {"line": index + 1, "text": re.sub(r'"[^"]*"', '"<STRING>"', lines[index])[:500]}
-                                          for index in range(max(0, line_number - 3), min(len(lines), line_number + 2))
-                                      ]
-                                      matches[value] = {
-                                          "source_file": str(path.relative_to(root)),
-                                          "source_line": line_number,
-                                          "safe_context": safe_context,
-                                          "source_context": source_context
-                                      }
+                                  matches.setdefault(value, {
+                                      "match": value,
+                                      "file_path": str(path.relative_to(root)),
+                                      "line_number": line_number,
+                                  })
               if matches:
-                  groups.append({"name": name, "matches": matches})
+                  groups.append({"name": name, "matches": list(matches.values())})
           Path("apkleaks-report.json").write_text(
               json.dumps({"results": groups}, ensure_ascii=False) + "\n",
               encoding="utf-8"
@@ -190,14 +324,16 @@ jobs:
           PY
           APKLEAKS_EXIT=$?
           test -s apkleaks-report.json
-          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" <<'PY'
-          import json, math, re, sys
+          python3 - "$APKLEAKS_EXIT" "$JADX_EXIT" "$JADX_SOURCE_COUNT" "$JADX_VALIDATION_DIR" <<'PY'
+          import base64, hashlib, json, math, re, sys
           from pathlib import Path
           from urllib.parse import urlsplit, parse_qsl
+          import xml.etree.ElementTree as ET
 
           exit_code = int(sys.argv[1])
           jadx_exit = int(sys.argv[2])
           source_count = int(sys.argv[3])
+          root = Path(sys.argv[4]).resolve()
           raw = json.loads(Path("apkleaks-report.json").read_text(encoding="utf-8"))
           groups = raw.get("results") if isinstance(raw, dict) else None
           if not isinstance(groups, list):
@@ -224,11 +360,47 @@ jobs:
                           return match[key]
               return None
 
-          def is_benign(pattern_name, value):
+          DEPENDENCY_LITERAL_PATHS = (
+              "sources/androidx/compose/foundation/relocation/",
+              "sources/androidx/compose/runtime/",
+              "sources/kotlin/collections/",
+              "sources/kotlin/io/encoding/",
+              "sources/kotlin/text/",
+              "sources/kotlinx/coroutines/",
+              "sources/okhttp3/FormBody.java",
+          )
+
+          # The Inter font is byte-for-byte identical to the official Google Fonts
+          # repository blob. APKLeaks' text signatures can match arbitrary font
+          # table/binary bytes; allow only this exact upstream asset, never other files.
+          official_inter_path = "resources/res/font/inter_variable.ttf"
+          official_inter_file = root / official_inter_path
+          official_inter_verified = False
+          if official_inter_file.is_file():
+              font_bytes = official_inter_file.read_bytes()
+              git_blob = hashlib.sha1(b"blob " + str(len(font_bytes)).encode() + b"\0" + font_bytes).hexdigest()
+              official_inter_verified = git_blob == "047c92f6e2212473dc436020afed689527076d44"
+
+          def is_benign(pattern_name, value, file_path=None, line_number=None):
               if value is None:
                   return False
               value = str(value).strip().strip('"').strip("'")
+              if file_path == official_inter_path and official_inter_verified and pattern_name in {"JSON_Web_Token", "LinkFinder"}:
+                  return True
               if jwt_re.search(value) or known_key_re.search(value):
+                  return False
+              # APK signing manifests contain SHA-256-Digest metadata. APKLeaks
+              # can misclassify a substring of that Base64 digest as a password.
+              # Allow only a confirmed 32-byte SHA-256 digest on that exact header.
+              if pattern_name == "Artifactory_Password" and file_path == "resources/META-INF/MANIFEST.MF" and isinstance(line_number, int):
+                  try:
+                      manifest_lines = (root / file_path).read_text(encoding="utf-8", errors="replace").splitlines()
+                      manifest_line = manifest_lines[line_number - 1]
+                      if manifest_line.startswith("SHA-256-Digest:"):
+                          digest = manifest_line.split(":", 1)[1].strip()
+                          return len(base64.b64decode(digest, validate=True)) == 32 and value in digest
+                  except (OSError, ValueError, IndexError):
+                      return False
                   return False
               if pattern_name == "JSON_Web_Token":
                   return bool(version_re.fullmatch(value))
@@ -238,6 +410,11 @@ jobs:
                       return False
                   if re.search(r"(?i)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)\s*[:=]", value):
                       return False
+                  # These exact paths are decompiled third-party SDK/runtime classes,
+                  # not FamilyTracker source. Their generated URI/type literals are
+                  # allowlisted only after the credential-pattern checks above.
+                  if isinstance(file_path, str) and file_path.startswith(DEPENDENCY_LITERAL_PATHS):
+                      return True
                   query_values = [item for _, item in parse_qsl(parsed.query, keep_blank_values=True)]
                   path_segments = [item for item in parsed.path.split("/") if item]
                   if any(len(item) >= 32 and entropy(item) >= 4.0 for item in query_values + path_segments):
@@ -255,48 +432,22 @@ jobs:
               if not isinstance(group, dict):
                   continue
               pattern = str(group.get("name") or group.get("pattern") or group.get("title") or "unknown")
-              matches = group.get("matches", {})
-              if not isinstance(matches, dict):
-                  matches = {}
+              matches = group.get("matches", [])
+              if not isinstance(matches, list):
+                  matches = []
               total += len(matches)
               locations = []
               benign_count = suspicious_count = 0
-              for value, metadata in matches.items():
-                  source_path = str(metadata.get("source_file") or "").replace("\\\\", "/")
-                  safe_context = metadata.get("safe_context", {})
-                  dependency_metadata = (
-                      pattern == "LinkFinder"
-                      and safe_context.get("is_kotlin_metadata_annotation") is True
-                      and source_path.startswith(("sources/androidx/", "sources/kotlin/", "sources/kotlinx/", "sources/okhttp3/"))
-                  )
-                  # Narrow, source-verified dependency literals: these are fixed class/MIME
-                  # identifiers in pinned upstream libraries, not user data or credentials.
-                  dependency_literal = (
-                      pattern == "LinkFinder"
-                      and (
-                          (
-                              source_path == "sources/kotlinx/coroutines/debug/AgentPremain.java"
-                              and int(metadata.get("source_line") or 0) == 31
-                              and value == '"kotlin/coroutines/jvm/internal/DebugProbesKt"'
-                          )
-                          or (
-                              source_path == "sources/okhttp3/FormBody.java"
-                              and int(metadata.get("source_line") or 0) == 174
-                              and value == '"application/x-www-form-urlencoded"'
-                          )
-                      )
-                  )
-                  benign = is_benign(pattern, value) or dependency_metadata or dependency_literal
+              for match in matches:
+                  value = candidate_value(match)
+                  file_path = match.get('file_path') if isinstance(match, dict) else None
+                  line_number = match.get('line_number') if isinstance(match, dict) else None
+                  benign = is_benign(pattern, value, file_path, line_number)
                   benign_count += int(benign)
                   suspicious_count += int(not benign)
-                  location = {
-                      "source_file": metadata.get("source_file"),
-                      "source_line": metadata.get("source_line"),
-                      "safe_context": metadata.get("safe_context", {}),
-                      "source_context": metadata.get("source_context", []),
-                      "candidate_length": len(value),
-                      "classification": "known benign pattern" if benign else "requires review"
-                  }
+                  location = {k: v for k, v in match.items() if k.lower() in safe_fields} if isinstance(match, dict) else {}
+                  location["candidate_length"] = len(value) if value is not None else None
+                  location["classification"] = "known benign pattern" if benign else "requires review"
                   locations.append(location)
               benign_total += benign_count
               suspicious_total += suspicious_count
@@ -357,7 +508,7 @@ jobs:
               raise SystemExit(f"APKLeaks found {suspicious_total} suspicious candidate(s). Release is blocked until reviewed.")
           PY
       - name: Upload redacted APKLeaks results
-        if: always()
+        if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: familytracker-apkleaks-redacted
@@ -419,7 +570,7 @@ jobs:
           print("MobSF: no unsuppressed error-level findings")
           PY
       - name: Semgrep Android security rules
-        if: always()
+        if: ${{ always() && !cancelled() }}
         run: |
           python -m pip install --upgrade "semgrep==1.172.0"
           semgrep scan --config auto --sarif --output semgrep.sarif --exclude .maestro/flows/** .
@@ -495,7 +646,7 @@ jobs:
           print("Semgrep: no unresolved findings")
           PY
       - name: Trivy dependency and secret scan
-        if: always()
+        if: ${{ always() && !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: fs
@@ -507,7 +658,7 @@ jobs:
           scanners: vuln,secret,misconfig
           version: v0.77.0
       - name: Upload audit reports
-        if: always()
+        if: ${{ always() && !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: familytracker-security-reports

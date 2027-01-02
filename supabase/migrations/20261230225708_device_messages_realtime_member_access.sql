@@ -1,0 +1,4 @@
+-- This migration was briefly applied with account-scoped Realtime access.
+-- That model is unsafe because all family devices share auth.uid().
+-- The immediately following rollback migration restores deny_direct_access.
+-- Keep this historical migration as a no-op for clean installs.

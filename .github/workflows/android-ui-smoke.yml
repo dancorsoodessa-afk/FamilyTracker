@@ -2,9 +2,9 @@ name: Android UI smoke tests
 
 on:
   push:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, build/customer-accounts ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,14 @@ jobs:
           export MAESTRO_VERSION=2.14.0
           timeout 150s bash -o pipefail -c 'curl --connect-timeout 15 --max-time 120 -fsSL "https://get.maestro.mobile.dev" | bash'
           timeout 180s "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
+          # Verify that the remote-messaging foreground service can start on this API level.
+          timeout 10s adb logcat -c
+          timeout 10s adb shell run-as ru.moyasemya.familytracker /system/bin/am start-foreground-service --user 0 -n ru.moyasemya.familytracker/.SosMonitorService
+          sleep 2
+          if timeout 10s adb logcat -d -v brief -s AndroidRuntime:E | grep -E 'FATAL EXCEPTION|ForegroundServiceStartNotAllowedException'; then
+            echo "SOS foreground service failed to start cleanly."
+            exit 1
+          fi
           BASH
           chmod +x ui-smoke.sh
       - name: Run Android emulator and Maestro

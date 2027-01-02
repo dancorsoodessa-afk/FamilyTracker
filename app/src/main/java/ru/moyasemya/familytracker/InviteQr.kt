@@ -23,7 +23,7 @@ fun InviteQr(value: String) {
     }
     Image(
         bitmap = bitmap.asImageBitmap(),
-        contentDescription = "QR-код приглашения в семью",
+        contentDescription = AppLocalization.text("QR-код приглашения в семью"),
         modifier = Modifier.size(220.dp)
     )
 }
