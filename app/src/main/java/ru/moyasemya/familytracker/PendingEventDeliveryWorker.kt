@@ -31,22 +31,34 @@ class PendingEventDeliveryWorker(
         // The previous one-shot implementation sent only the first batch and then
         // reported success, leaving any remaining offline events stranded.
         var completedBatches = 0
+        var failed = false
         while (completedBatches < MAX_BATCHES_PER_RUN) {
             val pending = dao.pendingEvents()
             if (pending.isEmpty()) return@withContext Result.success()
 
             for (event in pending) {
+                if (!backend.isSharingEnabled()) {
+                    dao.cancelPendingEvents()
+                    return@withContext Result.success()
+                }
                 try {
                     backend.sendPendingGeofenceEvent(event)
                     dao.updateEvent(event.copy(deliveryState = "SENT", lastError = null))
                 } catch (error: Exception) {
+                    if (!backend.isSharingEnabled()) {
+                        dao.cancelPendingEvents()
+                        return@withContext Result.success()
+                    }
                     dao.updateEvent(event.copy(
                         attemptCount = event.attemptCount + 1,
                         lastError = error.message?.take(300)
                     ))
-                    return@withContext Result.retry()
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    failed = true
                 }
             }
+            // Failed rows stay pending; retry later instead of looping on them.
+            if (failed) return@withContext Result.retry()
             completedBatches += 1
         }
 
