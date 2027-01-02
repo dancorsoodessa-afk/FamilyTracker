@@ -100,8 +100,8 @@ class LocationForegroundService : Service() {
             }.forEach { provider ->
                 locationManager.requestLocationUpdates(
                     provider,
-                    60_000L,
-                    50f,
+                    5_000L,
+                    5f,
                     locationListener,
                     mainLooper
                 )
@@ -137,8 +137,9 @@ class LocationForegroundService : Service() {
         val now = System.currentTimeMillis()
         val previous = lastUploadedLocation
         val movedMeters = previous?.distanceTo(snapshot) ?: Float.MAX_VALUE
-        // Upload after meaningful movement, or once every three minutes as a freshness heartbeat.
-        if (movedMeters < 75f && now - lastUploadedAt < 180_000L) return
+        // Live tracking: publish each location fix after at least five metres of movement.
+        // The provider requests fixes every five seconds; stationary devices do not upload duplicates.
+        if (previous != null && movedMeters < 5f) return
         if (!uploadInProgress.compareAndSet(false, true)) return
 
         scope.launch {
