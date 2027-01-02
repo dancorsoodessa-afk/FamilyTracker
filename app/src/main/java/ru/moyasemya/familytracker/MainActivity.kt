@@ -1319,7 +1319,7 @@ private fun MapScreen(modifier: Modifier, backend: FamilyBackend, familyId: Stri
                         )
                     }
                 }
-                delay(5_000)
+                delay(30_000)
             }
         }
     }
