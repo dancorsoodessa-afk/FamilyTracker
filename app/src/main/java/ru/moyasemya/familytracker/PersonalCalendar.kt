@@ -171,7 +171,7 @@ internal object LocalPersonalAgent {
     internal fun looksLikeTask(entry: NotebookEntry): Boolean {
         if (entry.isTask) return true
         val text = (entry.title + " " + entry.body).lowercase(java.util.Locale.getDefault())
-        return Regex("""\b(позвонить|позвони|набрать|звонок|созвон|написать|отправить|купить|оплатить|заплатить|забрать|заехать|встретиться|встреча|записаться|посетить|проверить|подготовить|сделать|принести|передать|забронировать|заказать|поговорить|обсудить|подзвонити|купити|оплатити|забрати|зустрітися|зустріч|перевірити|підготувати|зробити|принести|передати|замовити)\b""").containsMatchIn(text)
+        return Regex("""(?<![\p{L}\p{N}_])(позвонить|позвони|набрать|звонок|созвон|написать|отправить|купить|оплатить|заплатить|забрать|заехать|встретиться|встреча|записаться|посетить|проверить|подготовить|сделать|принести|передать|забронировать|заказать|поговорить|обсудить|подзвонити|купити|оплатити|забрати|зустрітися|зустріч|перевірити|підготувати|зробити|принести|передати|замовити)(?![\p{L}\p{N}_])""").containsMatchIn(text)
     }
 
     internal fun parseDateTime(text: String, now: LocalDateTime): Long? {
@@ -184,16 +184,27 @@ internal object LocalPersonalAgent {
             ?.toLongOrNull()?.takeIf { it in 1..720 }?.let { hours ->
                 return now.plusHours(hours).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             }
-        val timeMatch = Regex("""\b(?:в|к)\s*(\d{1,2})(?::([0-5]\d))?\s*(?:час(?:а|ов)?|ч)?\b""")
+        fun hasWord(word: String): Boolean =
+            Regex("""(?<![\p{L}\p{N}_])${Regex.escape(word)}(?![\p{L}\p{N}_])""")
+                .containsMatchIn(normalized)
+
+        val timeMatch = Regex("""(?<![\p{L}\p{N}_])(?:в|к)\s*(\d{1,2})(?::([0-5]\d))?\s*(?:час(?:а|ов)?|ч)?\s*(утра|дня|вечера|ночи)?(?![\p{L}\p{N}_])""")
             .find(normalized)
-            ?: Regex("""\b(\d{1,2}):([0-5]\d)\b""").find(normalized)
+            ?: Regex("""(?<![\p{L}\p{N}_])(\d{1,2}):([0-5]\d)(?![\p{L}\p{N}_])""").find(normalized)
             ?: return null
-        val hour = timeMatch.groupValues[1].toIntOrNull()?.takeIf { it in 0..23 } ?: return null
+        var hour = timeMatch.groupValues[1].toIntOrNull()?.takeIf { it in 0..23 } ?: return null
         val minute = timeMatch.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        val period = timeMatch.groupValues.getOrNull(3).orEmpty()
+        hour = when (period) {
+            "утра", "ночи" -> if (hour == 12) 0 else hour
+            "дня" -> if (hour in 1..11) hour + 12 else hour
+            "вечера" -> if (hour in 1..11) hour + 12 else hour
+            else -> hour
+        }
         val time = runCatching { java.time.LocalTime.of(hour, minute) }.getOrNull() ?: return null
 
         val today = now.toLocalDate()
-        val explicitDate = Regex("""\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b""").find(normalized)
+        val explicitDate = Regex("""(?<![\p{L}\p{N}_])(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?(?![\p{L}\p{N}_])""").find(normalized)
         val weekdayNames = listOf(
             "понедельник" to java.time.DayOfWeek.MONDAY,
             "вторник" to java.time.DayOfWeek.TUESDAY,
@@ -214,9 +225,9 @@ internal object LocalPersonalAgent {
             "неділю" to java.time.DayOfWeek.SUNDAY
         )
         val targetDate: LocalDate = when {
-            normalized.contains("послезавтра") -> today.plusDays(2)
-            normalized.contains("завтра") -> today.plusDays(1)
-            normalized.contains("сегодня") -> today
+            hasWord("послезавтра") -> today.plusDays(2)
+            hasWord("завтра") -> today.plusDays(1)
+            hasWord("сегодня") -> today
             explicitDate != null -> {
                 val day = explicitDate.groupValues[1].toIntOrNull() ?: return null
                 val month = explicitDate.groupValues[2].toIntOrNull() ?: return null
@@ -226,7 +237,7 @@ internal object LocalPersonalAgent {
                 }
             }
             else -> {
-                val weekday = weekdayNames.firstOrNull { normalized.contains(it.first) }?.second
+                val weekday = weekdayNames.firstOrNull { hasWord(it.first) }?.second
                 if (weekday != null) {
                     val days = (weekday.value - today.dayOfWeek.value + 7) % 7
                     val explicitlyNextWeek = normalized.contains("следующ") || normalized.contains("через неделю")
@@ -241,9 +252,9 @@ internal object LocalPersonalAgent {
         } ?: return null
 
         var candidate = targetDate.atTime(time)
-        val hasExplicitDay = explicitDate != null || normalized.contains("сегодня") ||
-            normalized.contains("завтра") || normalized.contains("послезавтра") ||
-            weekdayNames.any { normalized.contains(it.first) }
+        val hasExplicitDay = explicitDate != null || hasWord("сегодня") ||
+            hasWord("завтра") || hasWord("послезавтра") ||
+            weekdayNames.any { hasWord(it.first) }
         if (!candidate.isAfter(now)) {
             if (hasExplicitDay) return null
             candidate = candidate.plusDays(1)
