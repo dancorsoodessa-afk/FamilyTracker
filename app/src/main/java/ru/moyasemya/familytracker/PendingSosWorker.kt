@@ -26,8 +26,9 @@ class PendingSosWorker(
         val dao = LocalFamilyDatabase.get(applicationContext).familyDao()
         val backend = FamilyBackend(applicationContext)
         val pending = dao.pendingSosAlerts()
+        val batch = pending.take(MAX_BATCH_SIZE)
 
-        for (alert in pending) {
+        for (alert in batch) {
             if (backend.userId() != alert.authUserId ||
                 backend.deviceProfileId() != alert.profileId
             ) {
@@ -50,23 +51,13 @@ class PendingSosWorker(
                     latitude = latitude,
                     longitude = longitude
                 )
-                when (result.optString("push_status")) {
-                    "accepted" -> dao.deletePendingSos(alert.clientSosId)
-                    "no_recipients" -> {
-                        dao.recordSosFailure(
-                            alert.clientSosId,
-                            "Ожидает активного push-устройства члена семьи"
-                        )
-                        return@withContext Result.retry()
-                    }
-                    else -> {
-                        dao.recordSosFailure(
-                            alert.clientSosId,
-                            "Доставка SOS не подтверждена: ${result.optString("push_status")}"
-                        )
-                        return@withContext Result.retry()
-                    }
+                // A successful idempotent RPC means the SOS record is durably stored.
+                // Push delivery is intentionally disabled; it must not keep the local
+                // SOS queue blocked forever.
+                check(result.optString("value").isNotBlank()) {
+                    "Сервер не подтвердил сохранение сигнала SOS"
                 }
+                dao.deletePendingSos(alert.clientSosId)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 dao.recordSosFailure(
@@ -76,7 +67,14 @@ class PendingSosWorker(
                 return@withContext Result.retry()
             }
         }
+        if (pending.size > batch.size) {
+            schedulePendingSosDelivery(applicationContext)
+        }
         Result.success()
+    }
+
+    private companion object {
+        const val MAX_BATCH_SIZE = 1_000
     }
 }
 
