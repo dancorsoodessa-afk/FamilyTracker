@@ -35,6 +35,12 @@ class BootRestoreReceiver : BroadcastReceiver() {
                 val familyId = backend.familyId() ?: return@launch
                 if (backend.deviceProfileId().isNullOrBlank()) return@launch
 
+                // Keep incoming SOS monitoring active after reboot when this device
+                // still has a valid family session and device identity.
+                if (backend.hasSession() && backend.hasDeviceProfile()) {
+                    runCatching { SosMonitorService.start(context) }
+                }
+
                 // Restore geofences independently so one failure does not prevent
                 // the location service from being restarted.
                 runCatching { GeofenceRegistration(context).restore(familyId) }
