@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -17,15 +18,25 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.util.LinkedHashSet
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class SosAlertForegroundService : Service() {
     private val activeAlertIds = LinkedHashSet<String>()
     private val mutedAlertIds = LinkedHashSet<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var preferences: SharedPreferences
+    private var mediaPlayer: MediaPlayer? = null
+    private var audioLoading = false
+    private var geminiAudioFailed = false
     private var textToSpeech: TextToSpeech? = null
     private var speechReady = false
     private var foregroundStarted = false
@@ -134,6 +145,109 @@ class SosAlertForegroundService : Service() {
     }
 
     private fun startSpeechIfNeeded() {
+        if (activeAlertIds.isEmpty() || audioLoading || mediaPlayer != null || textToSpeech != null) return
+        if (geminiAudioFailed) {
+            startTextToSpeechFallback()
+            return
+        }
+        audioLoading = true
+        serviceScope.launch {
+            val audioFile = runCatching { loadCachedGeminiAudio() }.getOrNull()
+            mainHandler.post {
+                audioLoading = false
+                if (activeAlertIds.isEmpty()) return@post
+                if (audioFile == null) {
+                    geminiAudioFailed = true
+                    startTextToSpeechFallback()
+                } else {
+                    playGeminiAudio(audioFile)
+                }
+            }
+        }
+    }
+
+    private fun loadCachedGeminiAudio(): File {
+        val audioFile = File(noBackupFilesDir, "family-sos-voice.wav")
+        if (audioFile.isFile && audioFile.length() in 44..4_500_000) {
+            val cached = runCatching { audioFile.readBytes() }.getOrNull()
+            if (cached != null && GeminiSosAudioClient.isWaveAudio(cached)) return audioFile
+        }
+        audioFile.delete()
+        val audio = GeminiSosAudioClient.generate(applicationContext)
+        check(GeminiSosAudioClient.isWaveAudio(audio) && audio.size <= 4_500_000) {
+            "Gemini вернул некорректное аудио SOS"
+        }
+        val temporary = File.createTempFile("family-sos-", ".tmp", noBackupFilesDir)
+        try {
+            temporary.writeBytes(audio)
+            if (!temporary.renameTo(audioFile)) {
+                temporary.copyTo(audioFile, overwrite = true)
+            }
+        } finally {
+            temporary.delete()
+        }
+        return audioFile
+    }
+
+    private fun playGeminiAudio(file: File) {
+        val player = runCatching { MediaPlayer() }.getOrNull()
+        if (player == null) {
+            geminiAudioFailed = true
+            startTextToSpeechFallback()
+            return
+        }
+        mediaPlayer = player
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            player.setDataSource(file.absolutePath)
+            player.setOnPreparedListener { prepared ->
+                if (mediaPlayer !== prepared || activeAlertIds.isEmpty()) {
+                    runCatching { prepared.release() }
+                    if (mediaPlayer === prepared) mediaPlayer = null
+                } else {
+                    runCatching { prepared.start() }.onFailure {
+                        releaseMediaPlayer(prepared)
+                        geminiAudioFailed = true
+                        startTextToSpeechFallback()
+                    }
+                }
+            }
+            player.setOnCompletionListener { completed ->
+                releaseMediaPlayer(completed)
+                if (activeAlertIds.isNotEmpty()) {
+                    mainHandler.postDelayed({ startSpeechIfNeeded() }, REPEAT_PAUSE_MS)
+                }
+            }
+            player.setOnErrorListener { failed, what, extra ->
+                Log.e(TAG, "Gemini SOS audio playback failed: $what/$extra")
+                releaseMediaPlayer(failed)
+                geminiAudioFailed = true
+                startTextToSpeechFallback()
+                true
+            }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to prepare Gemini SOS audio", error)
+            releaseMediaPlayer(player)
+            geminiAudioFailed = true
+            startTextToSpeechFallback()
+        }
+    }
+
+    private fun releaseMediaPlayer(player: MediaPlayer) {
+        if (mediaPlayer === player) mediaPlayer = null
+        runCatching { player.setOnCompletionListener(null) }
+        runCatching { player.setOnErrorListener(null) }
+        runCatching { player.setOnPreparedListener(null) }
+        runCatching { player.release() }
+    }
+
+    private fun startTextToSpeechFallback() {
         if (activeAlertIds.isEmpty() || textToSpeech != null) return
         val engineHolder = AtomicReference<TextToSpeech?>()
         val engine = runCatching {
@@ -248,6 +362,16 @@ class SosAlertForegroundService : Service() {
     }
 
     private fun stopSpeech() {
+        audioLoading = false
+        val player = mediaPlayer
+        mediaPlayer = null
+        if (player != null) {
+            runCatching { player.setOnCompletionListener(null) }
+            runCatching { player.setOnErrorListener(null) }
+            runCatching { player.setOnPreparedListener(null) }
+            runCatching { player.stop() }
+            runCatching { player.release() }
+        }
         val engine = textToSpeech
         textToSpeech = null
         speechReady = false
@@ -283,6 +407,7 @@ class SosAlertForegroundService : Service() {
 
     override fun onDestroy() {
         stopSpeech()
+        serviceScope.cancel()
         super.onDestroy()
     }
 
