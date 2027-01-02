@@ -3011,7 +3011,7 @@ private fun MoreScreen(
         Text("Размер символов клавиатуры", style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..3).forEach { size ->
+            for (size in 1..3) {
                 if (keyboardSize == size) {
                     Button(
                         onClick = {
