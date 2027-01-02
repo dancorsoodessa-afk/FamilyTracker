@@ -641,24 +641,9 @@ private fun FamilyHome(
         }
     }
 
-    LaunchedEffect(familyId, familyLoaded, lifecycleOwner) {
-        if (familyId == null || !familyLoaded) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                runCatching {
-                    val alerts = backend.loadSosAlerts()
-                    val ownProfileId = backend.deviceProfileId()
-                    val newIncomingAlerts = (0 until alerts.length()).mapNotNull { index ->
-                        val row = alerts.optJSONObject(index) ?: return@mapNotNull null
-                        val alertId = row.optString("id")
-                        val senderProfileId = row.optString("profile_id").takeIf { it.isNotBlank() && it != "null" }
-                        if (alertId.isBlank() || senderProfileId == ownProfileId) null
-                        else alertId
-                    }
-                    newIncomingAlerts.forEach { SosVoiceAlert.start(context, it, languageCode) }
-                }
-                delay(15000)
-            }
+    LaunchedEffect(familyId, familyLoaded) {
+        if (familyId != null && familyLoaded && backend.hasDeviceProfile()) {
+            SosMonitorService.start(context)
         }
     }
 
