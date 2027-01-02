@@ -62,6 +62,18 @@ class FamilyKeyboardService : InputMethodService() {
     private fun refreshKeyboard() {
         val layout = root ?: return
         layout.removeAllViews()
+        val keyboardSize = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            .getInt("keyboard_size", 2).coerceIn(1, 3)
+        val keyTextSize = when (keyboardSize) {
+            1 -> 22f
+            2 -> 27f
+            else -> 32f
+        }
+        val keyHeightDp = when (keyboardSize) {
+            1 -> 52
+            2 -> 58
+            else -> 64
+        }
         val rows = when {
             symbols -> listOf(
                 listOf("1","2","3","4","5","6","7","8","9","0"),
@@ -114,7 +126,7 @@ class FamilyKeyboardService : InputMethodService() {
             row.forEach { key ->
                 val button = Button(this).apply {
                     text = key
-                    textSize = if (key == "ПРОБЕЛ") 16f else 25f
+                    textSize = if (key == "ПРОБЕЛ") (keyTextSize - 9f).coerceAtLeast(14f) else keyTextSize
                     setTypeface(typeface, Typeface.BOLD)
                     isAllCaps = false
                     minWidth = 0
@@ -134,7 +146,7 @@ class FamilyKeyboardService : InputMethodService() {
                     "⇧", "⌫", "↵", "123", "АБВ" -> 1.1f
                     else -> 1f
                 }
-                line.addView(button, LinearLayout.LayoutParams(0, dp(if (index == 3) 58 else 56), weight).apply {
+                line.addView(button, LinearLayout.LayoutParams(0, dp(keyHeightDp), weight).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 })
             }
