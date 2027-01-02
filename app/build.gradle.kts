@@ -13,8 +13,8 @@ android {
         applicationId = "ru.moyasemya.familytracker"
         minSdk = 29
         targetSdk = 35
-        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 10
-        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.9.1"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 11
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.9.2"
         buildConfigField("String", "APP_VERSION_NAME", "\"\${versionName}\"")
         buildConfigField("int", "APP_VERSION_CODE", versionCode.toString())
     }
@@ -61,4 +61,3 @@ dependencies {
     testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
-
