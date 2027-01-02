@@ -65,7 +65,7 @@ jobs:
           timeout 180s "$HOME/.maestro/bin/maestro" test .maestro/flows/auth-screen.yaml 2>&1 | tee maestro.log
           # Verify that the remote-messaging foreground service can start on this API level.
           timeout 10s adb logcat -c
-          timeout 10s adb shell run-as ru.moyasemya.familytracker /system/bin/am start-foreground-service -n ru.moyasemya.familytracker/.SosMonitorService
+          timeout 10s adb shell run-as ru.moyasemya.familytracker /system/bin/am start-foreground-service --user 0 -n ru.moyasemya.familytracker/.SosMonitorService
           sleep 2
           if timeout 10s adb logcat -d -v brief -s AndroidRuntime:E | grep -E 'FATAL EXCEPTION|ForegroundServiceStartNotAllowedException'; then
             echo "SOS foreground service failed to start cleanly."
