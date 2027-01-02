@@ -173,41 +173,40 @@ Deno.serve(async (req: Request) => {
 
 
     if (action === "sos") {
-      const speechResponse = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: "Внимание, внимание" }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } }
-              }
-            }
-          }),
-          signal: AbortSignal.timeout(45000),
-        }
-      );
+      const speechResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text: "Внимание, внимание",
+              annotations: [{
+                type: "speech_metadata",
+                style: "urgent, clear, firm, alert, natural Russian pronunciation, distinct pauses"
+              }]
+            }]
+          }],
+          response_format: { type: "audio" },
+          generation_config: { speech_config: [{ voice: "Kore" }] }
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
       const speechPayload = await speechResponse.json().catch(() => ({}));
       if (!speechResponse.ok) {
         console.error("Gemini SOS TTS error", speechResponse.status);
         return json({ error: "Gemini не смог создать голосовое предупреждение SOS." }, speechResponse.status === 429 ? 429 : 502);
       }
-      const audioPart = speechPayload?.candidates?.[0]?.content?.parts
-        ?.find((part: any) => typeof part?.inlineData?.data === "string");
-      const audioBase64 = audioPart?.inlineData?.data;
+      const audioBase64 = speechPayload?.steps
+        ?.flatMap((step: any) => Array.isArray(step?.content) ? step.content : [])
+        .filter((part: any) => part?.type === "audio" && typeof part?.data === "string")
+        .at(-1)?.data;
       if (typeof audioBase64 !== "string" || audioBase64.length < 100 || audioBase64.length > 6_000_000) {
         return json({ error: "Gemini не вернул корректную аудиозапись SOS." }, 502);
       }
-      const mimeType = typeof audioPart?.inlineData?.mimeType === "string"
-        ? audioPart.inlineData.mimeType
-        : "audio/wav";
-      if (!mimeType.toLowerCase().includes("wav")) {
-        return json({ error: "Gemini вернул неподдерживаемый формат аудио SOS." }, 502);
-      }
-      return json({ phrase: "Внимание, внимание", audio_base64: audioBase64, mime_type: mimeType });
+      return json({ phrase: "Внимание, внимание", audio_base64: audioBase64, mime_type: "audio/wav" });
     }
 
     if (action === "greeting") {
@@ -241,41 +240,40 @@ Deno.serve(async (req: Request) => {
         .slice(0, 360);
       if (!greeting) return json({ error: "Gemini не вернул текст приветствия." }, 502);
 
-      const speechResponse = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: greeting }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } }
-              }
-            }
-          }),
-          signal: AbortSignal.timeout(45000),
-        }
-      );
+      const speechResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [{
+            type: "user_input",
+            content: [{
+              type: "text",
+              text: greeting,
+              annotations: [{
+                type: "speech_metadata",
+                style: "warm, friendly, welcoming, natural Russian pronunciation, moderate pace"
+              }]
+            }]
+          }],
+          response_format: { type: "audio" },
+          generation_config: { speech_config: [{ voice: "Kore" }] }
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
       const speechPayload = await speechResponse.json().catch(() => ({}));
       if (!speechResponse.ok) {
         console.error("Gemini TTS error", speechResponse.status);
         return json({ error: "Gemini подготовил текст, но не смог создать голос." }, speechResponse.status === 429 ? 429 : 502);
       }
-      const audioPart = speechPayload?.candidates?.[0]?.content?.parts
-        ?.find((part: any) => typeof part?.inlineData?.data === "string");
-      const audioBase64 = audioPart?.inlineData?.data;
-      if (typeof audioBase64 !== "string" || audioBase64.length < 100 || audioBase64.length > 6_000_000) {
+      const audioBase64 = speechPayload?.steps
+        ?.flatMap((step: any) => Array.isArray(step?.content) ? step.content : [])
+        .filter((part: any) => part?.type === "audio" && typeof part?.data === "string")
+        .at(-1)?.data;
+      if (typeof audioBase64 !== "string" || audioBase64.length < 100) {
         return json({ error: "Gemini не вернул аудиозапись приветствия." }, 502);
       }
-      const mimeType = typeof audioPart?.inlineData?.mimeType === "string"
-        ? audioPart.inlineData.mimeType
-        : "audio/wav";
-      if (!mimeType.toLowerCase().includes("wav")) {
-        return json({ error: "Gemini вернул неподдерживаемый формат аудио приветствия." }, 502);
-      }
-      return json({ answer: greeting, audio_base64: audioBase64, mime_type: mimeType });
+      return json({ answer: greeting, audio_base64: audioBase64, mime_type: "audio/wav" });
     }
 
     const historyContents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> =
