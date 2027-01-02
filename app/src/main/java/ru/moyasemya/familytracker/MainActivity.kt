@@ -2917,6 +2917,9 @@ private fun MoreScreen(
     var batteryExempt by remember { mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName)) }
     var appUpdateBusy by remember { mutableStateOf(false) }
     var appUpdateStatus by remember { mutableStateOf<String?>(null) }
+    var keyboardSize by remember {
+        mutableIntStateOf(familyPreferences.getInt("keyboard_size", 2).coerceIn(1, 3))
+    }
     LaunchedEffect(familyId) {
         if (familyId != null) {
             runCatching { backend.loadFamilyMembers() }.onSuccess { members ->
@@ -3005,6 +3008,32 @@ private fun MoreScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
+        Text("Размер символов клавиатуры", style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..3).forEach { size ->
+                if (keyboardSize == size) {
+                    Button(
+                        onClick = {
+                            keyboardSize = size
+                            familyPreferences.edit().putInt("keyboard_size", size).apply()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("$size") }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            keyboardSize = size
+                            familyPreferences.edit().putInt("keyboard_size", size).apply()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("$size") }
+                }
+            }
+        }
+        Text("1 — обычный, 2 — крупный, 3 — очень крупный и жирный",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall)
         OutlinedButton(
             onClick = {
                 runCatching { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
