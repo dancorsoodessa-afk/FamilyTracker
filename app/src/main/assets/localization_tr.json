@@ -311,5 +311,9 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini kişisel kayıtları analiz eder. İçerik Supabase'e değil, doğrudan Google'a gönderilir.",
   "ежегодно": "her yıl",
   "Удалить событие?": "Etkinlik silinsin mi?",
-  "Подключить личного агента": "Kişisel asistanı bağla"
+  "Подключить личного агента": "Kişisel asistanı bağla",
+  "Защита семьи активна": "Aile koruması etkin",
+  "Защита семьи": "Aile koruması",
+  "Проверка сигналов SOS": "SOS uyarıları kontrol ediliyor",
+  "Фоновая проверка входящих сигналов SOS": "Gelen SOS uyarıları arka planda kontrol ediliyor"
 }

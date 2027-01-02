@@ -8,6 +8,7 @@ service = Path("app/src/main/java/ru/moyasemya/familytracker/LocationForegroundS
 main = Path("app/src/main/java/ru/moyasemya/familytracker/MainActivity.kt").read_text(encoding="utf-8")
 manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 sos = Path("app/src/main/java/ru/moyasemya/familytracker/SosAlertForegroundService.kt").read_text(encoding="utf-8")
+sos_monitor = Path("app/src/main/java/ru/moyasemya/familytracker/SosMonitorService.kt").read_text(encoding="utf-8")
 backend = Path("app/src/main/java/ru/moyasemya/familytracker/FamilyBackend.kt").read_text(encoding="utf-8")
 greeting = Path("app/src/main/java/ru/moyasemya/familytracker/FamilyGreeting.kt").read_text(encoding="utf-8")
 
@@ -20,6 +21,13 @@ def require(condition, message):
 require('"Внимание, внимание"' in sos and "TextToSpeech" in sos and
         "MediaPlayer" not in sos and "GeminiSosAudioClient" not in sos,
         "SOS voice must use Android TextToSpeech and must not depend on Gemini, cached audio, or network access.")
+require('android:name=".SosMonitorService"' in manifest and
+        'android:foregroundServiceType="remoteMessaging"' in manifest and
+        "FOREGROUND_SERVICE_REMOTE_MESSAGING" in manifest and
+        "START_STICKY" in sos_monitor and "loadSosAlerts()" in sos_monitor,
+        "Incoming SOS must use the declared remote-messaging foreground service and keep polling while active.")
+require("SosAlertForegroundService.isMuted" in sos_monitor,
+        "Locally muted SOS alerts must not restart the alert service on every poll.")
 require("familyConversationId" in main and "createDirectConversation" in main,
         "Both the shared family chat and private member chats must remain available.")
 require("showMapMemberDetails" in main and "selectedMapMember" in main,

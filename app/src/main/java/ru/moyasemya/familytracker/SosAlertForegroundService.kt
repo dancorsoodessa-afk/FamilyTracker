@@ -36,7 +36,9 @@ class SosAlertForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        AppLocalization.initialize(this, "ru")
+        val savedLanguage = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            .getString("app_language", "ru")?.takeIf { it.isNotBlank() } ?: "ru"
+        AppLocalization.initialize(this, savedLanguage)
         activeAlertIds.addAll(preferences.getStringSet(ACTIVE_IDS, emptySet()).orEmpty())
         mutedAlertIds.addAll(preferences.getStringSet(MUTED_IDS, emptySet()).orEmpty())
         activeAlertIds.removeAll(mutedAlertIds)
@@ -305,6 +307,15 @@ class SosAlertForegroundService : Service() {
         const val ACTION_STOP = "ru.moyasemya.familytracker.action.STOP_SOS_VOICE"
         const val EXTRA_ALERT_ID = "alert_id"
         const val EXTRA_LANGUAGE = "language"
+
+        fun isMuted(context: android.content.Context, alertId: String): Boolean {
+            if (alertId.isBlank()) return false
+            return context.applicationContext
+                .getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE)
+                .getStringSet(MUTED_IDS, emptySet())
+                .orEmpty()
+                .contains(alertId)
+        }
 
         fun start(context: android.content.Context, alertId: String, language: String = "ru") {
             if (alertId.isBlank()) return

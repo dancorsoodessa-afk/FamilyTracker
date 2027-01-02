@@ -31,6 +31,9 @@ class SosMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val language = getSharedPreferences("family_preferences", MODE_PRIVATE)
+            .getString("app_language", "ru")?.takeIf { it.isNotBlank() } ?: "ru"
+        AppLocalization.initialize(this, language)
         createNotificationChannel()
         startForegroundCompat()
     }
@@ -54,7 +57,10 @@ class SosMonitorService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Моя семья")
-            .setContentText("Защита семьи активна · проверка SOS")
+            .setContentText(
+                AppLocalization.text("Защита семьи активна") + " · " +
+                    AppLocalization.text("Проверка сигналов SOS")
+            )
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setShowWhen(false)
@@ -73,13 +79,13 @@ class SosMonitorService : Service() {
 
     private suspend fun monitorIncomingSos() {
         val backend = FamilyBackend(applicationContext)
-        val language = getSharedPreferences("family_preferences", MODE_PRIVATE)
-            .getString("app_language", "ru")
-            ?.takeIf { it.isNotBlank() } ?: "ru"
+        val preferences = getSharedPreferences("family_preferences", MODE_PRIVATE)
 
         while (serviceScope.isActive) {
+            val language = preferences.getString("app_language", "ru")
+                ?.takeIf { it.isNotBlank() } ?: "ru"
             try {
-                if (!backend.hasSession() || !backend.hasDeviceProfile()) {
+                if (!backend.hasSession() || !backend.hasDeviceProfile() || backend.familyId().isNullOrBlank()) {
                     stopSelf()
                     return
                 }
@@ -97,7 +103,9 @@ class SosMonitorService : Service() {
                         ?: continue
                     val senderProfileId = row.optString("profile_id")
                         .takeIf { it.isNotBlank() && it != "null" }
-                    if (senderProfileId != null && senderProfileId != ownProfileId) {
+                    if (senderProfileId != null && senderProfileId != ownProfileId &&
+                        !SosAlertForegroundService.isMuted(applicationContext, alertId)
+                    ) {
                         SosVoiceAlert.start(applicationContext, alertId, language)
                     }
                 }
@@ -117,10 +125,10 @@ class SosMonitorService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Защита семьи",
+                    AppLocalization.text("Защита семьи"),
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Фоновая проверка входящих сигналов SOS"
+                    description = AppLocalization.text("Фоновая проверка входящих сигналов SOS")
                     setShowBadge(false)
                 }
             )

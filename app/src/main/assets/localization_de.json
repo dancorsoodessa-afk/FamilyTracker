@@ -311,5 +311,9 @@
   "Анализ создан Gemini из личных записей. Содержимое передаётся напрямую Google, не в Supabase.": "Gemini analysiert persönliche Einträge. Inhalte werden direkt an Google, nicht an Supabase gesendet.",
   "ежегодно": "jährlich",
   "Удалить событие?": "Ereignis löschen?",
-  "Подключить личного агента": "Persönlichen Assistenten verbinden"
+  "Подключить личного агента": "Persönlichen Assistenten verbinden",
+  "Защита семьи активна": "Familienschutz ist aktiv",
+  "Защита семьи": "Familienschutz",
+  "Проверка сигналов SOS": "SOS-Meldungen werden geprüft",
+  "Фоновая проверка входящих сигналов SOS": "Hintergrundprüfung eingehender SOS-Meldungen"
 }
