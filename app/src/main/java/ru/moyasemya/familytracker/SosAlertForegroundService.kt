@@ -166,7 +166,7 @@ class SosAlertForegroundService : Service() {
         }
     }
 
-    private fun loadCachedGeminiAudio(): File {
+    private suspend fun loadCachedGeminiAudio(): File {
         val audioFile = File(noBackupFilesDir, "family-sos-voice.wav")
         if (audioFile.isFile && audioFile.length() in 44..4_500_000) {
             val cached = runCatching { audioFile.readBytes() }.getOrNull()
