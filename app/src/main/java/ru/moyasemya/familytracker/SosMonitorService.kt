@@ -53,7 +53,7 @@ class SosMonitorService : Service() {
     private fun startForegroundCompat() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle("Моя семья")
             .setContentText("Защита семьи активна · проверка SOS")
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
