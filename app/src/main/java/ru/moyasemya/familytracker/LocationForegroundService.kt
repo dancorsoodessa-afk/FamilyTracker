@@ -100,8 +100,8 @@ class LocationForegroundService : Service() {
             }.forEach { provider ->
                 locationManager.requestLocationUpdates(
                     provider,
-                    30_000L,
-                    10f,
+                    60_000L,
+                    50f,
                     locationListener,
                     mainLooper
                 )
